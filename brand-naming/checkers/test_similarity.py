@@ -1,5 +1,8 @@
 import unittest
-from similarity import normalize, edit_distance, soundex, signals
+
+from similarity import edit_distance, normalize, signals, soundex
+
+
 class T(unittest.TestCase):
     def test_normalize(self): self.assertEqual(normalize("Réveni!"),"reveni")
     def test_edit(self): self.assertEqual(edit_distance("reveni","reveny"),1)

@@ -1,6 +1,15 @@
 import unittest
-from checkers import (RENDER_SIZES, audit_svg, contrast_ratio, greyscale,
-                      meets_contrast, parse_hex, simulate_cvd)
+
+from checkers import (
+    RENDER_SIZES,
+    audit_svg,
+    contrast_ratio,
+    greyscale,
+    meets_contrast,
+    parse_hex,
+    simulate_cvd,
+)
+
 
 class TestContrast(unittest.TestCase):
     def test_black_white_is_21(self):

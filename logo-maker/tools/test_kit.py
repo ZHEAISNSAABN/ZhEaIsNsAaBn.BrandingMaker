@@ -3,8 +3,13 @@
 import json
 import unittest
 
-from kit import (design_tokens, file_inventory, generate_kit,
-                 guidelines_skeleton, provenance_ledger_template)
+from kit import (
+    design_tokens,
+    file_inventory,
+    generate_kit,
+    guidelines_skeleton,
+    provenance_ledger_template,
+)
 
 MANIFEST = [
     {"variant": "master", "keeps": ["symbol", "wordmark"],

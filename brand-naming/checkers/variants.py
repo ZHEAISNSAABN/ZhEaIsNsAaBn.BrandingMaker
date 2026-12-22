@@ -1,7 +1,15 @@
 """Collision variant expander: generates search variants for knockout.
 Retrieval only; guards judge. Arabic romanization variants included."""
+import importlib.util
+import pathlib
 import re
-from similarity import normalize
+
+_spec = importlib.util.spec_from_file_location(
+    "similarity", pathlib.Path(__file__).with_name("similarity.py"))
+_similarity = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_similarity)
+normalize = _similarity.normalize
+
 HOMOPHONES={"ph":["f"],"f":["ph"],"c":["k","s"],"k":["c"],"y":["i"],"i":["y"],"z":["s"],"s":["z"],"v":["f"],"b":["p"],"p":["b"],"g":["j"],"j":["g"]}
 def respellings(name):
     n=normalize(name); out=set()

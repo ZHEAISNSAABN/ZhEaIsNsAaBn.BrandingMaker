@@ -56,7 +56,7 @@ def simulate_cvd(hex_color, kind):
 def greyscale(hex_color):
     r, g, b = parse_hex(hex_color)
     y = round(0.2126 * r + 0.7152 * g + 0.0722 * b)
-    return "#{:02x}{:02x}{:02x}".format(y, y, y)
+    return f"#{y:02x}{y:02x}{y:02x}"
 
 def audit_svg(svg_text):
     """Node count, viewBox, raster-embedding and colour-count audit."""

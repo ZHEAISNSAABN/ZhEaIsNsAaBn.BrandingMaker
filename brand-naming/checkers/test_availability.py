@@ -1,5 +1,8 @@
 import unittest
-from availability import check_github, check_registry, check_domain_rdap
+
+from availability import check_domain_rdap, check_github, check_registry
+
+
 def fake(code, body="{}"):
     return lambda url: (code, body)
 class T(unittest.TestCase):

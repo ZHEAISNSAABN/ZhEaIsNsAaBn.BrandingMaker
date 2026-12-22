@@ -8,7 +8,7 @@ Honest limits: this generates inventories and documents, not artwork.
 It does not render logos, convert colour spaces (CMYK/Pantone values are
 caller-supplied approximations needing proofing), check licences, or
 clear trademarks. DTCG tokens follow the 2025.10 Community Group format
-($value/$type) — a stable community format, not a W3C Recommendation.
+($value/$type) - a stable community format, not a W3C Recommendation.
 """
 
 import json
@@ -73,7 +73,7 @@ def guidelines_skeleton(brand_name, manifest, palette, typography,
     fonts = "\n".join(f"- {role}: {s['family']} {s.get('weight', 400)} "
                       "(licence environments checked per job)"
                       for role, s in (typography or {}).items()) or "- TBD"
-    return f"""# {brand_name} — identity guidelines (skeleton)
+    return f"""# {brand_name} - identity guidelines (skeleton)
 
 Status: generated skeleton; complete and approve per job. Owner, version,
 date, and review trigger must be filled before delivery.
@@ -120,7 +120,7 @@ def provenance_ledger_template(brand_name):
               "tool-terms checks", "guard verdicts", "file hashes/versions",
               "approvals", "IP transfer record"]
     lines = "\n".join(f"- {f}: " for f in fields)
-    return (f"# {brand_name} — provenance ledger\n\n"
+    return (f"# {brand_name} - provenance ledger\n\n"
             "Report only: collision found / no collision in searched "
             "sources / unknown. Never original/unique/clear.\n\n"
             f"{lines}\n")

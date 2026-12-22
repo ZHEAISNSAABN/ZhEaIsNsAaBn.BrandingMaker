@@ -1,6 +1,8 @@
 """Similarity signals for collision retrieval. Signals, not judgment."""
 import re
 import unicodedata
+
+
 def normalize(s):
     s=unicodedata.normalize("NFKD", s or "")
     s="".join(c for c in s if not unicodedata.combining(c))

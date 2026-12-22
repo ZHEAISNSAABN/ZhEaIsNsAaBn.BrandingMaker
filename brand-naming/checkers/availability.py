@@ -4,6 +4,7 @@ import json
 import re
 import urllib.error
 import urllib.request
+
 STATUSES={"invalid-format","available-verified","not-found-probably-available","taken-active","taken-inactive","reserved/blocked","similar-refused","premium","held-cooldown","unknown","manual-only","not-applicable"}
 def _fetch(url, fetch=None):
     if fetch: return fetch(url)
@@ -11,7 +12,7 @@ def _fetch(url, fetch=None):
     try:
         with urllib.request.urlopen(req, timeout=10) as r: return r.status, r.read().decode("utf-8","replace")
     except urllib.error.HTTPError as e: return e.code, ""
-    except Exception: return None, ""
+    except (urllib.error.URLError, TimeoutError, OSError): return None, ""
 def _row(surface,string,status,signal,url):
     assert status in STATUSES
     return {"surface":surface,"string":string,"status":status,"raw_signal":signal,"url":url,"method":"deterministic-checker v0.1"}
@@ -43,7 +44,8 @@ def check_domain_rdap(domain, fetch=None):
             statuses=json.loads(body).get("status",[])
             if any("hold" in s or "redemption" in s for s in statuses): st="held-cooldown"
             elif any("inactive" in s for s in statuses): st="taken-inactive"
-        except Exception: pass
+        except (ValueError, AttributeError, TypeError):
+            statuses = []
         return _row("domain-rdap",domain,st,"rdap 200",url)
     if code==404: return _row("domain-rdap",domain,"not-found-probably-available","rdap 404; premium/reserved unproven",url)
     return _row("domain-rdap",domain,"unknown",f"http {code}",url)

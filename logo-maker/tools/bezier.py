@@ -5,6 +5,7 @@ profile becomes a closed ribbon outline; gradient stops give volume/light.
 This rebuilds a selected explored form as clean vector geometry. It does not
 invent the form, render pixels, or judge quality.
 """
+import itertools
 import math
 
 
@@ -48,7 +49,7 @@ def _width_at(profile, t):
         return pts[0][1]
     if t >= pts[-1][0]:
         return pts[-1][1]
-    for (t0, w0), (t1, w1) in zip(pts, pts[1:]):
+    for (t0, w0), (t1, w1) in itertools.pairwise(pts):
         if t0 <= t <= t1:
             return w0 + (w1 - w0) * (t - t0) / (t1 - t0) if t1 > t0 else w0
     return pts[-1][1]

@@ -89,7 +89,7 @@ class TestVariants(unittest.TestCase):
             self.assertIn(expected, names)
 
     def test_app_icon_is_layered_not_square(self):
-        app = [e for e in variant_manifest("horus") if e["variant"] == "app-icon"][0]
+        app = next(e for e in variant_manifest("horus") if e["variant"] == "app-icon")
         self.assertIn("apple-layered-1024", app["formats"])
         self.assertIn("android-monochrome", app["formats"])
 

@@ -2,7 +2,7 @@
 
 Deterministic construction: the mark is built from declared geometry on a
 base-unit grid, so every element is exclusive, editable, and reproducible.
-This is a builder, not a designer — mechanism choice stays with the stage
+This is a builder, not a designer - mechanism choice stays with the stage
 modules and guards. Optical corrections are applied by the caller and
 recorded; the grid documents construction, it does not prove quality.
 """

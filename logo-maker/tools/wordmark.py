@@ -1,6 +1,6 @@
 """Wordmark typesetting spec (stdlib only, no font file dependency).
 
-The wordmark is typeset/drawn from a real licensed typeface — never
+The wordmark is typeset/drawn from a real licensed typeface - never
 AI-drawn lettering. This module records the typesetting decisions
 (tracking, kerning pairs, signature edits) as data so they are reviewable
 and reproducible. Honest limits: without the font file it cannot measure
@@ -64,7 +64,7 @@ class WordmarkSpec:
     def positions(self, advance_widths_em):
         """Glyph x-positions in em from caller-supplied advance widths.
 
-        advance_widths_em: {character: width}. Missing glyphs raise —
+        advance_widths_em: {character: width}. Missing glyphs raise -
         silently substituting a width would fake the proof."""
         missing = [ch for ch in self.text if ch not in advance_widths_em]
         if missing:
