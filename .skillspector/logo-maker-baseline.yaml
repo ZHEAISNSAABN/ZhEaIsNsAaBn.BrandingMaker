@@ -1,14 +1,14 @@
-# SkillSpector baseline - findings listed here are suppressed on future scans.
+# SkillSpector baseline — findings listed here are suppressed on future scans.
 # Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
 version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:86da4b629e0a69bad20655fef20e4bb4453c5f1846b4779ac2056bef2f2082a8
+- hash: sha256:4c610753de420843b631d86076e5fd1b0728068210af5d3ebfae2f5be429ccd6
   rule_id: EA2
   file: SPEC.md
-  reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
+  reason: EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution
 - hash: sha256:4c0d0cd002f6c47d647447428fc748c5752b1f3b7817fcc5ccda2caa42d1a7c7
   rule_id: EA2
   file: guards/README.md
-  reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
+  reason: EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution
