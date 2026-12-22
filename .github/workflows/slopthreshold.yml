@@ -3,7 +3,7 @@ name: SlopThreshold
   push:
     paths: ['brand-naming/**','logo-maker/**','shared/**','.github/workflows/slopthreshold.yml']
   pull_request:
-    paths: ['brand-naming/**','logo-maker/**','shared/**','.github/workflows/slopthreshold.yml']
+    branches: [Dev]
   workflow_dispatch:
 permissions:
   contents: read
