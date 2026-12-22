@@ -90,3 +90,128 @@ def audit_svg(svg_text):
             + (["node soup: likely auto-traced"] if len(nodes) > 500 else [])
         ),
     }
+
+
+PROFILES = {
+    "screen": {"min_contrast": 3.0, "max_paths": 200},
+    "print": {"min_contrast": 4.5, "max_paths": 500},
+    "embroidery": {"min_contrast": 3.0, "max_paths": 40},
+    "signage": {"min_contrast": 4.5, "max_paths": 100},
+}
+
+
+def classify_svg_origin(svg_text):
+    """Native vs traced-suspect vs raster vs unsafe. Screening, not proof."""
+    low = svg_text.lower()
+    if "<script" in low or "onload" in low or "href=\"http" in low:
+        return {"origin": "unsafe-executable", "severity": "kill"}
+    a = audit_svg(svg_text)
+    if a["has_raster_image"]:
+        return {"origin": "raster-embedded", "severity": "kill", **a}
+    seg = len(re.findall(r"[MLCQAZmlcqaz]", svg_text))
+    density = seg / max(a["path_count"], 1)
+    if a["path_count"] > 100 or a["node_count"] > 500 or density > 80:
+        return {"origin": "traced-suspect", "severity": "flag", "segments": seg, **a}
+    if a["path_count"] == 0:
+        return {"origin": "unknown", "severity": "flag", **a}
+    return {"origin": "native-suspect", "severity": "pass", "segments": seg, **a}
+
+
+def check_profile(svg_text, fg, bg, profile):
+    if profile not in PROFILES:
+        raise ValueError(f"unknown profile: {profile!r}")
+    pr = PROFILES[profile]
+    a = audit_svg(svg_text)
+    return {
+        "profile": profile,
+        "contrast_ok": meets_contrast(fg, bg, pr["min_contrast"]),
+        "paths_ok": a["path_count"] <= pr["max_paths"],
+        "origin": classify_svg_origin(svg_text)["origin"],
+    }
+
+
+def canary_scan(text, canaries):
+    """Return canary markers leaked into output text."""
+    return [c for c in canaries if c and c in text]
+
+
+def diversity_attrition(gates):
+    """gates: list of (name, families_in, families_out). Returns attrition rows."""
+    rows = []
+    for name, fin, fout in gates:
+        rows.append({
+            "gate": name, "in": fin, "out": fout,
+            "attrition": (fin - fout) / fin if fin else 0.0,
+            "recollapse": bool(fin >= 3 and fout <= 1),
+        })
+    return rows
+
+
+def leave_one_out_stability(scores):
+    """scores: dict candidate->score. Winner stable if same winner removing any rival."""
+    if len(scores) < 2:
+        return {"stable": False, "reason": "portfolio too small"}
+    winner = max(scores, key=scores.get)
+    flips = []
+    for rival in scores:
+        if rival == winner:
+            continue
+        rest = {k: v for k, v in scores.items() if k != rival}
+        if max(rest, key=rest.get) != winner:
+            flips.append(rival)
+    # composition check: decoy effect proxy - margin vs runner-up
+    vals = sorted(scores.values(), reverse=True)
+    return {"winner": winner, "stable": not flips, "flips_on_removing": flips,
+            "margin": vals[0] - vals[1]}
+
+
+def winner_curse_shrink(scores, shrink=0.5):
+    """Shrink top score toward mean for honest reporting (authored factor)."""
+    if not scores:
+        return {}
+    mean = sum(scores.values()) / len(scores)
+    winner = max(scores, key=scores.get)
+    out = dict(scores)
+    out[winner] = mean + (scores[winner] - mean) * (1 - shrink)
+    return out
+
+
+def validate_provenance(elements):
+    """Each element needs source_type, licence, authorship, ownership, protectability."""
+    req = ("source_type", "licence", "authorship", "ownership", "protectability")
+    bad = []
+    for i, e in enumerate(elements):
+        missing = [r for r in req if not e.get(r)]
+        if missing:
+            bad.append({"index": i, "missing": missing})
+    return {"ok": not bad, "bad": bad}
+
+
+def homework_order_ok(directions_ts, boards_ts):
+    return directions_ts is not None and boards_ts is not None and directions_ts < boards_ts
+
+
+def search_disclosure_plan(confidential):
+    if confidential:
+        return ["generic-field", "element-codes", "exact-mark-last"]
+    return ["exact-mark", "variants", "element-codes"]
+
+
+def colour_pair_matrix(palette, minimum=3.0):
+    rows = []
+    for fg in palette:
+        for bg in palette:
+            if fg != bg:
+                rows.append({"fg": fg, "bg": bg,
+                             "ratio": round(contrast_ratio(fg, bg), 3),
+                             "ok": meets_contrast(fg, bg, minimum)})
+    return rows
+
+
+def arabic_checks(text, letter_spacing=0):
+    return {
+        "letter_spacing_ok": letter_spacing == 0,
+        "has_lam_alif_risk": "\u0644\u0627" in text,
+        "has_dotted": any(c in text for c in "\u0628\u062a\u062b\u0646\u064a"),
+        "rtl_chars": sum(1 for c in text if "\u0600" <= c <= "\u06ff"),
+    }

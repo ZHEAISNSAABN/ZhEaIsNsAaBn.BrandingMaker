@@ -1,3 +1,4 @@
+import checkers
 import unittest
 
 from checkers import (
@@ -64,3 +65,30 @@ class TestSvgAudit(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestV06(unittest.TestCase):
+    def test_traced(self):
+        svg = "<svg viewBox='0 0 10 10'>" + "<path d='M0 0L1 1'/>" * 150 + "</svg>"
+        self.assertEqual(checkers.classify_svg_origin(svg)["origin"], "traced-suspect")
+
+    def test_unsafe(self):
+        self.assertEqual(checkers.classify_svg_origin("<svg><script>x</script></svg>")["severity"], "kill")
+
+    def test_canary_attrition(self):
+        self.assertEqual(checkers.canary_scan("hi CAN1", ["CAN1"]), ["CAN1"])
+        self.assertTrue(checkers.diversity_attrition([("G4", 6, 1)])[0]["recollapse"])
+
+    def test_loo_shrink(self):
+        self.assertTrue(checkers.leave_one_out_stability({"a": 9, "b": 5})["stable"])
+        self.assertLess(checkers.winner_curse_shrink({"a": 10, "b": 0})["a"], 10)
+
+    def test_provenance_homework(self):
+        self.assertFalse(checkers.validate_provenance([{"source_type": "ai"}])["ok"])
+        self.assertTrue(checkers.homework_order_ok(1, 2))
+
+    def test_arabic_matrix_profile(self):
+        self.assertFalse(checkers.arabic_checks("test", 2)["letter_spacing_ok"])
+        self.assertTrue(checkers.colour_pair_matrix(["#000000", "#ffffff"])[0]["ok"])
+        svg = "<svg viewBox='0 0 10 10'><path d='M0 0L1 1'/></svg>"
+        self.assertTrue(checkers.check_profile(svg, "#000000", "#ffffff", "screen")["contrast_ok"])

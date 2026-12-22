@@ -1,6 +1,6 @@
 # Branding Maker — Logo / Identity Maker Skill Spec
 
-Status: spec accepted by Hassan 2026-12-22, v0.5 naming-lessons + AI-hero amendment (items 1-6 accepted one by one 2026-12-22; v0.4 gap-fix (v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
+Status: spec accepted by Hassan 2026-12-22, v0.6 depth4+8 gaps (v0.5 naming-lessons + AI-hero amendment (items 1-6 accepted one by one 2026-12-22; v0.4 gap-fix (v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
 
 ## 1. What it is
 
@@ -279,3 +279,34 @@ lettering or pseudo-Arabic; AI full lockup including name is rejected
 Provenance, similarity/orbit search, guards, and hard gates unchanged.
 Tool priority elsewhere stands: deterministic first for checking and
 derivation; AI-first only for hero form generation, with defect gates.
+
+## v0.6 amendment (2026-12-22, depth-4 + depth-8 gap remake)
+Status labels: closed-in-code / spec-only / unknown. Provisional values in gates: 0; thresholds below are authored house rules, approver-tunable per run, never research findings.
+
+### Finishing stage + native-vs-traced (closed-in-code checker, spec stage)
+- Budgeted finishing stage after G6 selection, before G7 freeze: deterministic rebuild/simplify, optical corrections, micro/one-colour derivation, freeze hash; any post-freeze change = new version, change class logged (cosmetic/structural/legal).
+- Checker `classify_svg_origin`: native / traced-suspect / raster-embedded / unknown from path count, node count, segment density, colour count, embedded raster, executable content (script/event attrs/external refs = safety lane kill). Traced-suspect never passes as master; invented-detail and broken-topology classes flagged for human review, not auto-proven.
+
+### Canary, blinding, unknown policy (closed-in-code canary scan; spec matrix)
+- Semantic canary family per seat (unique harmless marker variants), egress scan of outputs, forgery = seat invalidated. Blinding measured: exposure log audited, reference-free first pass mandatory. Unknown typed: unknown-not-searched / unknown-unsearchable / unknown-confidential, each with disposition; bare unknown fails packet validation.
+
+### Diversity attrition + finalist composition + winner curse (closed-in-code metrics)
+- Diversity measured per gate (families in/out, attrition by reason); selection re-collapse = flag. Finalist set composition audit: leave-one-out winner stability; winner flipping on removal = composition-manufactured, disclose. Winner curse: top score shrunk toward portfolio mean for reporting, confirmation sample/human tier required before recognition claims; selection-on-noise labelled.
+
+### Homework order + dose (closed-in-code order validator)
+- Provable order: directions artifact timestamp/hash before boards release; annotation contract (source, date, take/avoid, annotator), sampling frame declared, dose recorded; synthetic specimens labelled, never field evidence.
+
+### Provenance graph, authorship vs ownership (closed-in-code validator; spec title chain)
+- Per-element provenance graph: element -> source type (human/AI/tool/font/stock), licence, edits, privacy tier, retention/erasure disposition. Authorship != ownership != protectability: three separate fields, title chain required before G7; memorized-root false invention flagged unknown, never asserted.
+
+### Orbit, dirty, rights, search disclosure (spec-only + disclosure budget code)
+- Orbit lanes: visual transform, machine (OCR/ASR/TTS/autocorrect/keyboard), name sound; similarity != confusion, separate verdicts. Dirty tiers native review, coded/contextual/consent forms. Rights five objects: mark, artwork, font, tool output, process variants; non-trademark registries sector pack. Search disclosure: searching leaks candidate - disclosure budget/order, confidential mode searches generic first, exact last, leak logged.
+
+### Testing tiers + checker profiles (closed-in-code profiles)
+- Checker production profiles (screen/print/embroidery/signage) with severities; house minimums empirical ranges, test piece decides. T0 deterministic eliminate, T1 model hypothesis, T2 human cold, T3 delayed recall; calibration golden held-out, human ceiling stated, respondent provenance (synthetic labelled, fraud checks).
+
+### Colour/type/Arabic proof pack (closed-in-code pair matrix + Arabic checks)
+- Colour pair matrix all role pairs, print/metamerism/ageing flags unknown unless proofed. Type variable-font tokens pinned instances. Arabic: regional orthography declared, live-text vs outlines, RTL mirror test, no letter-spacing, joining/non-joiner/lam-alif/dot checks, small-size weight floor authored.
+
+### Unknown (honest)
+Egypt register image capability, EU AI copyright outcome, panel cost, homework dose optimum, canary forgery resistance, provenance-erasure legal balance: unknown, never gate defaults.
