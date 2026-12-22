@@ -14,3 +14,13 @@ Stale cell (past re-verify date) downgrades to unknown.
 - sacred/political per jurisdiction: authored cell, empty v0.1.
 - regulated/claim words: authored cell, empty v0.1.
 - competitor roots: per-case cell, built in field audit.
+
+## Seed audit 2026-12-22
+- words/cuss MIT: en ~1,795 + ar-latn ~245 seeded to knowledge/dirty/
+  (sureness 0-2 = certainty profane vs clean, NOT severity). Primary seed.
+- LDNOOBW CC-BY-4.0 (Shutterstock): en+ar lists, attribution required;
+  reference cell, not vendored v0.2.
+- ProfanityBench MIT ~82k, severity 1-5 community/rule-assisted, HF
+  gated agree-to-conditions; reference only, not vendored.
+- Egyptian dialect: still no maintained lexicon verified; native check
+  required. Checker: checkers/dirty.py boundary-aware, sureness-0 ignored.
