@@ -1,3 +1,3 @@
 # shared
 
-Family core for Branding Maker packages. To be written: entity brief schema, evidence/status discipline, guard contracts (incl. family Rights contract with per-skill scope), versioned handoff schema, glossary.
+Family core for Branding Maker packages: GLOSSARY.md, HANDOFF-SCHEMA.md, GUARD-CONTRACTS.md. Entity brief schema and evidence/status discipline to follow in v1.
