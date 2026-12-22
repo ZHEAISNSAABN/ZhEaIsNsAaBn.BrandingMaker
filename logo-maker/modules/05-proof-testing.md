@@ -1,5 +1,6 @@
-# 05 Proof + testing
-Elimination gates: lineup distinctiveness, 16/32px, one-colour/reversed, silhouette,
+# 05 Proof + testing — production gates, after hero selection
+Failures route to derived-variant fixes first; concept kill only if no derivation survives.
+Production gates: lineup distinctiveness, 16/32px, one-colour/reversed, silhouette,
 accidental meanings, clichés, AI defaults, CVD/contrast, glyph/language, licensing,
 trademark/visual knockout, production constraints, cultural sensitivity, file quality.
 Checkers measure; guards judge. Audience testing if in scope: delayed unaided recall

@@ -14,7 +14,7 @@ conversation history. Intent is exactly what biases a judge, so it stays out.
 ```json
 {
   "packet_version": 1,
-  "guard": "meaning|field|craft|accessibility|rights|ai|evidence",
+  "guard": "meaning|field|visual-quality|craft|accessibility|rights|ai|evidence",
   "stage_exit": "01-intake-meaning|02-field-audit|03-territories|04-construction|05-proof-testing|06-kit-governance",
   "brief": {
     "entity": "what it is/does, audience, markets/languages/scripts",
@@ -41,6 +41,7 @@ conversation history. Intent is exactly what biases a judge, so it stays out.
   ],
   "checker_outputs": ["deterministic measurements, verbatim, with tool version"],
   "field_sample": "field guard only: declared competitor set, counts with denominator, capture dates",
+  "visual_quality": "visual-quality guard only: hero form renders, moodboard quality bar, lineup silhouettes",
   "rights_record": "rights guard only: element origins, font/tool terms checked per plan/date, knockout scope",
   "unknowns": ["named gaps — unsearched, untested, unverifiable in this run"]
 }
@@ -60,7 +61,7 @@ Rules:
 
 ```json
 {
-  "guard": "meaning|field|craft|accessibility|rights|ai|evidence",
+  "guard": "meaning|field|visual-quality|craft|accessibility|rights|ai|evidence",
   "candidate_id": "echoed from packet",
   "verdict": "pass|flag|kill|unknown",
   "drivers": ["the specific findings that decided it, worst first"],
@@ -92,6 +93,7 @@ Rules:
 | Accessibility | yes — identity contrast/CVD failure | no | logotype text exempt; surrounding identity is not |
 | Rights | yes — non-exclusive element, licence/terms breach, knockout collision | never clears | knockout only; clearance opinion is attorney work |
 | AI | yes — provenance incomplete, convergence/default hit | no | tells are warnings, never proof of AI origin |
+| Visual Quality | yes — generic/forgettable/compliant-but-dead at concept gate | no | form merit only, not clearance |
 | Evidence | yes — unlabelled/provisional-in-gate/banned claim in report | no | report integrity, not design merit |
 
 No single guard pass ships a candidate: stage exit needs every in-scope

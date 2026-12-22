@@ -1,9 +1,10 @@
 # Logo / Identity Maker — v1 skeleton
 
 One consumer package in the Branding Maker family. Spec: `SPEC.md` (accepted 2026-12-22).
-AI thinks, deterministic tools build/check, judge-only guards judge. The AI never fully
-generates the final logo: deterministic first, semi-AI second, fully AI exploration only
-with explicit justification, defect gates, fallback. Never final AI lettering/Arabic.
+Hero-first: AI/sketch form exploration discovers form, deterministic Bézier tools rebuild
+the selected hero, judge-only guards judge. Concept gates = mechanism/distinctiveness/
+beauty only; production gates after selection; micro/one-colour are derived variants,
+never concept filters. Never final AI lettering/Arabic/raster.
 
 ## Modes
 Create identity / Logo only / Refresh existing / Audit existing / Compare finalists /
