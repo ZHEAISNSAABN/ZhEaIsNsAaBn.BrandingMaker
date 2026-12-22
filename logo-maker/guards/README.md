@@ -31,3 +31,11 @@ agreement != quality, flag-only until calibrated except deterministic/Rights/for
 
 ## Seat 19 Critique / Gap critic
 Fresh context. Phase A output-only cold sense-making; Phase B brief/preferences gap rating (none/minor/major/blocker) across style/era, domain, colour, meaning, craft. Staged kill: concept major/blocker vs locked criteria, proof blocker. Never generates.
+
+## v0.5 guard updates
+Gap critic Phase A packet sealed output-only; canary leak = process kill
+by Panel Auditor (stage blocked). Rights guard owns orbit/dirty-forms
+evidence record. Measurement Validity kills tier mislabelling (T1 model
+critique reported as human proof). Evidence guard kills candidate with
+no construction record at shortlist. Diversity/attractor flags are
+experiment-tier until rerun evidence promotes them.

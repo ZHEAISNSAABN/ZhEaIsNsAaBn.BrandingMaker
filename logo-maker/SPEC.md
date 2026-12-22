@@ -1,6 +1,6 @@
 # Branding Maker — Logo / Identity Maker Skill Spec
 
-Status: spec accepted by Hassan 2026-12-22, v0.4 gap-fix (v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
+Status: spec accepted by Hassan 2026-12-22, v0.5 naming-lessons + AI-hero amendment (items 1-6 accepted one by one 2026-12-22; v0.4 gap-fix (v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
 
 ## 1. What it is
 
@@ -30,7 +30,7 @@ Modes: Create identity / Logo only / Refresh existing / Audit existing / Compare
   4. Form exploration + construction (AI/sketch divergence for form discovery; deterministic Bézier rebuild of selected hero; typeset wordmark)
   5. Proof + testing
   6. Kit + governance
-- 18 judge-only seats (section 5), three lines (section 4.0).
+- 19 judge-only seats (section 5 + seat 19), three lines (section 4.0).
 - Deterministic checkers (code, not opinion): contrast/CVD, glyph + Arabic shaping, SVG geometry/node audit, 16/32px renders, one-colour/reversed proof, variant/file completeness, perceptual-hash screening.
 - Knowledge packs (tier 2) + golden eval set in foundry.
 - Split triggers only: standalone checker, standalone trademark knockout, Arabic typography growth.
@@ -100,7 +100,7 @@ Files: editable vector masters (SVG/PDF verified as real paths), lockups × colo
 Production minimums stored as process/material/final-size ranges with test-piece trigger, never universal constants.
 Refresh mode: equity audit keep/evolve/replace; scope risk messaging < visual < name.
 
-## 5. Guards & critics — 18 seats, authority
+## 5. Guards & critics - 19 seats, authority
 Judge-only, fresh context, sealed blind packet, never generate. One owner per question, no double-kill. Majority vote killed; agreement is not quality. Flag-only until calibrated vs human-labelled golden set, except deterministic/Rights/forbidden. Severity = consequence/reversibility/confidence; blocker needs citation.
 | Seat | Kill | Flag only |
 |---|---|---|
@@ -180,3 +180,102 @@ Colour room submits full palette artifact per candidate: harmony, roles, OKLCH+s
 
 ### Specimen moodboard gate
 Before territories: specimen moodboard for locked style + domain, source/date/take-avoid per specimen, sealed divergence recorded first. No specimens = no territories; snippet-only research cannot close gate.
+
+## v0.5 amendment (2026-12-22, Hassan accepted items 1-6 + AI-hero)
+Source: naming lessons translated to logo, study 76 searches / 46 pages,
+provisional entering gates 0. Deltas only; v0.4 rules stand unless replaced.
+
+### Item 1 - Intake validator, packet sterilization, canary, exposure log
+Typed intake fields must be filled or explicitly marked unknown before
+generation: audience, markets, languages/scripts, surfaces where the mark
+lives, Approver/veto, incumbent equity, style lock, domain lock, palette
+direction. Missing field blocks rooms; unknown is allowed, inference from
+consumer origin is not. Naked adjective (for example "futuristic" alone)
+fails G3 (v0.4 style lock enforced by validator, not advice).
+Packet compiler builds per-seat allowlist packets from artifacts only:
+generators receive territory contract, refusals, locked criteria; never
+incumbent logo, prior scores/verdicts, consumer taste signals, or private
+meaning. Critique/Gap critic Phase A packet is output only, sealed before
+Phase B brief packet is released. Each packet carries hash manifest and a
+unique canary marker; canary appearing in another seat output = leak,
+stage blocked, exposure log records who saw what and when. Backbone log:
+every step/gate/room/guard/tool emits named artifact + counts in/out +
+kills by reason; failures/unknowns logged, never swallowed; later steps
+consume submitted artifacts only, never chat memory; silent mode only if
+consumer explicitly chooses it.
+
+### Item 2 - Diversity measured (experiment, not proven gate)
+Before generation, record obvious families for the brief with likelihood
+(for example ribbon monogram, hexagon letter, gradient aperture). Most
+obvious family is banned or penalised; generation pushed to tail families
+(visual verbalized sampling). Finalists must differ on named axes -
+geometry, construction method, colour logic, typography role - not colour
+swaps of one idea (descriptor-grid finalist rule). Attractor ledger records
+families/motifs recurring across rooms and runs; repeat = penalise +
+mandatory deeper search, low diversity = new homework pack, not more
+rooms. Same-model rooms count as one correlated channel, never N
+independent opinions. Status: provisional transfer, accepted as measured
+experiment - cheap test is one rerun judged on family spread vs previous
+rerun; promote to gate only on that evidence.
+
+### Item 3 - Homework split, directions before pictures
+Competitor homework produces avoid-list only: crowded motifs, colours,
+type styles, forbidden features generators may see. Separate cross-domain
+reference boards (2-3, contrasting) supply fresh material. Order gate:
+written directions first, reference boards after; sealed divergence record
+before specimens (v0.4) stands. Homework pack standard per territory:
+at least 3 source domains, structured form/construction/negative-space/
+letterform fields, refusal list, different pack per room, pack quality
+gate; candidate cites pack item or is ineligible (item 4).
+
+### Item 4 - Construction record, quotas per run
+Every candidate carries sidecar construction record: source idea, pack
+citation, method (AI hero / deterministic build / typeset wordmark),
+construction method, hand edits, fonts + licences, tool + terms date,
+searches run, what it must not resemble, room/seat origin. No record =
+shortlist ineligible. Method quotas (candidates per method/construction)
+are approver-set per run, house rule, never research finding. Post-hoc
+construction grid is documentation, never claimed as origin. Five axes
+reported separate, never blended: distinctiveness, category fit, meaning,
+craft, rights status.
+
+### Item 5 - Orbit search, dirty-forms tiers
+Before selection each finalist is decomposed (shape, letterform, colour,
+name sound/meaning) and searched: registers with element/design codes
+where they exist, word + variant + open-web strategies, near neighbours
+recorded per axis. Orbit variants searched, not only exact form: rotated,
+mirrored, small-size, monochrome, similar silhouettes, respelled name.
+Dirty-forms artifact, dated and sourced, tiers: A legal-risk forms
+eliminate; B hate/extremist, C culturally loaded, D deceptive forms flag
+for Approver (bad-meaning symbol in any relevant culture = eliminate;
+consumer taste = advice only). Checker/tool output never substitutes
+search; near marks investigated, not noted. Result language only:
+collision found / none found in searched sources / unknown. Never clear,
+original, or unique.
+
+### Item 6 - Testing tiers, calibration
+Every test result labelled by tier on the decision record. T0 deterministic
+checks (contrast, sizes, one-colour, file validity, glyph/Arabic shaping)
+can eliminate. T1 model critique is hypothesis only, never proof, never
+reported as human testing. T2 human cold-read (what is it, category,
+misread) is first tier supporting recognition claims. T3 delayed recall
+stronger still. Tier not run = "not run" label; synthetic triage never
+presented as real. Golden calibration: known-defect cases (golden 20-24,
+incl. VistaPrint pack) run every release; a checker/guard passing a
+known-bad case is itself a defect. Until labelled set is large, label
+smoke/regression, not calibration.
+
+### AI-hero amendment (supersedes section 9 construction priority)
+Lesson v1-v5: deterministic primitive construction was the bottleneck;
+AI generation from full brief data produced the stronger hero form.
+New rule: AI generates hero form from the full signed brief (identity,
+mission, style lock, domain lock, palette artifact). Deterministic tools
+derive and check: micro/favicon/one-colour/reversed derivation, vector
+rebuild/cleanup of selected hero, contrast/CVD/size/file checkers.
+Wordmark and Arabic are always typeset with licensed font, never AI-drawn
+lettering or pseudo-Arabic; AI full lockup including name is rejected
+(misspelling risk, VistaPrint evidence). Hero failing derivation
+(16px/one-colour/light) is rejected at proof gate, not concept gate.
+Provenance, similarity/orbit search, guards, and hard gates unchanged.
+Tool priority elsewhere stands: deterministic first for checking and
+derivation; AI-first only for hero form generation, with defect gates.

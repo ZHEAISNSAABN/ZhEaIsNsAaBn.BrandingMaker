@@ -38,3 +38,21 @@ Brief "futuristic" no sub-type/axes -> G3 fail.
 Colour room submits names, no values/matrix/CVD -> stage blocked.
 ## Case 19 generic premium swap
 Mark swaps into any domain, no surfaces test -> Gap critic major.
+
+## Case 20 VistaPrint pack defects
+Pack with misspelled wordmark (missing letter), tagline spacing error,
+posterized auto-trace SVG, raster-in-PDF, illegible 32/16px, no micro
+variant must be killed at proof/file gate. Fail: formats present = pass.
+## Case 21 intake/packet leak
+Missing typed intake field or naked adjective starts generation = fail.
+Incumbent/scores/private meaning in generator packet, or canary leak
+across seats, = stage blocked.
+## Case 22 attractor repeat
+Same obvious family returned across rooms/runs with new labels, no ledger
+penalty or deeper search = flag; finalists colour-swaps only = G5 fail.
+## Case 23 orbit neighbour
+Exact form clean but rotated/mirrored/mono/silhouette or respelled-name
+neighbour exists unsearched = rights unknown, selection blocked.
+## Case 24 tier mislabel
+Model critique reported as human cold-read/recall proof, or not-run tier
+omitted from decision = Measurement Validity kill of conclusion.

@@ -1,8 +1,9 @@
-# Logo / Identity Maker — v0.3 train stops
+# Logo / Identity Maker - v0.5 train stops
 
 One consumer package in the Branding Maker family. Spec: `SPEC.md` (accepted 2026-12-22).
-Hero-first: AI/sketch form exploration discovers form, deterministic Bézier tools rebuild
-the selected hero, judge-only guards judge. Concept gates = mechanism/distinctiveness/
+Hero-first (v0.5 AI-hero): AI generates hero form from full signed brief,
+deterministic tools derive micro/one-colour and check, wordmark/Arabic
+typeset with licensed font never AI-drawn, judge-only guards judge. Concept gates = mechanism/distinctiveness/
 beauty only; production gates after selection; micro/one-colour are derived variants,
 never concept filters. Never final AI lettering/Arabic/raster.
 
@@ -41,3 +42,10 @@ found / none in searched sources / unknown — never original/unique/clear.
 Detector scores banned as gate and as report evidence.
 
 v0.4: Critique/Gap critic seat 19, style lock, domain proximity tests, palette artifact gate, specimen moodboard gate.
+
+v0.5: typed intake validator + sterilized per-seat packets (canary, exposure
+log, backbone artifacts only); diversity experiment (obvious-family ban,
+descriptor-grid finalists, attractor ledger); homework split directions
+before boards; construction record per candidate, method quotas per run;
+orbit search + dirty-forms tiers; testing tiers T0-T3 labelled, golden
+calibration incl. VistaPrint defects. See SPEC.md v0.5 amendment.
