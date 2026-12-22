@@ -8,7 +8,7 @@ Honest limits: this generates inventories and documents, not artwork.
 It does not render logos, convert colour spaces (CMYK/Pantone values are
 caller-supplied approximations needing proofing), check licences, or
 clear trademarks. DTCG tokens follow the 2025.10 Community Group format
-($value/$type) — a stable community format, not a W3C Recommendation.
+($value/$type) - a stable community format, not a W3C Recommendation.
 """
 
 import json
@@ -31,12 +31,14 @@ def file_inventory(manifest):
     for entry in manifest:
         for colourway in entry["colourways"]:
             for fmt in entry["formats"]:
-                rows.append({
-                    "file": f"{entry['file_stem']}-{colourway}.{fmt}",
-                    "variant": entry["variant"],
-                    "colourway": colourway,
-                    "format": fmt,
-                })
+                rows.append(
+                    {
+                        "file": f"{entry['file_stem']}-{colourway}.{fmt}",
+                        "variant": entry["variant"],
+                        "colourway": colourway,
+                        "format": fmt,
+                    }
+                )
     return rows
 
 
@@ -48,32 +50,45 @@ def design_tokens(palette, typography):
         tokens["color"][role] = {"$value": value.upper(), "$type": "color"}
     for role, spec in (typography or {}).items():
         tokens["font"][role] = {
-            "$value": {"family": spec["family"],
-                       "weight": spec.get("weight", 400)},
+            "$value": {"family": spec["family"], "weight": spec.get("weight", 400)},
             "$type": "typography",
         }
     return tokens
 
 
 def tokens_json(palette, typography):
-    return json.dumps(design_tokens(palette, typography),
-                      indent=2, sort_keys=True) + "\n"
+    return (
+        json.dumps(design_tokens(palette, typography), indent=2, sort_keys=True) + "\n"
+    )
 
 
-def guidelines_skeleton(brand_name, manifest, palette, typography,
-                        clear_space="x = height of symbol core",
-                        min_size="micro variant below 32px; never shrink master"):
+def guidelines_skeleton(
+    brand_name,
+    manifest,
+    palette,
+    typography,
+    clear_space="x = height of symbol core",
+    min_size="micro variant below 32px; never shrink master",
+):
     """Guidelines markdown skeleton; sections to complete per job."""
     _check_palette(palette)
-    variants = "\n".join(f"- {e['variant']}: keeps {', '.join(e['keeps'])}"
-                         for e in manifest)
-    colours = "\n".join(f"- {role}: {value.upper()} (CMYK/Pantone: "
-                        "caller-supplied approximation, proof required)"
-                        for role, value in palette.items())
-    fonts = "\n".join(f"- {role}: {s['family']} {s.get('weight', 400)} "
-                      "(licence environments checked per job)"
-                      for role, s in (typography or {}).items()) or "- TBD"
-    return f"""# {brand_name} — identity guidelines (skeleton)
+    variants = "\n".join(
+        f"- {e['variant']}: keeps {', '.join(e['keeps'])}" for e in manifest
+    )
+    colours = "\n".join(
+        f"- {role}: {value.upper()} (CMYK/Pantone: "
+        "caller-supplied approximation, proof required)"
+        for role, value in palette.items()
+    )
+    fonts = (
+        "\n".join(
+            f"- {role}: {s['family']} {s.get('weight', 400)} "
+            "(licence environments checked per job)"
+            for role, s in (typography or {}).items()
+        )
+        or "- TBD"
+    )
+    return f"""# {brand_name} - identity guidelines (skeleton)
 
 Status: generated skeleton; complete and approve per job. Owner, version,
 date, and review trigger must be filled before delivery.
@@ -111,19 +126,28 @@ Asset owner / approver / version / review trigger: TBD.
 
 def provenance_ledger_template(brand_name):
     """Ledger fields; provenance documents history, not originality."""
-    fields = ["brief and meaning hierarchy", "territories considered",
-              "tools/models/plans/dates (AI exploration if any)",
-              "source assets, fonts, icons and licences",
-              "element exclusivity per element",
-              "construction steps and optical corrections",
-              "variant decisions", "similarity/trademark searches + dates + scope",
-              "tool-terms checks", "guard verdicts", "file hashes/versions",
-              "approvals", "IP transfer record"]
+    fields = [
+        "brief and meaning hierarchy",
+        "territories considered",
+        "tools/models/plans/dates (AI exploration if any)",
+        "source assets, fonts, icons and licences",
+        "element exclusivity per element",
+        "construction steps and optical corrections",
+        "variant decisions",
+        "similarity/trademark searches + dates + scope",
+        "tool-terms checks",
+        "guard verdicts",
+        "file hashes/versions",
+        "approvals",
+        "IP transfer record",
+    ]
     lines = "\n".join(f"- {f}: " for f in fields)
-    return (f"# {brand_name} — provenance ledger\n\n"
-            "Report only: collision found / no collision in searched "
-            "sources / unknown. Never original/unique/clear.\n\n"
-            f"{lines}\n")
+    return (
+        f"# {brand_name} - provenance ledger\n\n"
+        "Report only: collision found / no collision in searched "
+        "sources / unknown. Never original/unique/clear.\n\n"
+        f"{lines}\n"
+    )
 
 
 def generate_kit(brand_name, manifest, palette, typography):
@@ -131,7 +155,6 @@ def generate_kit(brand_name, manifest, palette, typography):
     return {
         "inventory": file_inventory(manifest),
         "tokens.json": tokens_json(palette, typography),
-        "guidelines.md": guidelines_skeleton(brand_name, manifest,
-                                             palette, typography),
+        "guidelines.md": guidelines_skeleton(brand_name, manifest, palette, typography),
         "provenance-ledger.md": provenance_ledger_template(brand_name),
     }

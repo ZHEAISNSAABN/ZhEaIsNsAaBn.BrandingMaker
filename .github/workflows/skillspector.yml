@@ -3,7 +3,7 @@ name: SkillSpector
   push:
     paths: ['brand-naming/**','logo-maker/**','.github/workflows/skillspector.yml']
   pull_request:
-    paths: ['brand-naming/**','logo-maker/**','.github/workflows/skillspector.yml']
+    branches: [Dev]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,8 +19,8 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install SkillSpector (pinned)
-        run: python -m pip install skillspector==2.13.8
+        run: python -m pip install skillspector==2.14.0
       - name: Scan brand-naming skill
         run: skillspector scan brand-naming --baseline .skillspector/brand-naming-baseline.yaml --no-llm --fail-on-findings --fail-on-incomplete
       - name: Scan logo-maker skill
-        run: skillspector scan logo-maker --no-llm --fail-on-findings --fail-on-incomplete
+        run: skillspector scan logo-maker --baseline .skillspector/logo-maker-baseline.yaml --no-llm --fail-on-findings --fail-on-incomplete

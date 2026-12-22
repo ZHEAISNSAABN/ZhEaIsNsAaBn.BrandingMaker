@@ -3,7 +3,7 @@ name: SlopThreshold
   push:
     paths: ['brand-naming/**','logo-maker/**','shared/**','.github/workflows/slopthreshold.yml']
   pull_request:
-    paths: ['brand-naming/**','logo-maker/**','shared/**','.github/workflows/slopthreshold.yml']
+    branches: [Dev]
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,10 +19,10 @@ jobs:
         with:
           python-version: '3.13'
       - name: Install SlopThreshold (pinned)
-        run: python -m pip install slopthreshold==2.6.0
+        run: python -m pip install slopthreshold==2.6.1
       - name: Ruff
-        run: python -m pip install ruff==0.14.10 && ruff check brand-naming/checkers
+        run: python -m pip install ruff==0.14.10 && ruff check brand-naming logo-maker
       - name: Unit tests
-        run: python -m unittest discover -s brand-naming/checkers -v
+        run: python -m unittest discover -s brand-naming/checkers -v && python -m unittest discover -s logo-maker/checkers -v && python -m unittest discover -s logo-maker/tools -v
       - name: SlopThreshold (zh check)
-        run: zh check --skip metrics,health,drift
+        run: zh check --skip metrics,health,drift,lint  # lint: explicit Ruff step above (zh lint defaults to tools/)

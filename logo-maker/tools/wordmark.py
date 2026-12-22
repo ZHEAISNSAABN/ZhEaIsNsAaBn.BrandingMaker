@@ -1,6 +1,6 @@
 """Wordmark typesetting spec (stdlib only, no font file dependency).
 
-The wordmark is typeset/drawn from a real licensed typeface — never
+The wordmark is typeset/drawn from a real licensed typeface - never
 AI-drawn lettering. This module records the typesetting decisions
 (tracking, kerning pairs, signature edits) as data so they are reviewable
 and reproducible. Honest limits: without the font file it cannot measure
@@ -8,6 +8,7 @@ glyphs, shape Arabic, or render; advance widths must be supplied by the
 caller from the actual font, and glyph/shaping tests run in checkers
 against real text. A spec with no widths is a plan, not a proof.
 """
+
 from dataclasses import dataclass, field
 
 EDIT_PURPOSES = ("repair", "ownable-detail", "meaning-mechanism", "optical-fix")
@@ -64,7 +65,7 @@ class WordmarkSpec:
     def positions(self, advance_widths_em):
         """Glyph x-positions in em from caller-supplied advance widths.
 
-        advance_widths_em: {character: width}. Missing glyphs raise —
+        advance_widths_em: {character: width}. Missing glyphs raise -
         silently substituting a width would fake the proof."""
         missing = [ch for ch in self.text if ch not in advance_widths_em]
         if missing:
@@ -74,7 +75,7 @@ class WordmarkSpec:
             xs.append(round(cursor, 6))
             cursor += advance_widths_em[ch] + self.tracking_em
             if i + 1 < len(self.text):
-                cursor += self.kerning_em.get(self.text[i:i + 2], 0.0)
+                cursor += self.kerning_em.get(self.text[i : i + 2], 0.0)
         return xs
 
     def total_width_em(self, advance_widths_em):
@@ -89,8 +90,11 @@ class WordmarkSpec:
             "tracking_em": self.tracking_em,
             "kerning_em": dict(self.kerning_em),
             "signature_edits": [
-                {"letter_index": e.letter_index, "description": e.description,
-                 "purpose": e.purpose}
+                {
+                    "letter_index": e.letter_index,
+                    "description": e.description,
+                    "purpose": e.purpose,
+                }
                 for e in self.signature_edits
             ],
             "case": self.case,

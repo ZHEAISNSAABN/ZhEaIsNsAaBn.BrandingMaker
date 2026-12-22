@@ -1,5 +1,5 @@
 # Professional rules pack (2026-12-22, supported practitioner unless verified law)
 Written: one decider + veto approve brief; criteria pre-registered; distinctiveness spectrum, generic never mark, descriptive barred absent secondary meaning (US verified); screening interleaved; secure same day; legal criteria before generation.
 Unspoken: presentation kills more than quality, context before names; lead one recommendation; brander paradox unfamiliarity rejection; explore client word; research never picks winner/asks liking; committee inoffensiveness, veto reason individual selects; day-one strangeness not evidence.
-Red lines: domain availability alone; regulated words unauthorized; skip native check; fall in love before knockout; ® before registration; announce rename before filing; abandon old mark silently; copycat root; name into corner.
+Red lines: domain availability alone; regulated words unauthorized; skip native check; fall in love before knockout; (R) before registration; announce rename before filing; abandon old mark silently; copycat root; name into corner.
 Rename: last resort lowest rung; equity audit; keep/endorse/replace; codename secure first; comms leadership-team-key customers-public; refuse boredom/new leader/sales slump.

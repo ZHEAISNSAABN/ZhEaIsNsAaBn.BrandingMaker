@@ -5,6 +5,8 @@ profile becomes a closed ribbon outline; gradient stops give volume/light.
 This rebuilds a selected explored form as clean vector geometry. It does not
 invent the form, render pixels, or judge quality.
 """
+
+import itertools
 import math
 
 
@@ -14,7 +16,7 @@ def cubic_point(p0, p1, p2, p3, t):
         raise ValueError("t must be in [0, 1]")
     u = 1.0 - t
     return tuple(
-        u ** 3 * p0[i] + 3 * u * u * t * p1[i] + 3 * u * t * t * p2[i] + t ** 3 * p3[i]
+        u**3 * p0[i] + 3 * u * u * t * p1[i] + 3 * u * t * t * p2[i] + t**3 * p3[i]
         for i in (0, 1)
     )
 
@@ -25,7 +27,9 @@ def cubic_tangent(p0, p1, p2, p3, t):
         raise ValueError("t must be in [0, 1]")
     u = 1.0 - t
     return tuple(
-        3 * u * u * (p1[i] - p0[i]) + 6 * u * t * (p2[i] - p1[i]) + 3 * t * t * (p3[i] - p2[i])
+        3 * u * u * (p1[i] - p0[i])
+        + 6 * u * t * (p2[i] - p1[i])
+        + 3 * t * t * (p3[i] - p2[i])
         for i in (0, 1)
     )
 
@@ -48,7 +52,7 @@ def _width_at(profile, t):
         return pts[0][1]
     if t >= pts[-1][0]:
         return pts[-1][1]
-    for (t0, w0), (t1, w1) in zip(pts, pts[1:]):
+    for (t0, w0), (t1, w1) in itertools.pairwise(pts):
         if t0 <= t <= t1:
             return w0 + (w1 - w0) * (t - t0) / (t1 - t0) if t1 > t0 else w0
     return pts[-1][1]
@@ -101,7 +105,8 @@ def gradient_def(gradient_id, stops, x1=0, y1=0, x2=1, y2=1):
         if not 0.0 <= offset <= 1.0:
             raise ValueError("stop offset must be in [0, 1]")
     inner = "".join(
-        f'<stop offset="{offset:.3f}" stop-color="{colour}"/>' for offset, colour in stops
+        f'<stop offset="{offset:.3f}" stop-color="{colour}"/>'
+        for offset, colour in stops
     )
     return (
         f'<linearGradient id="{gradient_id}" x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}">'

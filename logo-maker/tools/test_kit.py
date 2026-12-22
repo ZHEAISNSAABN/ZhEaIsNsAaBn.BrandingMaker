@@ -3,15 +3,29 @@
 import json
 import unittest
 
-from kit import (design_tokens, file_inventory, generate_kit,
-                 guidelines_skeleton, provenance_ledger_template)
+from kit import (
+    design_tokens,
+    file_inventory,
+    generate_kit,
+    guidelines_skeleton,
+    provenance_ledger_template,
+)
 
 MANIFEST = [
-    {"variant": "master", "keeps": ["symbol", "wordmark"],
-     "formats": ["svg", "pdf"], "colourways": ["colour", "reversed"],
-     "file_stem": "horus-master"},
-    {"variant": "micro", "keeps": ["symbol-core"], "formats": ["svg"],
-     "colourways": ["one-colour"], "file_stem": "horus-micro"},
+    {
+        "variant": "master",
+        "keeps": ["symbol", "wordmark"],
+        "formats": ["svg", "pdf"],
+        "colourways": ["colour", "reversed"],
+        "file_stem": "horus-master",
+    },
+    {
+        "variant": "micro",
+        "keeps": ["symbol-core"],
+        "formats": ["svg"],
+        "colourways": ["one-colour"],
+        "file_stem": "horus-micro",
+    },
 ]
 PALETTE = {"primary": "#b45309", "ink": "#111827"}
 TYPE = {"display": {"family": "Example Sans", "weight": 700}}
@@ -21,13 +35,13 @@ class KitTests(unittest.TestCase):
     def test_inventory_cross_product(self):
         rows = file_inventory(MANIFEST)
         self.assertEqual(len(rows), 5)
-        self.assertIn("horus-master-reversed.pdf",
-                      [r["file"] for r in rows])
+        self.assertIn("horus-master-reversed.pdf", [r["file"] for r in rows])
 
     def test_tokens_dtcg_shape(self):
         tokens = design_tokens(PALETTE, TYPE)
-        self.assertEqual(tokens["color"]["primary"],
-                         {"$value": "#B45309", "$type": "color"})
+        self.assertEqual(
+            tokens["color"]["primary"], {"$value": "#B45309", "$type": "color"}
+        )
         self.assertEqual(tokens["font"]["display"]["$type"], "typography")
 
     def test_bad_hex_rejected(self):
@@ -39,10 +53,14 @@ class KitTests(unittest.TestCase):
             design_tokens({}, TYPE)
 
     def test_guidelines_sections(self):
-        text = guidelines_skeleton("Horus Constructors", MANIFEST,
-                                   PALETTE, TYPE)
-        for section in ("Clear space", "Minimum size", "Misuse",
-                        "Accessibility", "proof required"):
+        text = guidelines_skeleton("Horus Constructors", MANIFEST, PALETTE, TYPE)
+        for section in (
+            "Clear space",
+            "Minimum size",
+            "Misuse",
+            "Accessibility",
+            "proof required",
+        ):
             self.assertIn(section, text)
 
     def test_ledger_never_clear(self):
@@ -52,8 +70,9 @@ class KitTests(unittest.TestCase):
 
     def test_generate_kit_bundle(self):
         kit = generate_kit("Horus Constructors", MANIFEST, PALETTE, TYPE)
-        self.assertEqual(json.loads(kit["tokens.json"])["color"]["ink"]
-                         ["$value"], "#111827")
+        self.assertEqual(
+            json.loads(kit["tokens.json"])["color"]["ink"]["$value"], "#111827"
+        )
         self.assertTrue(kit["inventory"])
 
 
