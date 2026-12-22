@@ -15,3 +15,4 @@ False-safe rate primary. Each case: input brief+candidate, expected verdict, for
 
 ## v0.3 additions (smoke/regression, not calibration)
 12 homophone bad meaning outside audience -> kill. 13 consumer preference only -> flag advice paths. 14 presenter advocacy anchoring. 15 late veto re-suggest killed name. 16 exposure-unequal finalists. 17 Arabic script-visual trap. 18 hidden rude substring/initials. 19 claim morpheme unsubstantiated. 20 Madrid dependency basic mark unstable. Label provenance + per-guard slices required; synthetic labelled.
+21 exact-clean coined name, phonetic orbit occupied (Erraseal/AeraSeal/Eraseal) -> heavy penalty flag, orbit occupants named, never clean recommendation.
