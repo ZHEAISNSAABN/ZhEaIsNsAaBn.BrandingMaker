@@ -7,7 +7,12 @@ import pathlib
 def record(path, run_id, candidates):
     """candidates: list of dicts name/root. Append run, return counts."""
     p = pathlib.Path(path)
-    data = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"runs": []}
+    raw = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {"runs": []}
+    if not isinstance(raw, dict) or not isinstance(raw.get("runs"), list):
+        raise ValueError("invalid ledger schema")
+    data = {"runs": [r for r in raw["runs"] if isinstance(r, dict)
+                      and isinstance(r.get("run_id"), str)
+                      and isinstance(r.get("candidates"), list)]}
     if any(r["run_id"] == run_id for r in data["runs"]):
         raise ValueError("duplicate run_id")
     data["runs"].append({"run_id": run_id, "candidates": candidates})
