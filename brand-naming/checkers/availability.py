@@ -1,6 +1,9 @@
 """Deterministic availability checkers. Twelve statuses only; unknown honest.
 Network fetch injectable for tests. No status is a clearance claim."""
-import json, re, urllib.request, urllib.error
+import json
+import re
+import urllib.error
+import urllib.request
 STATUSES={"invalid-format","available-verified","not-found-probably-available","taken-active","taken-inactive","reserved/blocked","similar-refused","premium","held-cooldown","unknown","manual-only","not-applicable"}
 def _fetch(url, fetch=None):
     if fetch: return fetch(url)
