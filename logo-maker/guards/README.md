@@ -15,3 +15,16 @@ drivers, required action}. Unknown is a valid verdict; guessing is not.
    premium feel, name-swap test. Can kill generic/forgettable at concept gate.
 8. Evidence: status labels, provisional never in gates, collision reporting only,
    never original/unique/clear.
+
+9. Cold-Read: narrow kill replicated egregious misread; delta vs brief-aware, never averaged.
+10. Holistic Jury: pairwise rank both orders, never alone.
+11. Measurement Validity: kills test conclusion/claim, not mark; L0-L3 ladder.
+12. Equity & Continuity: conditional refresh-packet kill; unknown armed.
+13. Divergence: stage-exit kill reskin set only.
+14. Claims & Regulatory: kill unsubstantiated implied claim.
+15. Culture/Localization & Consent: kill restricted/sacred without consent, linguistic red.
+16. Privacy/Confidentiality/Misuse: kill leaking unreleased mark.
+17. Rollout & Governance: kill launch packet missing owner/version/legacy/contingency.
+18. Panel Auditor (Line 3): kills nothing; process defects only, never overturns/clears.
+Three lines, one owner per question, no double-kill, majority vote banned,
+agreement != quality, flag-only until calibrated except deterministic/Rights/forbidden.

@@ -1,6 +1,6 @@
 # Branding Maker — Logo / Identity Maker Skill Spec
 
-Status: spec accepted by Hassan 2026-12-22, v0.2 hero-first amendment same day (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
+Status: spec accepted by Hassan 2026-12-22, v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
 
 ## 1. What it is
 
@@ -23,21 +23,45 @@ Modes: Create identity / Logo only / Refresh existing / Audit existing / Compare
 ## 3. Architecture
 
 - Orchestrator: modes, state, stage order, budget, privacy mode, handoffs. Never approves its own output.
-- 6 stage modules, loaded per stage:
+- Stage modules mapped to train stops G0-G8, loaded per stop:
   1. Intake + meaning hierarchy
   2. Field audit
   3. Territories
   4. Form exploration + construction (AI/sketch divergence for form discovery; deterministic Bézier rebuild of selected hero; typeset wordmark)
   5. Proof + testing
   6. Kit + governance
-- 8 judge-only guards (fresh context, blind evidence packet, never generate):
-  Meaning, Field, Visual Quality, Craft, Accessibility, Rights, AI, Evidence.
+- 18 judge-only seats (section 5), three lines (section 4.0).
 - Deterministic checkers (code, not opinion): contrast/CVD, glyph + Arabic shaping, SVG geometry/node audit, 16/32px renders, one-colour/reversed proof, variant/file completeness, perceptual-hash screening.
 - Knowledge packs (tier 2) + golden eval set in foundry.
 - Split triggers only: standalone checker, standalone trademark knockout, Arabic typography growth.
 - Repository (Hassan, 2026-12-22): one Branding Maker monorepo, independently versioned packages — `shared/` (brief schema, evidence/status, guard contracts, handoff schema, glossary), `brand-naming/`, `logo-maker/`, later `website-maker/`. Foundry chats stay separate per maker; consumers pin package versions. Extract a package only if licensing/ownership diverges.
 
 ## 4. Pipeline
+
+### 4.0 Train stops G0-G8 (accepted restructure)
+```
+G0 Router -> Discovery | Field(sealed) | Name knockout | Cultural scan | Inventory
+ -> G1 Evidence -> Strategy -> G2 sign-off -> Signed brief + criteria packet
+ -> G3 Brief sign-off -> Sealed divergence -> Abstracted field release
+ -> Rooms + whole-logo generators -> G4 Divergence exit
+ -> Convergence protocol -> Portfolio 2-3 -> G5 Portfolio gate
+ -> Construction + mini-system per finalist -> G6 Proof/elimination
+ -> Human selection -> G7 Freeze + full clearance -> Kit
+ -> G8 Rollout -> 30/90-day review -> defects to golden regression
+```
+Layered freezes: hard constraints G3, strategy chilled G2 (reopen=new evidence/rebrief), mechanism open until G7. Critique authority escalates; never inside divergence.
+- G0 Router: why-now, route refresh/rebrand/systematize/no-change/fix-offer/name-or-legal-first, hidden approver, naming status, risk triggers, effort tier. Exit route+Approver (or provisional: generation yes, selection no)+tier. Solo auto-charter.
+- Evidence block: discovery (separate then reconciled; solo self-interview+contradiction), field specimens sealed from generators (only refusal list crosses), name knockout+naming-status gate, cultural/linguistic per-market scan (no pooled score, red=stop), inventory/envelope, equity baseline or armed unknown.
+- G1: claims status-tagged, contradictions adjudicated/carried, reds dispositioned. Strategy: lead association (not differentiation claim), parity, refusals, buying situations, personality guardrail, competitor-swap; meaning hierarchy subordinate to positioning. G2 Approver signs.
+- Signed brief + locked observable criteria packet (rationale/preference/prior scores stripped; confirmatory/exploratory/rebrief lanes, exploratory never retro-kills). G3 criteria locked before territories.
+- Sealed divergence before specimens/hero/AI images; then abstracted field release, plural boards, no AI moodboard first.
+- Rooms contract-partitioned (form/colour/type/market/strategy) + 2-3 whole-logo generators; blind round then exposure; rooms generate only, no verdict/score/rank. G4 kill stage exit only reskin set.
+- Convergence: silent generation -> cluster -> compatibility -> hybridise -> equal-fidelity rendered shortlist -> separate dimensions, no blended score/vote/debate -> portfolio 2-3 incl minority. G5 flag-only formative, hard-gate elimination, dissent preserved.
+- Construction/mini-system per finalist, hero-first (4.4). G6 proof/elimination (4.5), cold vs brief-aware delta never averaged. Human Approver selects; G7 full clearance; kit; G8 rollout; 30/90 review.
+Three lines: Line1 rooms/generators/tools generate, never verdict; Line2 guards/critics sealed fresh-context flag/kill per section 5; Line3 panel auditor assures process, never overturns/clears. Single human Approver; deterministic checkers hard facts. Correlated same-model panel = consistency not validity; disclosure mandatory.
+Scaling: solo default, escalation by irreversibility/exposure risk triggers not headcount; simple briefs skip rooms; gates routers/labels solo, real gates when risk present; scale evidence depth never non-negotiables.
+Spine: state machine+effort router, artifact schemas, packet compiler, constraint/trace/dissent/provenance ledgers, budget controller, checkpoint/resume, eval harness baselines+judge calibration, rollout tracker, foundry vs client governance split.
+Sequencing: criteria before territories; divergence before specimens; blind->exposure->solo; critics sealed/order-swap; cold locked before brief delta; portfolio through proof; legal staged; equal-fidelity hero probes; production gates concept/proof/pre-rollout; internal before public.
 
 ### 4.1 Intake + meaning
 Entity data, audience/market, countries/languages/scripts, tier/personality, competitors, brand architecture (visibility spectrum), touchpoints ranked, mandatory/forbidden elements, legal/commercial ambition, production constraints. Hard constraints separated from taste and assumptions.
@@ -76,18 +100,29 @@ Files: editable vector masters (SVG/PDF verified as real paths), lockups × colo
 Production minimums stored as process/material/final-size ranges with test-piece trigger, never universal constants.
 Refresh mode: equity audit keep/evolve/replace; scope risk messaging < visual < name.
 
-## 5. Guards
-
-All judge-only, fresh context, blind packet, verdict + evidence + status labels. Deterministic first, semi-AI second, fully-AI judge last for nuance, never clearing alone.
-
-1. Meaning Guard: hierarchy honoured, misreads, unwanted associations, sacred-symbol status, descriptor architecture.
-2. Field Guard: crowded/default territory, convention break justified, refusal list honoured, exclusion list current.
-3. Craft Guard: geometry, optics, kerning, small-size survival, variant integrity.
-4. Accessibility Guard: WCAG — logotype text exempt, surrounding identity not; colour not sole means; identity graphics meet 3:1 house rule (1.4.11 logo status disputed, not encoded settled); CVD/greyscale proof.
-5. Rights Guard (logo scope: element/font/tool/visual knockout; naming scope is trademark/name — shared label, distinct scopes and verdict vocabularies): element exclusivity (constructed / exclusively licensed / CC0-with-provenance only), font EULA per environment (desktop≠logo; outlines do not cleanse licence), tool terms per tool/plan/date (ownership≠copyright≠uniqueness≠trademark safety; public-by-default and revenue rules), trademark knockout status.
-6. AI Guard: tells as warnings only (tells ≠ proof of AI origin), convergence check, name-swap test, provenance ledger complete, detector scores banned as gate and as report evidence.
-7. Visual Quality Guard: distinctiveness, memorability, form tension/gesture, silhouette character, premium feel, name-swap interchangeability. Authority: can kill generic/forgettable/compliant-but-dead concepts at concept gate; flags weak-but-fixable form. Judges form merit only — never rights/accessibility clearance, never passes alone.
-8. Evidence Guard: every claim status-labelled (verified/supported/provisional/disputed/rejected/authored/house rule/unknown); provisional never enters gates; report only collision found / none in searched sources / unknown; never original/unique/clear.
+## 5. Guards & critics — 18 seats, authority
+Judge-only, fresh context, sealed blind packet, never generate. One owner per question, no double-kill. Majority vote killed; agreement is not quality. Flag-only until calibrated vs human-labelled golden set, except deterministic/Rights/forbidden. Severity = consequence/reversibility/confidence; blocker needs citation.
+| Seat | Kill | Flag only |
+|---|---|---|
+| Meaning (+misread probe, sacred) | forbidden/sacred breach, dominant misread | secondary misreads |
+| Field | refusal-list breach | crowded, trend-dating |
+| Craft | deterministic construction/production failure | extensibility |
+| Accessibility (+motion/flash) | deterministic failure; identity <3:1 house rule | conformance notes |
+| Rights (+input gate, lineage) | licence/trademark/input breach | knockout residuals |
+| AI | via Rights only | tells warnings; detector banned |
+| Evidence | report/conclusion | claim-status gaps |
+| Visual Quality | generic/forgettable at concept gate | weak-but-fixable |
+| Cold-Read | replicated egregious misread/illegible name | rest; delta vs brief-aware |
+| Holistic Jury | never alone | pairwise rank both orders |
+| Measurement Validity | test conclusion/claim | mark itself |
+| Equity & Continuity | refresh packet only measured high-high+no bridge+no retest+no equity-spend | unknown armed |
+| Divergence | stage exit reskin only | fixation risk |
+| Claims & Regulatory | unsubstantiated implied claim | borderline implication |
+| Culture/Localization & Consent | restricted/sacred without consent; linguistic red | cultural-code lens |
+| Privacy/Confidentiality/Misuse | leaking unreleased mark search/test | impersonation surface |
+| Rollout & Governance | launch packet missing owner/version/legacy/contingency | rest; no backlash prediction |
+| Panel Auditor (Line3) | nothing | process defects |
+Conditional modules not guards: Production/Materialization, Multisensory/Temporal. Adversarial/pre-mortem are probes, not seats.
 
 ## 6. Legal / knockout rules
 
