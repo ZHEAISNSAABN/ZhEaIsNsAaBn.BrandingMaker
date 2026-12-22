@@ -11,3 +11,6 @@ cluster -> compatibility -> hybridise -> equal-fidelity rendered shortlist ->
 separate dimensions, no blended score/vote/debate/consensus -> portfolio 2-3
 including minority. G5 formative flag-only, hard-gate elimination, dissent
 preserved verbatim with reopening trigger.
+
+## Room artifact gates (v0.4)
+Colour room: full palette artifact or stage blocked. Market/form rooms: specimen moodboard take/avoid. Convergence portfolio must pass Critique/Gap critic Phase A/B before G5 exit.

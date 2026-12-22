@@ -28,3 +28,6 @@ drivers, required action}. Unknown is a valid verdict; guessing is not.
 18. Panel Auditor (Line 3): kills nothing; process defects only, never overturns/clears.
 Three lines, one owner per question, no double-kill, majority vote banned,
 agreement != quality, flag-only until calibrated except deterministic/Rights/forbidden.
+
+## Seat 19 Critique / Gap critic
+Fresh context. Phase A output-only cold sense-making; Phase B brief/preferences gap rating (none/minor/major/blocker) across style/era, domain, colour, meaning, craft. Staged kill: concept major/blocker vs locked criteria, proof blocker. Never generates.

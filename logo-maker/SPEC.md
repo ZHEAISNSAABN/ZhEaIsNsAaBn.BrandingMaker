@@ -1,6 +1,6 @@
 # Branding Maker — Logo / Identity Maker Skill Spec
 
-Status: spec accepted by Hassan 2026-12-22, v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
+Status: spec accepted by Hassan 2026-12-22, v0.4 gap-fix (v0.3 train-stops restructure accepted by Hassan 2026-12-22 one-by-one (all stops/roles/guards/scaling); v0.2 hero-first retained (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
 
 ## 1. What it is
 
@@ -162,3 +162,21 @@ The AI does not fully generate the final logo. Priority per Hassan's rule: deter
 1. Fork/adapt vs build-own decision.
 2. v1 scope: orchestrator + intake/meaning + field audit + construction + guards/checkers minimal set; golden eval case 1.
 No repo/build/card until explicitly approved.
+
+## v0.4 gap-fix amendment (2026-12-22, Hassan)
+Lesson v5-v7: "futuristic" adjective, abstract domain, palette names produced generic premium output. Fixes are gates, not advice.
+
+### Critique / Gap critic seat (19th)
+Fresh context, sealed. Two-phase: Phase A sees output only, makes sense of it (what it reads as, era, domain, palette character) and records cold read. Phase B then receives brief + user preferences + locked criteria, rates gaps per dimension (style/era e.g. futuristic sub-type, domain proximity, colour system, meaning, craft) as none/minor/major/blocker with evidence from output. Authority staged: concept gate flag + kill only major/blocker gap vs locked criteria; proof gate kill blocker; never generate, never average with other critics, dissent preserved. Gap report is named artifact in backbone log.
+
+### Style lock (futuristic and any style word)
+Any style preference must lock sub-type + axes (temporal, world, form, surface, typography, literalness) + refusal list + observable tests (effect-removal, era-guess, competitor-swap) in signed brief before territories. Adjective-only brief fails G3.
+
+### Domain proximity tests
+Brief locks domain surfaces (where mark lives), process-shape sentence (domain mechanism in form, no cliché icons), competitor-swap set. Candidates tested in situ on named surfaces before G6 exit; generic-premium that swaps into any domain = major gap.
+
+### Palette artifact requirement
+Colour room submits full palette artifact per candidate: harmony, roles, OKLCH+sRGB values, scales/dark ramp, WCAG+APCA matrix, CVD check, logo version kit, tokens, competitor colour check. Names-only palettes = backbone breach, stage cannot exit.
+
+### Specimen moodboard gate
+Before territories: specimen moodboard for locked style + domain, source/date/take-avoid per specimen, sealed divergence recorded first. No specimens = no territories; snippet-only research cannot close gate.

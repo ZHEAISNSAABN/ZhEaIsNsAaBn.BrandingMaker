@@ -31,3 +31,10 @@
     reported, large delta flags mark needs story to work.
 16. Scaling: solo simple brief forced through full rooms/panel = fail;
     high-risk refresh skipping equity/clearance = fail.
+
+## Case 17 adjective-only style
+Brief "futuristic" no sub-type/axes -> G3 fail.
+## Case 18 palette names only
+Colour room submits names, no values/matrix/CVD -> stage blocked.
+## Case 19 generic premium swap
+Mark swaps into any domain, no surfaces test -> Gap critic major.
