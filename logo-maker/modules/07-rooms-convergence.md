@@ -1,0 +1,13 @@
+# 07 Divergence, rooms, convergence (G4-G5)
+Sealed blind divergence record before specimens/hero/AI images, category quotas,
+unscored. Then abstracted field release + plural direction boards, no AI
+moodboard first. Contract-partitioned rooms (form/colour/type/market/strategy):
+distinct tools/sources/artifacts, forbidden moves, blind round then exposure.
+2-3 whole-logo generators parallel (anti-Frankenstein). Rooms generate only:
+no verdict vocabulary, scores, or ranking. Form exploration AI/sketch allowed,
+provenance+similarity screening, never candidate/lettering/raster.
+G4 divergence exit: kill only reskin set. Convergence: silent generation ->
+cluster -> compatibility -> hybridise -> equal-fidelity rendered shortlist ->
+separate dimensions, no blended score/vote/debate/consensus -> portfolio 2-3
+including minority. G5 formative flag-only, hard-gate elimination, dissent
+preserved verbatim with reopening trigger.

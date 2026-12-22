@@ -1,4 +1,4 @@
-# Logo / Identity Maker — v1 skeleton
+# Logo / Identity Maker — v0.3 train stops
 
 One consumer package in the Branding Maker family. Spec: `SPEC.md` (accepted 2026-12-22).
 Hero-first: AI/sketch form exploration discovers form, deterministic Bézier tools rebuild
@@ -10,14 +10,17 @@ never concept filters. Never final AI lettering/Arabic/raster.
 Create identity / Logo only / Refresh existing / Audit existing / Compare finalists /
 Palette-or-type only.
 
-## Stage order (orchestrator owns state, budget, privacy; never approves own output)
-1. `modules/01-intake-meaning.md`
-2. `modules/02-field-audit.md`
-3. `modules/03-territories.md`
-4. `modules/04-construction.md`
-5. `modules/05-proof-testing.md`
-6. `modules/06-kit-governance.md`
-Guards (`guards/README.md`) judge at stage exits; checkers (`checkers/`) measure.
+## Stage order — train stops G0-G8 (orchestrator owns state/budget/privacy; never approves own output)
+G0 Router -> evidence block -> G1 -> Strategy -> G2 -> signed brief/criteria -> G3
+-> sealed divergence -> field release -> rooms+whole-logo generators -> G4
+-> convergence -> portfolio 2-3 -> G5 -> construction/mini-system -> G6 proof
+-> human selection -> G7 freeze/clearance -> kit -> G8 rollout -> 30/90 review.
+Modules: `00-router-brief.md` (G0-G3), `01-intake-meaning.md`, `02-field-audit.md`,
+`07-rooms-convergence.md` (divergence/rooms/G4/G5), `03-territories.md`,
+`04-construction.md`, `05-proof-testing.md`, `06-kit-governance.md` (G7/G8).
+Three lines: rooms generate never verdict; guards/critics sealed flag/kill;
+panel auditor never overturns. Single human Approver selects. Solo default,
+escalate by risk; simple briefs skip rooms.
 
 ## Handoffs
 Inbound (naming): approved name, meaning hierarchy, descriptor architecture (incl.

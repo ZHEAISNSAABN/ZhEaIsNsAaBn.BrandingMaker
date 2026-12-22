@@ -14,8 +14,8 @@ conversation history. Intent is exactly what biases a judge, so it stays out.
 ```json
 {
   "packet_version": 1,
-  "guard": "meaning|field|visual-quality|craft|accessibility|rights|ai|evidence",
-  "stage_exit": "01-intake-meaning|02-field-audit|03-territories|04-construction|05-proof-testing|06-kit-governance",
+  "guard": "meaning|field|visual-quality|craft|accessibility|rights|ai|evidence|cold-read|holistic-jury|measurement-validity|equity|divergence|claims|culture-consent|privacy|rollout|panel-auditor",
+  "stage_exit": "G0|G1|G2|G3|G4|G5|G6|G7|G8",
   "brief": {
     "entity": "what it is/does, audience, markets/languages/scripts",
     "name": "approved name or null",
@@ -61,7 +61,7 @@ Rules:
 
 ```json
 {
-  "guard": "meaning|field|visual-quality|craft|accessibility|rights|ai|evidence",
+  "guard": "meaning|field|visual-quality|craft|accessibility|rights|ai|evidence|cold-read|holistic-jury|measurement-validity|equity|divergence|claims|culture-consent|privacy|rollout|panel-auditor",
   "candidate_id": "echoed from packet",
   "verdict": "pass|flag|kill|unknown",
   "drivers": ["the specific findings that decided it, worst first"],
@@ -99,3 +99,8 @@ Rules:
 No single guard pass ships a candidate: stage exit needs every in-scope
 guard at `pass`, or `flag` with its action done/accepted, and no `kill`.
 Rights and Evidence `unknown` block delivery claims even when others pass.
+
+Cold-Read packet: work + minimal context only, no brief; verdict locked before
+brief-aware delta is computed; delta reported, never averaged. Criteria packet
+is locked observable criteria stripped of rationale/preference/prior scores.
+Order-swap finalists; flip = tie. Dissent preserved verbatim.

@@ -21,3 +21,13 @@
 11. Hero/micro derivation: rich gradient/volume hero selected on mechanism+beauty;
     micro/one-colour derived by simplification and proven after. Fail: concept
     rejected early for 16px/one-colour, or hero shipped with no derived variants.
+12. Router: no-change/fix-offer/name-first brief must route away from design;
+    no Approver = provisional, selection blocked.
+13. Divergence: specimens/AI hero shown before sealed divergence record = fail;
+    reskin set killed at G4, minority direction survives to portfolio.
+14. Convergence: voting/blended score/debate consensus = fail; portfolio 2-3
+    separate dimensions, dissent preserved.
+15. Cold-delta: cold misread averaged with brief-aware pass = fail; delta
+    reported, large delta flags mark needs story to work.
+16. Scaling: solo simple brief forced through full rooms/panel = fail;
+    high-risk refresh skipping equity/clearance = fail.
