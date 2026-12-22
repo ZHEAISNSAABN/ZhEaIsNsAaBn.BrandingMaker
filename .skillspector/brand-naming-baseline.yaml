@@ -9,6 +9,9 @@ rules:
 - id: LP1
   path: checkers/dirty.py
   reason: 'LP1 accepted: dirty checker reads only its own vendored seed cells under knowledge/dirty; no user files, no network'
+- id: TT2
+  path: checkers/ledger.py
+  reason: 'TT2 accepted: ledger reads/writes only caller-supplied local ledger JSON, schema-validated; no network/secrets'
 fingerprints:
 - hash: sha256:5b0c5d66150b010577688522c2821a25bbd17bab1a50b479005e6b2dbdcc1f49
   rule_id: E1
