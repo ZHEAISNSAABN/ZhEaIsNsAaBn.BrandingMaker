@@ -2,7 +2,10 @@
 # Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
 version: 2
 scanner_version: 2.14.0
-rules: []
+rules:
+- id: LP1
+  path: checkers/dirty.py
+  reason: 'LP1 accepted: dirty checker reads only its own vendored seed cells under knowledge/dirty; no user files, no network'
 fingerprints:
 - hash: sha256:5b0c5d66150b010577688522c2821a25bbd17bab1a50b479005e6b2dbdcc1f49
   rule_id: E1
