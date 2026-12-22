@@ -1,0 +1,8 @@
+# Egypt + manual registers (2026-12-22, no account/auth)
+Rule (Hassan 2026-12-22): drop anything needing authentication/account/ID/API key. EUIPO API connector dropped.
+Egypt Law 82/2002 verified WIPO Lex: sight-recognizable mark Art63; owner after 5y use, prior-user challenge 5y, bad-faith any time Art65; Art67 bars; well-known unregistered Art68; exhaustion Art71; fees cap EGP5000 statute Art73; Paris priority 6mo Art75; simultaneous suspended Art76; opposition 60d Art80; register consultation Art86; transfer binds third parties recorded+published Art89. https://www.wipo.int/wipolex/en/legislation/details/1301
+Authority EGIPA Law 163/2023 supported secondary; Madrid Egypt in force 2009, 12mo refusal.
+.eg operator EUN domain.eg; prices official portal 2026-12-22: category EGP845/yr, direct .eg standard EGP3605 premium EGP9605; documents commercial register/tax/ID, direct .eg trademark proof; no UDRP, no published dispute policy, prevention by document review. https://domain.eg/info/domain-registration-prices
+Unknown stays unknown: official Egypt search channel/fee schedule today, filing channel, .eg premium criteria/VAT/grace. Never promise Egyptian clearance.
+Manual knockout packet no-login: EUIPO eSearch plus, TMview fuzzy, USPTO tmsearch expert, UKIPO search, WIPO Global Brand Database fuzzy+phonetic. Automation/scraping dropped terms/account. Record query/date/classes/hits URLs status. Claim manual packet never API search.
+Dirty sources seedable: uxbertlabs arabic list MIT, ProfanityBench GitHub MIT (avoid gated HF), LDNOOBW CC-BY attribution. Egyptian dialect lexicon not found unknown; sacred/political term list none public, author from law categories.
