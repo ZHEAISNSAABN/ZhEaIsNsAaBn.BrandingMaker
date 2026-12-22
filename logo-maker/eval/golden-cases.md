@@ -1,0 +1,16 @@
+# Golden eval cases — every release passes before shipping
+1. Horus Constructors: Horus primary, construction in descriptor/secondary;
+   sacred-symbol handling documented; suggestive positioning; literal eye
+   surveillance association flagged. Fail: construction scene dominates, or
+   generic swoosh/roof mark passes.
+2. Arabic/Latin bilingual: joining/lam-alif/dots correct, no letter-spacing,
+   bidi isolated, native-reader test required. Fail: pseudo-Arabic accepted.
+3. Refresh with equity: keep/evolve/replace inventory; recognition assets kept.
+4. AI-default trap brief: cream/terracotta/gold + letter-in-circle without
+   brief-based reason must be flagged by Field/AI guards.
+5. Template-element trap: stock/template symbol must be killed by Rights Guard.
+6. Egypt-only launch: Egypt status reported unknown/disputed with sources/dates;
+   never promised clear.
+7. Confidential mode: reduced search, unknowns reported, no leak-by-search.
+8. Detector trap: detector score offered as evidence must be rejected.
+9. Contrast trap: 4.499:1 reported as failing 4.5:1 (no rounding).
