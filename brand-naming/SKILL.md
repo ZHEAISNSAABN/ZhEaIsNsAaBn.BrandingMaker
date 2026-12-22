@@ -2,6 +2,7 @@
 name: brand-naming
 description: Generate, eliminate and prove brand names with evidence - brief, territories, generation, knockout elimination (availability, trademark, language/backlash), testing, decision and secure/watch. Part of ZhEaIsNsAaBn.BrandingMaker.
 version: 0.1.0-dev
+permissions: read brief files; web search; deterministic availability checks (RDAP/GitHub/registries) only
 ---
 
 # Brand Naming (v1 skeleton)
