@@ -104,3 +104,6 @@ Cold-Read packet: work + minimal context only, no brief; verdict locked before
 brief-aware delta is computed; delta reported, never averaged. Criteria packet
 is locked observable criteria stripped of rationale/preference/prior scores.
 Order-swap finalists; flip = tie. Dissent preserved verbatim.
+
+## Critique/Gap packet
+Phase A packet: output only, no brief. Phase B packet: brief, preferences, locked style sub-type/axes, domain surfaces, palette artifact. Verdict enum gap:none|minor|major|blocker per dimension with output evidence.

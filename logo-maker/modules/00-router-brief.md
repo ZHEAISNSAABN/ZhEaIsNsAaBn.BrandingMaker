@@ -11,3 +11,6 @@ situations, personality guardrail, competitor-swap; meaning subordinate.
 G2 Approver signs, strategy chilled. Signed brief + locked observable criteria
 packet stripped of rationale/preference/prior scores; confirmatory/exploratory/
 rebrief lanes. G3 criteria locked before territories.
+
+## Style/domain/palette locks (v0.4)
+G3 fails if style is adjective-only: lock sub-type+axes+refusals+tests. Lock domain surfaces + process-shape sentence + competitor-swap set. Palette artifact and specimen moodboard are G3/G4 entry artifacts.

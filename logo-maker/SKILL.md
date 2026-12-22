@@ -39,3 +39,5 @@ Every claim status-labelled: verified/supported/provisional/disputed/rejected/
 authored/house rule/unknown. Provisional never enters gates. Report only collision
 found / none in searched sources / unknown — never original/unique/clear.
 Detector scores banned as gate and as report evidence.
+
+v0.4: Critique/Gap critic seat 19, style lock, domain proximity tests, palette artifact gate, specimen moodboard gate.
