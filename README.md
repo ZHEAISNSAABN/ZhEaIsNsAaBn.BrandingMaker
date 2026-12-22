@@ -14,7 +14,7 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 Every pull request to `Dev` must pass both gates; no path filter may skip them:
 
-- **SlopThreshold** (`zh check`, pinned `slopthreshold==2.6.0`, newest on PyPI at adoption 2026-12-22) — workflow `.github/workflows/slopthreshold.yml`.
+- **SlopThreshold** (`zh check`, pinned `slopthreshold==2.6.1`, newest on PyPI at adoption 2026-12-22) — workflow `.github/workflows/slopthreshold.yml`.
 - **SkillSpector** (pinned `skillspector==2.14.0`, `--fail-on-findings --fail-on-incomplete`) — workflow `.github/workflows/skillspector.yml`.
 
 A red or skipped gate blocks merge. Repo owner: also mark both checks as required in branch protection for `Dev` (Settings → Branches) so GitHub enforces it server-side.
