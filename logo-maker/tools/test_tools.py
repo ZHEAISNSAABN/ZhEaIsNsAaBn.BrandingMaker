@@ -1,4 +1,5 @@
 """Tests for construction tools. Run: python3 -m unittest test_tools"""
+
 import unittest
 
 from svg_builder import Grid, Mark, colourway
@@ -8,8 +9,9 @@ from wordmark import SignatureEdit, WordmarkSpec
 
 class TestSvgBuilder(unittest.TestCase):
     def test_grid_view_box(self):
-        self.assertEqual(Grid(unit=8, width_units=16, height_units=16).view_box,
-                         "0 0 128 128")
+        self.assertEqual(
+            Grid(unit=8, width_units=16, height_units=16).view_box, "0 0 128 128"
+        )
 
     def test_rect_scales_by_unit(self):
         svg = Mark(Grid(unit=8)).rect(1, 2, 3, 4).render()
@@ -50,13 +52,13 @@ class TestSvgBuilder(unittest.TestCase):
 
 class TestWordmark(unittest.TestCase):
     def test_valid_spec(self):
-        spec = WordmarkSpec("HORUS", "Example Sans", tracking_em=0.02,
-                            kerning_em={"HO": -0.01})
+        spec = WordmarkSpec(
+            "HORUS", "Example Sans", tracking_em=0.02, kerning_em={"HO": -0.01}
+        )
         self.assertEqual(spec.validate(), [])
 
     def test_arabic_tracking_rejected(self):
-        spec = WordmarkSpec("حورس", "Example Arabic", script="arabic",
-                            tracking_em=0.05)
+        spec = WordmarkSpec("حورس", "Example Arabic", script="arabic", tracking_em=0.05)
         self.assertTrue(any("joining" in p for p in spec.validate()))
 
     def test_kerning_pair_must_occur(self):
@@ -64,8 +66,9 @@ class TestWordmark(unittest.TestCase):
         self.assertTrue(any("AV" in p for p in spec.validate()))
 
     def test_positions_use_widths_tracking_kerning(self):
-        spec = WordmarkSpec("AV", "Example Sans", tracking_em=0.1,
-                            kerning_em={"AV": -0.05})
+        spec = WordmarkSpec(
+            "AV", "Example Sans", tracking_em=0.1, kerning_em={"AV": -0.05}
+        )
         xs = spec.positions({"A": 0.7, "V": 0.72})
         self.assertEqual(xs, [0.0, 0.75])
         self.assertEqual(spec.total_width_em({"A": 0.7, "V": 0.72}), 1.47)
@@ -84,8 +87,16 @@ class TestWordmark(unittest.TestCase):
 class TestVariants(unittest.TestCase):
     def test_manifest_family(self):
         names = [e["variant"] for e in variant_manifest("horus")]
-        for expected in ("master", "primary-horizontal", "stacked", "symbol",
-                         "micro", "favicon", "app-icon", "social-avatar"):
+        for expected in (
+            "master",
+            "primary-horizontal",
+            "stacked",
+            "symbol",
+            "micro",
+            "favicon",
+            "app-icon",
+            "social-avatar",
+        ):
             self.assertIn(expected, names)
 
     def test_app_icon_is_layered_not_square(self):
@@ -101,8 +112,7 @@ class TestVariants(unittest.TestCase):
     def test_manifest_gaps(self):
         entries = variant_manifest("horus")
         delivered = [e["file_stem"] for e in entries[:-1]]
-        self.assertEqual(manifest_gaps(entries, delivered),
-                         [entries[-1]["file_stem"]])
+        self.assertEqual(manifest_gaps(entries, delivered), [entries[-1]["file_stem"]])
 
     def test_invalid_slug(self):
         with self.assertRaises(ValueError):

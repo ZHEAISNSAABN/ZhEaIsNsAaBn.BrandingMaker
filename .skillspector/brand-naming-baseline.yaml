@@ -1,16 +1,16 @@
 # SkillSpector baseline - findings listed here are suppressed on future scans.
 # Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
 version: 2
-scanner_version: 2.13.8
+scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:63bdbb801f157fe06fa470c045c084278d207b3da49d5ddd5e72bbbf07a2e6af
+- hash: sha256:5b0c5d66150b010577688522c2821a25bbd17bab1a50b479005e6b2dbdcc1f49
   rule_id: E1
   file: checkers/availability.py
-  reason: 'E1 accepted: availability checker purpose is querying RDAP/GitHub/registries
-    with candidate name only; no secrets/PII; privacy warning in SKILL.md'
-- hash: sha256:83dd6c0ecea3bb29f6638ad557017b8851438bf3ca1d0aef74cbd3d95afee886
+  reason: 'E1 accepted: availability checker queries RDAP/GitHub/registries with candidate
+    name only; no secrets/PII; privacy warning in SKILL.md'
+- hash: sha256:c2e8e579918c452f6152fb038732a4d574f666278819272b93f62dc23f12219f
   rule_id: E1
   file: checkers/availability.py
-  reason: 'E1 accepted: availability checker purpose is querying RDAP/GitHub/registries
-    with candidate name only; no secrets/PII; privacy warning in SKILL.md'
+  reason: 'E1 accepted: availability checker queries RDAP/GitHub/registries with candidate
+    name only; no secrets/PII; privacy warning in SKILL.md'

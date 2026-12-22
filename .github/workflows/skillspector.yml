@@ -23,4 +23,4 @@ jobs:
       - name: Scan brand-naming skill
         run: skillspector scan brand-naming --baseline .skillspector/brand-naming-baseline.yaml --no-llm --fail-on-findings --fail-on-incomplete
       - name: Scan logo-maker skill
-        run: skillspector scan logo-maker --no-llm --fail-on-findings --fail-on-incomplete
+        run: skillspector scan logo-maker --baseline .skillspector/logo-maker-baseline.yaml --no-llm --fail-on-findings --fail-on-incomplete

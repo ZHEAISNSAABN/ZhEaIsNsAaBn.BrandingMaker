@@ -19,12 +19,15 @@ class BezierTest(unittest.TestCase):
         left, right = ribbon_outline([SEG], [(0, 20), (1, 20)], samples_per_segment=10)
         self.assertEqual(len(left), 11)
         mid = 5
-        dist = ((left[mid][0] - right[mid][0]) ** 2 + (left[mid][1] - right[mid][1]) ** 2) ** 0.5
+        dist = (
+            (left[mid][0] - right[mid][0]) ** 2 + (left[mid][1] - right[mid][1]) ** 2
+        ) ** 0.5
         self.assertAlmostEqual(dist, 20, places=6)
 
     def test_width_profile_tapers(self):
         left, right = ribbon_outline([SEG], [(0, 30), (1, 10)], samples_per_segment=10)
-        width = lambda i: ((left[i][0] - right[i][0]) ** 2 + (left[i][1] - right[i][1]) ** 2) ** 0.5
+        def width(i):
+            return ((left[i][0] - right[i][0]) ** 2 + (left[i][1] - right[i][1]) ** 2) ** 0.5
         self.assertAlmostEqual(width(0), 30, places=6)
         self.assertAlmostEqual(width(-1), 10, places=6)
 
@@ -48,8 +51,13 @@ class BezierTest(unittest.TestCase):
             gradient_def("g", [(0, "#000"), (2, "#fff")])
 
     def test_svg_accessible_gradient(self):
-        svg = ribbon_svg([SEG], [(0, 18), (1, 18)], [(0, "#00e5ff"), (1, "#2962ff")],
-                         "0 -60 100 120", "Hero ribbon")
+        svg = ribbon_svg(
+            [SEG],
+            [(0, 18), (1, 18)],
+            [(0, "#00e5ff"), (1, "#2962ff")],
+            "0 -60 100 120",
+            "Hero ribbon",
+        )
         self.assertIn('role="img"', svg)
         self.assertIn("<title>Hero ribbon</title>", svg)
         self.assertIn("linearGradient", svg)
