@@ -107,3 +107,12 @@ Order-swap finalists; flip = tie. Dissent preserved verbatim.
 
 ## Critique/Gap packet
 Phase A packet: output only, no brief. Phase B packet: brief, preferences, locked style sub-type/axes, domain surfaces, palette artifact. Verdict enum gap:none|minor|major|blocker per dimension with output evidence.
+
+## v0.5 packet rules
+Packet compiler allowlist per seat, hash manifest, unique canary marker,
+exposure log entry per packet. Generators never receive incumbent logo,
+prior scores/verdicts, taste signals, private meaning. Gap critic Phase A
+is output-only and sealed before Phase B brief packet. Candidate section
+must reference construction record id; missing record = malformed packet,
+verdict unknown. Testing evidence must carry tier label T0/T1/T2/T3 or
+not-run. Canary found in another seat output = leak, stage blocked.

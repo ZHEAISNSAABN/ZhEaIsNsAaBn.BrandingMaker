@@ -14,3 +14,10 @@ preserved verbatim with reopening trigger.
 
 ## Room artifact gates (v0.4)
 Colour room: full palette artifact or stage blocked. Market/form rooms: specimen moodboard take/avoid. Convergence portfolio must pass Critique/Gap critic Phase A/B before G5 exit.
+
+## Rooms v0.5
+Sterilized packets only (canary/exposure log). Heterogeneous packs per
+room, method quotas per run, obvious-family ban, attractor ledger checked
+at G4. Rooms generate, never verdict; generator != judge != presenter or
+label single-seat weaker. Convergence: descriptor-grid finalists, no
+vote/blended score, minority preserved, one recommendation.

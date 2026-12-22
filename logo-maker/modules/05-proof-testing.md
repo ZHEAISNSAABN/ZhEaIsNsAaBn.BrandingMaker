@@ -9,3 +9,13 @@ never deciding. No universal pass threshold (authored). Whole lockup tested:
 name+mark+descriptor together.
 Legal: confusion = similarity + related goods/services + channels. Egypt unknown
 reporting per spec section 6. Never original/unique/clear.
+
+## Orbit, dirty forms, testing tiers (v0.5 items 5-6)
+Decompose finalist shape/letterform/colour/name; search registers +
+element codes + variants + open web; orbit rotated/mirrored/small/mono/
+silhouette/respelling. Dirty-forms tiers: A legal eliminate, B hate,
+C cultural, D deceptive flag; bad-meaning symbol anywhere eliminates.
+Report collision found / none in searched sources / unknown only.
+Tiers labelled: T0 deterministic eliminate, T1 model hypothesis only,
+T2 human cold-read, T3 delayed recall; not-run labelled, synthetic never
+real. Golden defect calibration every release.

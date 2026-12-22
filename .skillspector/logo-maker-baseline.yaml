@@ -4,13 +4,11 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:678ce8eda103c896feb436f3ff478d7b20da48fac4251c8b856b059adfe457bb
+- hash: sha256:86da4b629e0a69bad20655fef20e4bb4453c5f1846b4779ac2056bef2f2082a8
   rule_id: EA2
   file: SPEC.md
-  reason: 'EA2 accepted: spec requires single human Approver selection and sign-off
-    gates; no autonomous destructive execution'
-- hash: sha256:afd910fe4344c844b59024660b7a43147722cfd9fce261da14361da9de441a43
+  reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
+- hash: sha256:4c0d0cd002f6c47d647447428fc748c5752b1f3b7817fcc5ccda2caa42d1a7c7
   rule_id: EA2
   file: guards/README.md
-  reason: 'EA2 accepted: spec requires single human Approver selection and sign-off
-    gates; no autonomous destructive execution'
+  reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
