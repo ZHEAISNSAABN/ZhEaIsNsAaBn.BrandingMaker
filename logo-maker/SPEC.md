@@ -1,6 +1,6 @@
 # Branding Maker — Logo / Identity Maker Skill Spec
 
-Status: spec accepted by Hassan 2026-12-22, v0.1 (tools section 9 and monorepo decision added same day). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
+Status: spec accepted by Hassan 2026-12-22, v0.2 hero-first amendment same day (lesson from ZhEaIsNsAaBn runs v1-v3: compliant-but-forgettable output vs richer AI-generated ribbon). Research basis: 6-track taxonomy-first remake, ~131 searches, 32 pages opened. Professional guidance separated from empirical evidence throughout. Provisional values in gates/defaults/tests: 0.
 
 ## 1. What it is
 
@@ -27,11 +27,11 @@ Modes: Create identity / Logo only / Refresh existing / Audit existing / Compare
   1. Intake + meaning hierarchy
   2. Field audit
   3. Territories
-  4. Construction (deterministic SVG/typeset first; semi-AI second; fully AI exploration only, justified)
+  4. Form exploration + construction (AI/sketch divergence for form discovery; deterministic Bézier rebuild of selected hero; typeset wordmark)
   5. Proof + testing
   6. Kit + governance
-- 7 judge-only guards (fresh context, blind evidence packet, never generate):
-  Meaning, Field, Craft, Accessibility, Rights, AI, Evidence.
+- 8 judge-only guards (fresh context, blind evidence packet, never generate):
+  Meaning, Field, Visual Quality, Craft, Accessibility, Rights, AI, Evidence.
 - Deterministic checkers (code, not opinion): contrast/CVD, glyph + Arabic shaping, SVG geometry/node audit, 16/32px renders, one-colour/reversed proof, variant/file completeness, perceptual-hash screening.
 - Knowledge packs (tier 2) + golden eval set in foundry.
 - Split triggers only: standalone checker, standalone trademark knockout, Arabic typography growth.
@@ -53,16 +53,19 @@ Limits: audit ≠ recognition ≠ legal clearance. Open territory ≠ opportunit
 ### 4.3 Territories
 Few genuinely different directions, each one mechanism linking concept, symbol/wordmark, typography, colour roles, shape language, imagery, descriptor. Semiotics: icon/index/symbol (modes co-occur). Descriptive dial set by familiarity, category valence, diversification; trademark spectrum checked (fanciful > arbitrary > suggestive > descriptive > generic). Suggestive sweet spot = supported inference, labelled as such.
 Complexity budget (not always simplest): warmth/competence, exposure/familiarity, production surfaces. Archetypes = consistency heuristic only, never science.
+Specimen moodboarding is mandatory before territories close: collect real visual references (marks, form, material, light, type) with source/date, each labelled take / avoid and why; references inform form language, never copied shapes. Snippet-only research does not close this stage.
 
-### 4.4 Construction
-Saturation stop: generate until mechanism/type/silhouette diversity stops expanding; count mechanisms, not sketches (thumbnail counts rejected as rule).
-Deterministic vector first; wordmark typeset/drawn, never AI-drawn lettering or pseudo-Arabic. Black-and-white first = house rule/production guard. Construction grid = refinement/documentation tool, not quality proof; post-hoc sheets labelled documentation. Golden ratio allowed as authored proportion only, never quality evidence.
+### 4.4 Form exploration + construction — hero-first, staged gates
+Form exploration first: AI image generation and sketching diverge on FORM (silhouette, gesture, volume, light) across territories; many directions, saturation stop by mechanism/type/silhouette diversity, count mechanisms not sketches (thumbnail counts rejected as rule). Exploration output is never a candidate: no AI lettering/Arabic, no raster final, provenance logged, similarity screening before selection.
+Concept gates (selection only): mechanism, distinctiveness, visual quality/beauty, meaning hierarchy. Production gates run AFTER selection (section 4.5); 16px, one-colour, contrast, file quality must not filter concepts — they shape derived variants.
+Hero master may be rich: gradient, volume, dimensional ribbon/form, light. Micro/favicon/one-colour/reversed are DERIVED simplifications of the hero (progressive removal), never the design target. A candidate that only works flat and tiny but has no hero form fails Visual Quality.
+Selected form is rebuilt deterministically: Bézier path construction (tools/bezier.py), grid refinement, typeset/drawn wordmark, never AI-drawn lettering or pseudo-Arabic. Black-and-white proof is a derived-variant check, not a concept filter (supersedes black-and-white-first at concept stage). Construction grid = refinement/documentation tool, not quality proof; post-hoc sheets labelled documentation. Golden ratio allowed as authored proportion only, never quality evidence.
 Optical corrections applied and documented (overshoot, thinner horizontals, optical centre, reversed thinning, counters/joins). Signature letter edits budgeted by legibility/ownability/small-size survival/licence, each purpose-tagged (fixed counts rejected).
 Colour: roles + proportions per surface (60-30-10 = heuristic only); folklore rejected (no hue→buy/trust/hunger); colour weakest distinctive asset alone — pair with shape. Cultural colour charts never encoded; native-reviewer check per market.
 Typography: roles, pairing, glyph coverage per exact file/weight, shaping test with real text. Arabic/Latin one system: joining, lam-alif, dots = letter identity, no letter-spacing, kashida rules, bidi isolation, digit families, native-reader test. Arabic optical size tested per pair (fixed % rejected).
 
 ### 4.5 Proof + testing
-Elimination gates: lineup distinctiveness, 16/32px legibility, one-colour/reversed, silhouette, accidental meanings, generic clichés, AI defaults, CVD/contrast, glyph/language, licensing, trademark/visual knockout, production constraints, cultural sensitivity, file quality.
+Production gates (after hero selection; failures route to derived-variant fixes first, concept kill only if no derivation survives): lineup distinctiveness, 16/32px legibility, one-colour/reversed, silhouette, accidental meanings, generic clichés, AI defaults, CVD/contrast, glyph/language, licensing, trademark/visual knockout, production constraints, cultural sensitivity, file quality.
 Audience testing when in scope: recall (delayed unaided) before recognition; category identification; confusion attribution; fit; liking last, labelled, never deciding. Sample rationale tied to decision risk; no universal pass threshold (all authored).
 Whole lockup tested (element interactions unstudied). Name+mark+descriptor together.
 
@@ -83,7 +86,8 @@ All judge-only, fresh context, blind packet, verdict + evidence + status labels.
 4. Accessibility Guard: WCAG — logotype text exempt, surrounding identity not; colour not sole means; identity graphics meet 3:1 house rule (1.4.11 logo status disputed, not encoded settled); CVD/greyscale proof.
 5. Rights Guard (logo scope: element/font/tool/visual knockout; naming scope is trademark/name — shared label, distinct scopes and verdict vocabularies): element exclusivity (constructed / exclusively licensed / CC0-with-provenance only), font EULA per environment (desktop≠logo; outlines do not cleanse licence), tool terms per tool/plan/date (ownership≠copyright≠uniqueness≠trademark safety; public-by-default and revenue rules), trademark knockout status.
 6. AI Guard: tells as warnings only (tells ≠ proof of AI origin), convergence check, name-swap test, provenance ledger complete, detector scores banned as gate and as report evidence.
-7. Evidence Guard: every claim status-labelled (verified/supported/provisional/disputed/rejected/authored/house rule/unknown); provisional never enters gates; report only collision found / none in searched sources / unknown; never original/unique/clear.
+7. Visual Quality Guard: distinctiveness, memorability, form tension/gesture, silhouette character, premium feel, name-swap interchangeability. Authority: can kill generic/forgettable/compliant-but-dead concepts at concept gate; flags weak-but-fixable form. Judges form merit only — never rights/accessibility clearance, never passes alone.
+8. Evidence Guard: every claim status-labelled (verified/supported/provisional/disputed/rejected/authored/house rule/unknown); provisional never enters gates; report only collision found / none in searched sources / unknown; never original/unique/clear.
 
 ## 6. Legal / knockout rules
 
@@ -114,7 +118,8 @@ The AI does not fully generate the final logo. Priority per Hassan's rule: deter
 - Deterministic construction tools: SVG/vector generation code writing clean paths on a grid; font rendering/typesetting for wordmarks; colour computation. Mark is constructed — every element exclusive and editable.
 - Deterministic checkers (code, not opinion): contrast/CVD, glyph + Arabic shaping, SVG node/geometry audit, 16/32px renders, one-colour/reversed proof, variant/file completeness, perceptual-hash screening.
 - Search: SearchUnsearchable for per-case data (section 2).
-- Optional AI image generation: exploration only (mascot/illustrative, mood, rough concepts). Suggestions rebuilt deterministically before becoming candidates. Never final lettering, never final Arabic.
+- AI image generation / sketching: form-exploration engine (section 4.4), expected in Create/Refresh modes unless brief forbids; divergence across territories, provenance + similarity screening, deterministic Bézier rebuild before candidate. Never final lettering, never final Arabic, never raster final.
+- Construction tools must support rich form: Bézier ribbon/path builder with width profile + gradient stops (tools/bezier.py); primitive-only construction is a known failure mode.
 - Tool selection: each stage states a tool demand with constraints (licence/commercial use, automation/headless shape, privacy, cost, exit path); hard gates before scoring, per Tool Guard pattern. No fitting tool → build our own checker/constructor. External tool terms checked per tool/plan/date by Rights Guard.
 
 ## 10. Next steps

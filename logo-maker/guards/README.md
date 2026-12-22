@@ -11,5 +11,7 @@ drivers, required action}. Unknown is a valid verdict; guessing is not.
 5. Rights (logo scope element/font/tool/visual; naming scope trademark/name):
    element exclusivity, font EULA per environment, tool terms per plan/date, knockout status.
 6. AI: tells as warnings only, convergence, name-swap, provenance complete, detectors banned.
-7. Evidence: status labels, provisional never in gates, collision reporting only,
+7. Visual Quality: distinctiveness, memorability, form tension, silhouette character,
+   premium feel, name-swap test. Can kill generic/forgettable at concept gate.
+8. Evidence: status labels, provisional never in gates, collision reporting only,
    never original/unique/clear.

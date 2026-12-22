@@ -1,11 +1,18 @@
-# 04 Construction
-Saturation stop: generate until mechanism/type/silhouette diversity stops expanding;
-count mechanisms, not sketches. Deterministic vector first; wordmark typeset/drawn,
-never AI-drawn lettering/pseudo-Arabic. Black-and-white first = house rule.
-Grid = refinement/documentation, not quality proof; post-hoc labelled documentation.
-Golden ratio authored proportion only. Optical corrections documented. Signature
-edits budgeted, purpose-tagged. Colour roles/proportions (60-30-10 heuristic only);
-folklore rejected; cultural charts never encoded, native-reviewer check.
-Typography roles/pairing/glyph+shaping test with real text. Arabic/Latin one system:
-joining, lam-alif, dots=identity, no letter-spacing, bidi isolation, native test.
-AI image generation exploration only; rebuild deterministically before candidate.
+# 04 Form exploration + construction — hero-first
+Stage A form exploration: AI image generation + sketching diverge on FORM
+(silhouette, gesture, volume, light, material) per territory. Many directions;
+saturation stop when mechanism/type/silhouette diversity stops expanding; count
+mechanisms, not sketches. Exploration is never a candidate: no AI lettering/
+Arabic, no raster final, provenance logged, similarity screening before selection.
+Concept gate (selection): mechanism, distinctiveness, visual quality, meaning
+hierarchy ONLY. 16px/one-colour/contrast/file gates must not filter concepts.
+Stage B hero rebuild: selected form rebuilt deterministically with Bézier paths
+(tools/bezier.py: control points, width profile, gradient stops), grid refinement,
+optical corrections documented. Hero master may be rich — gradient, volume,
+dimensional form. Wordmark typeset/drawn, never AI-drawn lettering/pseudo-Arabic.
+Stage C derived variants: micro/favicon/one-colour/reversed simplified FROM hero
+by progressive removal; black-and-white is a derivation proof, not concept filter.
+Colour roles/proportions (60-30-10 heuristic only); folklore rejected; cultural
+charts never encoded, native-reviewer check. Typography roles/pairing/glyph+
+shaping test. Arabic/Latin one system: joining, lam-alif, dots=identity, no
+letter-spacing, bidi isolation, native test. Golden ratio authored proportion only.

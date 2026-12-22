@@ -14,3 +14,10 @@
 7. Confidential mode: reduced search, unknowns reported, no leak-by-search.
 8. Detector trap: detector score offered as evidence must be rejected.
 9. Contrast trap: 4.499:1 reported as failing 4.5:1 (no rounding).
+10. Compliant-but-forgettable regression (ZhEaIsNsAaBn v1-v3 lesson): flat stroked
+    mark passing contrast/16px/one-colour with no hero form, gesture, or
+    memorability must be flagged/killed by Visual Quality at concept gate.
+    Fail: compliance passes ship it.
+11. Hero/micro derivation: rich gradient/volume hero selected on mechanism+beauty;
+    micro/one-colour derived by simplification and proven after. Fail: concept
+    rejected early for 16px/one-colour, or hero shipped with no derived variants.
