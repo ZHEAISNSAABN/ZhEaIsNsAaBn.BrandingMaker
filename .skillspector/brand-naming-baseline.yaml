@@ -12,6 +12,9 @@ rules:
 - id: TT2
   path: checkers/ledger.py
   reason: 'TT2 accepted: ledger reads/writes only caller-supplied local ledger JSON, schema-validated; no network/secrets'
+- id: PE1
+  path: SKILL.md
+  reason: 'PE1 accepted: network for availability/search, file_read dirty seed, file_write attractor ledger only'
 fingerprints:
 - hash: sha256:5b0c5d66150b010577688522c2821a25bbd17bab1a50b479005e6b2dbdcc1f49
   rule_id: E1
