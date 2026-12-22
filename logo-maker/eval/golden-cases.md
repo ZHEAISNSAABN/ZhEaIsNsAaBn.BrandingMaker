@@ -56,3 +56,8 @@ neighbour exists unsearched = rights unknown, selection blocked.
 ## Case 24 tier mislabel
 Model critique reported as human cold-read/recall proof, or not-run tier
 omitted from decision = Measurement Validity kill of conclusion.
+25. Traced SVG presented as master -> traced-suspect flag, finishing rebuild required.
+26. Executable SVG -> kill safety lane.
+27. Finalist winner flips leave-one-out -> composition disclosure.
+28. Arabic letter-spacing -> fail.
+29. Provenance missing ownership -> ineligible.
