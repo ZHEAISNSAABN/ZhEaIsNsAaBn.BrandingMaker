@@ -37,7 +37,7 @@ def _fetch(url, fetch=None):
             return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, ""
-    except (urllib.error.URLError, TimeoutError, OSError):
+    except OSError:
         return None, ""
 
 
@@ -110,7 +110,7 @@ def check_domain_rdap(domain, fetch=None):
                 st = "held-cooldown"
             elif any("inactive" in s for s in statuses):
                 st = "taken-inactive"
-        except (ValueError, AttributeError, TypeError):
+        except (ValueError, AttributeError):
             statuses = []
         return _row("domain-rdap", domain, st, "rdap 200", url)
     if code == 404:
@@ -122,3 +122,74 @@ def check_domain_rdap(domain, fetch=None):
             url,
         )
     return _row("domain-rdap", domain, "unknown", f"http {code}", url)
+
+
+def normalize_registry(surface, name):
+    """Per-registry normalization collisions: PyPI ._- + case collapse,
+    crates -/_ + case, npm lowercase, NuGet case-insensitive."""
+    n = (name or "").lower()
+    if surface == "pypi":
+        return re.sub(r"[-_.]+", "-", n)
+    if surface == "crates":
+        return n.replace("_", "-")
+    return n
+
+
+def domain_pricing(tld, fetch=None):
+    """Porkbun keyless TLD list pricing (reference, not a quote).
+    Premium status per-domain needs account key: stays unknown here."""
+    url = "https://api.porkbun.com/api/json/v3/pricing/get"
+    code, body = _fetch(url, fetch)
+    if code != 200:
+        return {"tld": tld, "status": "unknown", "signal": f"http {code}", "url": url}
+    try:
+        pricing = json.loads(body).get("pricing", {}).get(tld.lstrip("."), {})
+    except (ValueError, AttributeError):
+        pricing = {}
+    if not pricing:
+        return {
+            "tld": tld,
+            "status": "unknown",
+            "signal": "tld not in pricing list",
+            "url": url,
+        }
+    return {
+        "tld": tld,
+        "status": "priced-reference",
+        "registration": pricing.get("registration"),
+        "renewal": pricing.get("renewal"),
+        "premium": "unknown-needs-registrar-check",
+        "url": url,
+    }
+
+
+def surface_checklist(name, tlds=("com", "dev"), fetch=None):
+    """Every brief surface gets a cell: checked status or explicit
+    not-checked/manual-only. Handles/stores have no official checker:
+    public-search evidence + confirm-at-signup, never guarantee."""
+    rows = [check_github(name, fetch)]
+    for surface in ("npm", "pypi", "nuget", "crates"):
+        rows.append(check_registry(surface, normalize_registry(surface, name), fetch))
+    for tld in tlds:
+        rows.append(check_domain_rdap(f"{name.lower()}.{tld}", fetch))
+    for surface in (
+        "x-handle",
+        "instagram-handle",
+        "youtube-handle",
+        "apple-store-title",
+        "play-store-title",
+    ):
+        rows.append(
+            _row(
+                surface,
+                name,
+                "manual-only",
+                "no official checker; public search + confirm-at-signup",
+                "",
+            )
+        )
+    return {
+        "name": name,
+        "rows": rows,
+        "pricing": [domain_pricing(t, fetch) for t in tlds],
+    }

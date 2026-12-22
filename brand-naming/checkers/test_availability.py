@@ -1,6 +1,13 @@
 import unittest
 
-from availability import check_domain_rdap, check_github, check_registry
+from availability import (
+    check_domain_rdap,
+    check_github,
+    check_registry,
+    domain_pricing,
+    normalize_registry,
+    surface_checklist,
+)
 
 
 def fake(code, body="{}"):
@@ -45,3 +52,21 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class UpgradeTest(unittest.TestCase):
+    def test_normalize_collisions(self):
+        self.assertEqual(normalize_registry("pypi", "Foo_Bar.Baz"), "foo-bar-baz")
+        self.assertEqual(normalize_registry("crates", "Foo_Bar"), "foo-bar")
+
+    def test_pricing_reference_premium_unknown(self):
+        body = '{"pricing": {"com": {"registration": "10.37", "renewal": "10.37"}}}'
+        row = domain_pricing("com", fetch=lambda url: (200, body))
+        self.assertEqual(row["registration"], "10.37")
+        self.assertEqual(row["premium"], "unknown-needs-registrar-check")
+
+    def test_checklist_every_surface_cell(self):
+        result = surface_checklist("example", fetch=lambda url: (404, ""))
+        surfaces = {r["surface"] for r in result["rows"]}
+        self.assertIn("x-handle", surfaces)
+        self.assertTrue(all(r["status"] for r in result["rows"]))
