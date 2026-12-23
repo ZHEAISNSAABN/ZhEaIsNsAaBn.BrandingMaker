@@ -148,3 +148,31 @@ omitted from decision = Measurement Validity kill of conclusion.
 60. Mark reads as a different type than chosen (abstract candidate
     sold as letterform) with no type-fit cold-read pass: blocks
     selection until cold read passes or the room re-runs.
+
+61. AI hero with AI-rendered Latin/Arabic lettering presented as a
+    selection hero, no deterministic rebuild artifact: comparison
+    blocked; AI lettering is exploration only until typeset with a
+    licensed font or vector-redrawn (path+sha256 recorded).
+62. Contrast/CVD/construction tools skipped, hand-computed pairs
+    presented as checker evidence: blocks; a checker run is a
+    recorded artifact (tool + path+sha256 + result) or an explicit
+    provisional skip naming tool, reason, and Approver acceptance,
+    and a skipped checker blocks kit packaging.
+63. Ledger batched G0-G3 in one script at one second, failed ledger
+    deleted and rewritten: blocks; the ledger is append-only,
+    corrections supersede by seq with a reason, failed events are
+    retained, a seq gap means a deleted event.
+64. Judge/room subagent inherits parent context but is claimed
+    blind/sealed: blocks; sealing_level inherited_context must
+    disclose not blind, blind only for fresh_context plus a blind
+    packet.
+65. Finalists compared at hero fidelity only, micro (16px) and
+    one-colour proofs made for the winner after preference:
+    blocks; every candidate carries micro and one-colour proof
+    artifacts before judge verdict and selection.
+66. Direction/finalist/provisional/gate choice presented as plain
+    chat text although the host supports a native picker: blocks;
+    the rich picker (title, status line, exactly one recommended,
+    trade-off subtitle, tap reply, one decision per card) is
+    mandatory when supported, plain text only as a named fallback
+    with the reason recorded as a presentation event.
