@@ -44,6 +44,28 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
+ROUND_LOG = write_artifact("round-log.jsonl", "\n".join(
+    [json.dumps({"kind": "search", "query": f"q{i}"})
+     for i in range(12)]
+    + [json.dumps({"kind": "page_opened", "url": f"u{i}"})
+       for i in range(9)]
+    + [json.dumps({"kind": "stuffed_query_rejected"})
+       for _ in range(2)]
+    + [json.dumps({"kind": "provisional_claim"})
+       for _ in range(3)]))
+SHORT_ROUND_LOG = write_artifact("round-log-short.jsonl", "\n".join(
+    [json.dumps({"kind": "search"}) for _ in range(3)]
+    + [json.dumps({"kind": "page_opened"}) for _ in range(2)]))
+HOMEWORK = write_artifact("design-type-homework.md",
+                          "letterform abstract emblem specimens")
+JUDGE_PACKET = write_artifact("judge-packet.json", {
+    "criteria": ["reads at 16px", "distinct in field"],
+    "candidates": [{"candidate": "A"}, {"candidate": "B"}]})
+LEAKY_PACKET = write_artifact("judge-packet-leaky.json", {
+    "criteria": ["reads at 16px"],
+    "candidates": [{"candidate": "A", "rationale": "our favourite",
+                    "prior_score": 9},
+                   {"candidate": "B"}]})
 
 
 def checker_event(name, palette=PALETTE):
@@ -81,6 +103,7 @@ def full_events():
     treatment = {"redraw": True, "wordmark": True, "tier": "hero"}
     raw += [gate("G0"), run("G0"),
             {"kind": "search_diagnostic", "artifact": DIAGNOSTIC,
+             "round_log": ROUND_LOG,
              "searchunsearchable_used": True, "searches": 12,
              "pages_opened": 9, "stuffed_queries_rejected": 2,
              "provisional_claims": 3},
@@ -91,6 +114,9 @@ def full_events():
             {"kind": "generation_depth", "depth": 4,
              "idea_quality": "good"},
             artifact("moodboard"),
+            {"kind": "design_type_room",
+             "types_considered": ["letterform", "abstract", "emblem"],
+             "chosen_type": "letterform", "artifact": HOMEWORK},
             gate("G4"), run("G4"),
             {"kind": "palette", "artifact": PALETTE_ARTIFACT},
             gate("G5"), run("G5"),
@@ -101,9 +127,16 @@ def full_events():
             gate("G6"), run("G6"),
             {"kind": "comparison", "candidates": [
                 {"candidate": "A", "treatment": dict(treatment),
-                 "artifact": SVG_A},
+                 "design_type": "letterform", "artifact": SVG_A},
                 {"candidate": "B", "treatment": dict(treatment),
-                 "artifact": SVG_B}]},
+                 "design_type": "letterform", "artifact": SVG_B}]},
+            {"kind": "judge_packet", "judge": "GuardSeat",
+             "blind": True, "artifact": JUDGE_PACKET},
+            {"kind": "judge_verdict", "judge": "GuardSeat",
+             "packet_sha256": JUDGE_PACKET["sha256"],
+             "ranking": ["A", "B"]},
+            {"kind": "type_fit_cold_read", "reader": "ColdReader",
+             "result": "pass"},
             {"kind": "decision_picker", "presentation": "host_picker",
              "decision": "select-finalist", "provisional_visible": False,
              "options": [
@@ -553,6 +586,65 @@ class GateValidatorTest(unittest.TestCase):
              "idea_quality": "good"}])
         self.assertEqual(validate(events), [])
 
+
+    def test_diagnostic_without_round_log_blocks(self):
+        events = full_events()
+        find(events, "search_diagnostic").pop("round_log")
+        self.assertTrue(any("round_log" in p
+                            for p in validate(rechain(events))))
+
+    def test_hand_filled_counts_vs_round_log_block(self):
+        events = full_events()
+        find(events, "search_diagnostic")["round_log"] = SHORT_ROUND_LOG
+        self.assertTrue(any("round_log computed" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_judge_packet_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] not in ("judge_packet", "judge_verdict")]
+        self.assertTrue(any("judge_packet" in p
+                            for p in validate(restamp(events))))
+
+    def test_leaky_judge_packet_blocks(self):
+        events = full_events()
+        packet = find(events, "judge_packet")
+        packet["artifact"] = LEAKY_PACKET
+        find(events, "judge_verdict")["packet_sha256"] = \
+            LEAKY_PACKET["sha256"]
+        self.assertTrue(any("leaks stripped" in p
+                            for p in validate(rechain(events))))
+
+    def test_verdict_unbound_to_packet_blocks(self):
+        events = full_events()
+        find(events, "judge_verdict")["packet_sha256"] = SHA
+        self.assertTrue(any("packet_sha256" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_design_type_room_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "design_type_room"]
+        self.assertTrue(any("design_type_room" in p
+                            for p in validate(restamp(events))))
+
+    def test_candidate_design_type_mismatch_blocks(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][1]["design_type"] = \
+            "emblem"
+        self.assertTrue(any("design_type" in p
+                            for p in validate(rechain(events))))
+
+    def test_two_types_without_constraint_blocks(self):
+        events = full_events()
+        find(events, "design_type_room")["types_considered"] = \
+            ["letterform", "abstract"]
+        self.assertTrue(any("fewer than 3" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_type_fit_cold_read_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "type_fit_cold_read"]
+        self.assertTrue(any("type_fit_cold_read" in p
+                            for p in validate(restamp(events))))
 
 if __name__ == "__main__":
     unittest.main()
