@@ -70,4 +70,14 @@ def validate(run):
     packets = run.get("judge_packets", [])
     if not packets or any(not x.get("packet_sha") for x in packets):
         errors.append("judge packets missing sha")
+    if not run.get("dialect_homophone_checked"):
+        errors.append("dialect homophone gate missing")
+    if not run.get("arabic_franco_orbit"):
+        errors.append("arabic franco orbit missing")
+    if run.get("checkers_skipped") and not run.get("checker_skip_records"):
+        errors.append("checker skips unrecorded")
+    if run.get("sealing_level") != "fresh_context" and run.get("blind_claimed"):
+        errors.append("blind claimed without fresh context")
+    if not run.get("picker_used") and not run.get("picker_fallback_reason"):
+        errors.append("rich picker missing")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
