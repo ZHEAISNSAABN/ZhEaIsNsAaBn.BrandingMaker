@@ -61,6 +61,8 @@ def validate(run):
         if not acc.get("scope"):
             errors.append("acceptance missing exact scope")
     searched = run.get("searched_variants", [])
+    if len(set(searched)) < 10:
+        errors.append("searched variants not distinct")
     if len(searched) < 10:
         errors.append("searched variants below 10 computed")
     if run.get("variants_searched") is not None and run.get("variants_searched") != len(searched):
@@ -68,16 +70,30 @@ def validate(run):
     if run.get("log_backfilled"):
         errors.append("log backfilled not live")
     packets = run.get("judge_packets", [])
-    if not packets or any(not x.get("packet_sha") for x in packets):
+    if not packets or any(len(x.get("packet_sha", "")) != 64 for x in packets):
         errors.append("judge packets missing sha")
-    if not run.get("dialect_homophone_checked"):
-        errors.append("dialect homophone gate missing")
-    if not run.get("arabic_franco_orbit"):
-        errors.append("arabic franco orbit missing")
+    langs = " ".join(run.get("languages", [])).lower()
+    if any(x in langs for x in ("arab", "egypt")):
+        if not run.get("dialect_homophone_checked"):
+            errors.append("dialect homophone gate missing")
+        if not run.get("arabic_franco_orbit"):
+            errors.append("arabic franco orbit missing")
     if run.get("checkers_skipped") and not run.get("checker_skip_records"):
         errors.append("checker skips unrecorded")
     if run.get("sealing_level") != "fresh_context" and run.get("blind_claimed"):
         errors.append("blind claimed without fresh context")
     if not run.get("picker_used") and not run.get("picker_fallback_reason"):
         errors.append("rich picker missing")
+    if run.get("gate_results") and not run.get("gate_disclosure"):
+        errors.append("gate disclosure missing")
+    if run.get("checkers_read_not_run") and not run.get("checker_run_artifacts"):
+        errors.append("checker run artifacts missing")
+    if run.get("finalists") != run.get("judge_advanced") and not run.get("finalist_diff_logged"):
+        errors.append("finalist diff unlogged")
+    if run.get("evidence_pointers") and any(len(x.get("sha256", "")) != 64 for x in run["evidence_pointers"]):
+        errors.append("evidence pointer hash missing")
+    if run.get("intake_provenance") == "suggested_accepted" and run.get("intake_claimed_user_stated"):
+        errors.append("intake provenance misclaimed")
+    if not run.get("skipped_checkers_declared"):
+        errors.append("skipped checkers undeclared")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}

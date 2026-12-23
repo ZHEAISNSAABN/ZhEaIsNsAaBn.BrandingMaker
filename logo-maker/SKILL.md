@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.16.0
+version: 0.18.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.16)
+## Consumer entrypoint (read first, v0.18)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -20,7 +20,7 @@ permissions: [network, file_read, file_write]
    palette artifact before G5, construction record per candidate
    before G6. Run `tools/gate_validator.py --through Gx` after every
    gate, record the validator_run pass, and stop where it blocks.
-   Gates are sequential, never batched at one timestamp. Packaging
+   Gates are sequential, never batched in one invocation. Packaging
    is blocked until the full validator passes: it opens the palette
    and SVG artifacts, recomputes every contrast/CVD pair itself
    (omitted/separate pair lists and any pair below 3.0 block;
@@ -59,7 +59,7 @@ permissions: [network, file_read, file_write]
    checker blocks kit packaging. The ledger is append-only:
    corrections supersede by seq with a reason, failed events are
    retained, delete/rewrite is forbidden, timestamps come from
-   execution, and gates batched in one second block. Sealing level
+   execution, and gates batched in one invocation block. Sealing level
    is recorded per room/judge (fresh_context / inherited_context /
    same_context); blind only if fresh_context plus a blind packet,
    inherited context discloses not blind. Every comparison
@@ -74,14 +74,58 @@ permissions: [network, file_read, file_write]
    The search_diagnostic round_log is recomputed against the 2.3.3
    floors (its round-log-schema, diagnostic, and depth
    references): seq/at/depth integrity,
-   execution_evidence, computed depth, batch timestamp detection
-   (more than 5 queries in 1 second, page events within 0.2
-   seconds), required-scripts evidence with missing_scripts named,
+   execution_evidence, computed depth, invocation batching
+   (more than 5 queries sharing one invocation_id; v0.18
+   replaced pure time-gap batch detection),
+   required-scripts evidence with missing_scripts named,
    and the presentation contract (decision events need presentation
    events). Claimed summary fields disagreeing with recomputation
    block. Fetch that Prod, never a stale copy; downloaded/part-read
    is not loaded.
-9. Final report must include the skipped-gates disclosure (module 09).
+9. Visual picks, attestation, computed counts (v0.17): Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
+   Before any direction/finalist/selection decision_picker, record
+   a visual_pick_sheet for the same decision (artifact path+sha256,
+   candidate labels exactly matching the picker option references,
+   each mark declared at sizes including 16px and 32px plus
+   one-colour) presented strictly before the picker; option labels
+   reference the seen marks (for example "A - ribbon").
+   image_options=true when the host supports image options, else a
+   named image_fallback_reason with the sheet delivered first; a
+   text-only picker for a visual choice blocks. spec_attestation
+   before G0 lists modules, knowledge_packs, and checkers_tools
+   read (each name+sha256, or explicit none-with-reason per
+   category); a missing category blocks. Reported counts are
+   computed only: reported_counts and count claims must equal the
+   validator-computed values from the artifacts (round_log
+   searches/pages, candidate counts, gate counts); reports cite
+   computed counts only, hand-typed counts block.
+10. File-bound verdicts, byte-bound attestation, invocation
+    batching, computed flags (v0.18): judge_verdict and
+    type_fit_cold_read reference a verdict artifact file
+    (path+sha256) the validator opens and hash-verifies; the
+    verdict/ranking/reader outcome must exist inside that file,
+    never only inline in the ledger, and the cold-read file
+    shows reader identity, reader context, and an unprimed
+    declaration - a pass the reader never gave blocks.
+    spec_attestation records bytes_read, total_bytes, and
+    sections covered for the SPEC and every module/pack/checker
+    entry; referenced paths are opened and hash/size-verified,
+    missing/empty sections block, and bytes_read below
+    total_bytes blocks unless an explicit partial-read
+    provisional names the unread sections (part-read never
+    attests as full read and blocks kit packaging). Batching is
+    judged by invocation, not time: gate/query ledger events
+    and round-log queries carry invocation_id (the single
+    script-run step that produced the event); more than one
+    gate transition or more than five queries sharing one
+    invocation_id blocks however long the command slept
+    between writes, and a missing invocation_id blocks.
+    Timestamps keep ordering duty only. Flags are computed,
+    never hand-typed: blind, provisional_visible,
+    picker_used/native_picker, diagnostic_status, and
+    batch_written are recomputed from artifacts/events, and a
+    claimed flag disagreeing with the computed value blocks.
+11. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -191,3 +235,22 @@ computed blocks), batch timestamp detection, required-scripts
 evidence, round_log presentation contract, claimed-summary
 recomputation. References updated to 2.3.3 Prod 69aa4008. See
 SPEC v0.16.
+
+v0.17: Visual-pick contract (visual_pick_sheet before any
+direction/finalist/selection picker, labels matching the seen
+A/B/C marks at 16px/32px plus one-colour, image_options or named
+image fallback, text-only visual picker blocks), extended
+spec_attestation (modules, knowledge_packs, checkers_tools read
+as name+sha256 or none-with-reason, before G0), and computed-only
+reported counts (hand-typed count claims block). See SPEC v0.17.
+
+v0.18: 0.1.5 fault fixes - file-bound judge/cold-read verdicts
+(outcome inside a hash-verified verdict file, cold-read reader
+identity/context/unprimed declaration), byte/section-bound
+spec_attestation (bytes_read/total_bytes/sections per file,
+part-read provisional naming unread sections, kit blocked),
+invocation-bound batching (invocation_id per gate/query step,
+sleeps do not unbatch, pure time-gap detection removed), and
+computed-only flags (blind, provisional_visible,
+picker_used/native_picker, diagnostic_status, batch_written).
+See SPEC v0.18.

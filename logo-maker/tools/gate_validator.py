@@ -1,5 +1,53 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.18: 0.1.5 fault fixes. Verdicts are file-bound: judge_verdict
+and type_fit_cold_read reference a verdict artifact file
+(path+sha256) the validator opens and hash-verifies, and the
+verdict/ranking/reader outcome must exist inside that file -
+inline-only claims, hash mismatches, and verdicts absent from
+the file block; the cold-read file shows reader identity/context
+and an unprimed declaration. Attestation is byte-bound:
+spec_attestation (SPEC plus modules/packs/checkers entries)
+records bytes_read, total_bytes, and sections covered per file;
+referenced paths are opened and hash/size-verified, sections
+missing/empty block, and bytes_read below total_bytes blocks
+unless an explicit partial-read provisional names the unread
+sections (part-read never attests as full read; partial blocks
+kit packaging). Batching is invocation-bound, not time-bound:
+gate/query ledger events and round-log queries carry an
+invocation_id (the single script-run step that produced the
+event); more than one gate transition or more than five queries
+sharing one invocation_id blocks as batched regardless of
+timestamp gaps or sleeps, and a missing invocation_id blocks.
+Timestamps keep ordering duty only (seq/timestamp monotonic,
+append-only); pure time-gap batch detection is removed.
+Flags are computed, never hand-typed: blind, provisional_visible,
+picker_used/native_picker, diagnostic_status, and batch_written
+are recomputed from artifacts/events, and a claimed flag that
+disagrees with the computed value blocks.
+
+v0.17: visual-pick contract, extended SPEC attestation, computed-only
+counts. Visual picks show the marks first: sheet/images before the
+picker, options reference the seen A/B/C marks, and a text wizard
+alone never decides a visual choice. Before any direction/finalist/
+selection decision_picker, a visual_pick_sheet event for the same
+decision (artifact path+sha256 opened and hash-verified, candidate
+labels exactly matching the picker option references, each mark
+declared at sizes including 16px and 32px plus one-colour) must be
+presented with seq/timestamp strictly before the picker; picker
+option labels must reference the seen marks. Host image options:
+image_options=true when the host supports them, else a named
+image_fallback_reason with the sheet delivered first; a text-only
+picker for a visual choice blocks. spec_attestation (before G0)
+must list modules, knowledge_packs, and checkers_tools read, each
+entry name+sha256 or an explicit none-with-reason per category; a
+missing category blocks (spec_version/spec_sha256 shape unchanged).
+Reported counts are computed only: any reported_counts or count
+claim in a ledger event must equal the validator-computed value
+from the artifacts (round_log searches/pages, candidate counts,
+gate counts); a hand-typed mismatch blocks, and reports cite
+computed counts only.
+
 v0.16: SearchUnsearchable 2.3.3 adoption (Prod 69aa4008).
 SearchUnsearchable 2.3.3 evidence: a logged query is intention
 until results and executed_at prove execution; asserted search
@@ -155,6 +203,26 @@ AI_LETTERING_FLAGS = ("ai_lettering", "ai_wordmark", "ai_arabic",
                       "ai_generated_lettering")
 DIAGNOSTIC_COUNTS = ["searches", "pages_opened",
                      "stuffed_queries_rejected", "provisional_claims"]
+VISUAL_DECISIONS = {"direction", "direction-pick", "choose-direction",
+                    "logo-direction", "finalist", "finalist-selection",
+                    "select-finalist", "selection", "choose-finalist",
+                    "logo-selection"}
+ATTESTATION_CATEGORIES = (
+    ("modules", ("modules",)),
+    ("knowledge_packs", ("knowledge_packs", "knowledge", "packs")),
+    ("checkers_tools", ("checkers_tools", "checkers_and_tools",
+                        "checkers", "tools")),
+)
+COUNT_CLAIM_KEYS = {
+    "searches": "searches", "pages_opened": "pages_opened",
+    "stuffed_queries_rejected": "stuffed_queries_rejected",
+    "provisional_claims": "provisional_claims",
+    "logged_queries": "logged_queries",
+    "executed_queries": "executed_queries",
+    "candidates": "candidates", "candidate_count": "candidates",
+    "comparison_candidates": "candidates",
+    "gates_passed": "gates_passed", "gate_count": "gates_passed",
+}
 # Machado et al. (2009) severity-1.0 matrices, same values as checkers/.
 _CVD_MATRICES = {
     "protanopia": ((0.567, 0.433, 0.0), (0.558, 0.442, 0.0),
@@ -297,11 +365,12 @@ def _check_preflight_handoff(events, problems):
     return capabilities, handoff
 
 
-def _check_attestation(events, problems):
+def _check_attestation(events, base_dir, problems):
+    """Byte/section-bound attestation. Returns True if part-read."""
     attestation = _first(events, "spec_attestation")
     if attestation is None:
         problems.append("SPEC attestation missing (SPEC.md not proven read)")
-        return
+        return False
     if not attestation.get("spec_version"):
         problems.append("SPEC attestation missing spec_version")
     if not SHA256_RE.match(str(attestation.get("spec_sha256", ""))):
@@ -309,6 +378,185 @@ def _check_attestation(events, problems):
     gate0 = _gate_index(events, "G0")
     if gate0 is not None and events.index(attestation) > gate0:
         problems.append("SPEC attestation after G0 (SPEC read too late)")
+    spec_entry = {
+        "name": "SPEC.md",
+        "path": attestation.get("spec_path"),
+        "sha256": attestation.get("spec_sha256"),
+        "bytes_read": attestation.get(
+            "spec_bytes_read", attestation.get("bytes_read")),
+        "total_bytes": attestation.get(
+            "spec_total_bytes", attestation.get("total_bytes")),
+        "sections": attestation.get(
+            "spec_sections", attestation.get("sections")),
+        "partial_read_provisional": attestation.get(
+            "spec_partial_read_provisional",
+            attestation.get("partial_read_provisional")),
+        "unread_sections": attestation.get(
+            "spec_unread_sections",
+            attestation.get("unread_sections")),
+    }
+    partial = _check_attestation_entry(
+        spec_entry, "SPEC", base_dir, problems)
+    for category, aliases in ATTESTATION_CATEGORIES:
+        partial = _check_attestation_category(
+            attestation, category, aliases, base_dir,
+            problems) or partial
+    return partial
+
+
+def _attestation_none_reason(value):
+    if isinstance(value, dict):
+        reason = value.get("none_reason") or (
+            value.get("reason") if value.get("none") is True else None)
+        if reason and str(reason).strip():
+            return str(reason).strip()
+    return None
+
+
+def _attestation_entries(value):
+    if isinstance(value, dict):
+        return value.get("items") or value.get("read")
+    return value
+
+
+def _attestation_entry_ok(entry):
+    if not isinstance(entry, dict):
+        return False
+    name = entry.get("name") or entry.get("path")
+    return bool(str(name or "").strip()) and bool(
+        SHA256_RE.match(str(entry.get("sha256") or "")))
+
+
+def _valid_sections(value):
+    return isinstance(value, list) and bool(value) and all(
+        str(section).strip() for section in value)
+
+
+def _check_attestation_file(entry, label, base_dir, problems):
+    """Open a referenced attestation file: hash and size verified."""
+    path = entry.get("path")
+    if not path:
+        return
+    full = path if os.path.isabs(str(path)) else os.path.join(
+        base_dir, str(path))
+    try:
+        with open(full, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        problems.append(
+            f"SPEC attestation {label} file {path} cannot be opened "
+            "(attestation opens referenced files; a part-read or "
+            "invented path blocks)")
+        return
+    if hashlib.sha256(data).hexdigest() != entry.get("sha256"):
+        problems.append(
+            f"SPEC attestation {label} file {path} contents do not "
+            "match recorded sha256 (attested file changed or hash "
+            "hand-filled)")
+    total = entry.get("total_bytes")
+    if isinstance(total, int) and total != len(data):
+        problems.append(
+            f"SPEC attestation {label} total_bytes {total} does not "
+            f"equal the opened file size {len(data)} (total_bytes "
+            "is the real file size, never hand-typed)")
+
+
+def _check_attestation_entry(entry, label, base_dir, problems):
+    """One attested file: bytes, sections, partial honesty.
+
+    Returns True when an explicit partial-read provisional is
+    recorded (part-read is provisional, never a full read).
+    """
+    if not _attestation_entry_ok(entry):
+        problems.append(
+            f"SPEC attestation {label} entry {entry!r} without "
+            "name+sha256 (what was read is attested by name and "
+            "hash, not by claim)")
+        return False
+    name = entry.get("name") or entry.get("path")
+    label = f"{label} {name}"
+    _check_attestation_file(entry, label, base_dir, problems)
+    if not _valid_sections(entry.get("sections")):
+        problems.append(
+            f"SPEC attestation {label} sections missing or empty "
+            "(attestation records the sections covered per file; "
+            "a read claim with no sections blocks)")
+    return _check_attestation_bytes(entry, label, problems)
+
+
+def _valid_byte_count(value):
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _check_attestation_bytes(entry, label, problems):
+    read, total = entry.get("bytes_read"), entry.get("total_bytes")
+    if not (_valid_byte_count(read) and _valid_byte_count(total)):
+        problems.append(
+            f"SPEC attestation {label} without integer bytes_read "
+            "and total_bytes (attestation is byte-bound: reading "
+            "part of a file never attests as reading it)")
+        return False
+    if total <= 0 or read <= 0 or read > total:
+        problems.append(
+            f"SPEC attestation {label} bytes_read {read} of "
+            f"total_bytes {total} is impossible (bytes_read is "
+            "the bytes actually read, total_bytes the file size)")
+        return False
+    return _attestation_partial_state(entry, label, read, total,
+                                      problems)
+
+
+def _attestation_partial_state(entry, label, read, total, problems):
+    partial = entry.get("partial_read_provisional") is True
+    unread = entry.get("unread_sections")
+    if read < total:
+        if not partial or not _valid_sections(unread):
+            problems.append(
+                f"SPEC attestation {label} part-read: bytes_read "
+                f"{read} of total_bytes {total} without an "
+                "explicit partial-read provisional naming the "
+                "unread sections (part-read cannot attest as "
+                "full read; finish the read or record "
+                "partial_read_provisional with unread_sections)")
+        return True
+    if partial or _valid_sections(unread):
+        problems.append(
+            f"SPEC attestation {label} claims a partial read "
+            "although bytes_read equals total_bytes (partial "
+            "state is computed from bytes, never hand-typed)")
+    return False
+
+
+def _check_attestation_category(attestation, category, aliases,
+                                base_dir, problems):
+    value = next((attestation[name] for name in aliases
+                  if name in attestation), None)
+    if value is None:
+        problems.append(
+            f"SPEC attestation missing {category} category (list "
+            f"the {category} read, each name+sha256, or an explicit "
+            "none-with-reason; a missing category blocks)")
+        return False
+    if _attestation_none_reason(value):
+        return False
+    entries = _attestation_entries(value)
+    if not isinstance(entries, list) or not entries:
+        problems.append(
+            f"SPEC attestation {category} is empty without a "
+            "none-with-reason (each category lists what was read "
+            "as name+sha256, or none with the reason)")
+        return False
+    partial = False
+    for entry in entries:
+        if isinstance(entry, dict):
+            partial = _check_attestation_entry(
+                entry, category, base_dir, problems) or partial
+        else:
+            problems.append(
+                f"SPEC attestation {category} entry {entry!r} "
+                "without name+sha256 (what was read is attested "
+                "by name and hash, not by claim)")
+    return partial
 
 
 def _artifact_ok(event):
@@ -377,28 +625,75 @@ def _check_gate_sequence(events, problems):
 
 
 def _check_gate_pair(events, first, second, problems):
-    at_a, gate_a, ts_a, seq_a = first
-    at_b, gate_b, ts_b, seq_b = second
+    # Timestamps keep ordering duty only (v0.18): a same-second
+    # pair with distinct invocation_ids is fast execution, not a
+    # batch. Batching is judged by invocation_id sharing in
+    # _check_invocation_batching, regardless of sleeps.
+    _at_a, gate_a, ts_a, _seq_a = first
+    _at_b, gate_b, ts_b, _seq_b = second
     if ts_a is None or ts_b is None:
         return
     if ts_b <= ts_a:
         problems.append(
             f"gate {gate_b} timestamp not after {gate_a} "
-            "(batched gate events logged together block)")
-        return
-    if ts_a.replace(microsecond=0) != ts_b.replace(microsecond=0):
-        return
-    corrected = any(
-        e.get("kind") == "correction"
-        and e.get("supersedes_seq") in (seq_a, seq_b)
-        for e in events[at_a:at_b + 1])
-    if not corrected:
-        problems.append(
-            f"gate {gate_a} and gate {gate_b} batched in the "
-            "same second (gates are sequential execution "
-            "stops with timestamps from execution, never one "
-            "script logging G0-G3 together; only a correction "
-            "event superseding one of them explains it)")
+            "(gate timestamps are strictly increasing, from "
+            "execution)")
+
+
+INVOCATION_KINDS = {"gate", "search", "query"}
+MAX_QUERIES_PER_INVOCATION = 5
+
+
+def _invocation_counts(events, problems):
+    gates_by_invocation, queries_by_invocation = {}, {}
+    for event in events:
+        kind = event.get("kind")
+        if kind not in INVOCATION_KINDS:
+            continue
+        invocation = str(event.get("invocation_id") or "").strip()
+        if not invocation:
+            problems.append(
+                f"{kind} event without invocation_id (batching is "
+                "judged by invocation: each gate/query event "
+                "records the script-run step that produced it; "
+                "missing invocation_id blocks)")
+            continue
+        if kind == "gate" and event.get("status") == "pass":
+            gates_by_invocation.setdefault(invocation, []).append(
+                event.get("gate"))
+        elif kind in ("search", "query"):
+            queries_by_invocation[invocation] = \
+                queries_by_invocation.get(invocation, 0) + 1
+    return gates_by_invocation, queries_by_invocation
+
+
+def _check_invocation_batching(events, problems):
+    """Batching by invocation/evidence, not by time (v0.18).
+
+    invocation_id names the single script-run step that produced
+    the event. More than one gate transition, or more than five
+    queries, sharing one invocation_id is one command logging
+    many steps - batched however long it slept between writes.
+    A gate/query event without invocation_id cannot prove it ran
+    as its own step and blocks.
+    """
+    gates_by, queries_by = _invocation_counts(events, problems)
+    for invocation, gates in sorted(gates_by.items()):
+        if len(gates) > 1:
+            problems.append(
+                f"gate transitions {gates} batched in one "
+                f"invocation_id {invocation!r} (one command "
+                "logging many gates blocks however long it "
+                "slept between writes; each gate is its own "
+                "execution stop with its own invocation)")
+    for invocation, count in sorted(queries_by.items()):
+        if count > MAX_QUERIES_PER_INVOCATION:
+            problems.append(
+                f"{count} queries batched in one invocation_id "
+                f"{invocation!r} (more than "
+                f"{MAX_QUERIES_PER_INVOCATION} queries in one "
+                "script-run step blocks regardless of timestamp "
+                "gaps)")
 
 
 def _check_validator_runs(events, problems, through_idx):
@@ -1132,29 +1427,45 @@ def _rl_execution(typed, problems):
 
 
 def _rl_batch(typed, problems):
-    query_stamps = [s for e, t, _k in typed if t == "query"
-                    for s in [_rl_stamp(e)] if s is not None]
-    for index in range(len(query_stamps) - 5):
-        span = (query_stamps[index + 5]
-                - query_stamps[index]).total_seconds()
-        if span <= 1.0:
+    """Batching by invocation, not by time (v0.18).
+
+    Each round-log query records the invocation_id of the
+    script-run step that executed it. More than five queries
+    sharing one invocation_id is a batch-written log however
+    the timestamps were spaced (sleeps do not unbatch); a query
+    without invocation_id cannot prove execution as its own
+    step. Fast sequential execution with distinct invocations
+    is not a batch: timestamps keep ordering duty only.
+    """
+    by_invocation = {}
+    missing = 0
+    for entry, entry_type, _kind in typed:
+        if entry_type != "query":
+            continue
+        invocation = str(entry.get("invocation_id") or "").strip()
+        if not invocation:
+            missing += 1
+        else:
+            by_invocation[invocation] = \
+                by_invocation.get(invocation, 0) + 1
+    batch = False
+    if missing:
+        batch = True
+        problems.append(
+            f"round_log {missing} queries without invocation_id "
+            "(batching is judged by invocation: each query "
+            "records the script-run step that executed it; "
+            "missing invocation_id blocks)")
+    for invocation, count in sorted(by_invocation.items()):
+        if count > MAX_QUERIES_PER_INVOCATION:
+            batch = True
             problems.append(
-                f"round_log batch_written: 6 queries within "
-                f"{span:.3f}s (batch timestamp detection: more than "
-                "5 queries in 1 second blocks; log as events happen)")
-            break
-    page_stamps = [s for e, t, _k in typed if t == "page"
-                   for s in [_rl_stamp(e)] if s is not None]
-    for index in range(len(page_stamps) - 1):
-        span = (page_stamps[index + 1]
-                - page_stamps[index]).total_seconds()
-        if 0 <= span <= 0.2:
-            problems.append(
-                f"round_log batch_written: page events within "
-                f"{span:.3f}s (sequential page opens need more than "
-                "0.2 seconds; batch-written round log blocks)")
-            break
-    return any("batch_written" in problem for problem in problems)
+                f"round_log batch_written: {count} queries "
+                f"sharing one invocation_id {invocation!r} "
+                "(more than 5 queries in one script-run step "
+                "blocks regardless of timestamp gaps or sleeps; "
+                "log each executed query as its own step)")
+    return batch
 
 
 def _rl_computed_depth(executed, categories, pages_opened, relations):
@@ -1539,10 +1850,16 @@ def _packet_forbidden_keys(node, found):
 def _check_sealing(events, problems):
     """Sealing level per room/judge; blind only when truly fresh."""
     for event in events:
-        _check_event_sealing(event, problems)
+        _check_event_sealing(event, events, problems)
 
 
-def _check_event_sealing(event, problems):
+def _blind_claim_unearned(event, events, level):
+    return event.get("blind") is True \
+        and level != "fresh_context" \
+        and _computed_blind(event, events) is not True
+
+
+def _check_event_sealing(event, events, problems):
     kind = event.get("kind")
     level = event.get("sealing_level")
     if level is not None and level not in SEALING_LEVELS:
@@ -1558,7 +1875,7 @@ def _check_event_sealing(event, problems):
             "a room/judge that inherits parent context is not "
             "blind and must not be sealed by claim)")
         return
-    if event.get("blind") is True and level != "fresh_context":
+    if _blind_claim_unearned(event, events, level):
         problems.append(
             f"{kind} claims blind with sealing_level "
             f"{level!r} (blind only if fresh_context plus a "
@@ -1571,6 +1888,350 @@ def _check_event_sealing(event, problems):
             f"{kind} sealing_level {level} without "
             "not_blind_disclosed (inherited/same context is not "
             "blind; disclose it on the event itself)")
+
+
+VERDICT_FILE_KEYS = ("verdict", "ranking", "result", "outcome",
+                     "reader", "judge", "context", "sealing_level",
+                     "reader_context", "unprimed", "primed")
+
+
+def _deep_values(node, key, found):
+    if isinstance(node, dict):
+        for name, value in node.items():
+            if str(name).strip().lower() == key:
+                found.append(value)
+            _deep_values(value, key, found)
+    elif isinstance(node, list):
+        for item in node:
+            _deep_values(item, key, found)
+    return found
+
+
+def _verdict_file_fields(data):
+    """Fields inside a verdict artifact file (JSON or text)."""
+    text = data.decode("utf-8", errors="replace")
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    fields = {}
+    if isinstance(parsed, (dict, list)):
+        for key in VERDICT_FILE_KEYS:
+            values = _deep_values(parsed, key, [])
+            if values:
+                fields[key] = values
+        return fields
+    for key in ("verdict", "ranking", "result", "outcome",
+                "reader", "judge", "context", "sealing_level"):
+        match = re.search(
+            rf"(?im)^\s*{key}\s*[:=]\s*(.+?)\s*$", text)
+        if match:
+            fields[key] = [match.group(1).strip()]
+    lowered = text.lower()
+    if re.search(r"\bunprimed\b|\bnot primed\b|"
+                 r"\bno prior (?:context|scores|preference)\b",
+                 lowered):
+        fields["unprimed"] = [True]
+    elif re.search(r"(?im)^\s*primed\s*[:=]\s*true\b", text):
+        fields["primed"] = [True]
+    return fields
+
+
+def _norm_ranking(value):
+    if isinstance(value, list):
+        return [str(item).strip() for item in value
+                if str(item).strip()]
+    if isinstance(value, str):
+        return [part.strip() for part in
+                re.split(r"[,>]", value) if part.strip()]
+    return []
+
+
+def _verdict_artifact(event):
+    artifact = event.get("verdict_artifact") or event.get("artifact")
+    return artifact if isinstance(artifact, dict) else {}
+
+
+def _open_verdict_file(event, label, base_dir, problems):
+    artifact = _verdict_artifact(event)
+    if not _artifact_ok({"artifact": artifact}):
+        problems.append(
+            f"{label} is inline-only: no verdict artifact file "
+            "path+sha256 (verdicts are file-bound; the outcome "
+            "must exist inside a verdict file the validator "
+            "opens and hash-verifies, never only as a ledger "
+            "claim)")
+        return None
+    data = _open_artifact_dict(artifact, base_dir, problems,
+                               f"{label} verdict")
+    if data is None:
+        return None
+    return _verdict_file_fields(data)
+
+
+def _judge_file_outcomes(fields):
+    verdicts = [str(v).strip() for v in fields.get("verdict", [])
+                if str(v).strip()]
+    rankings = [_norm_ranking(v) for v in fields.get("ranking", [])]
+    return verdicts, [r for r in rankings if r]
+
+
+def _check_judge_verdict_file(event, base_dir, problems):
+    fields = _open_verdict_file(event, "judge_verdict", base_dir,
+                                problems)
+    if fields is None:
+        return
+    file_verdicts, file_rankings = _judge_file_outcomes(fields)
+    if not file_verdicts and not file_rankings:
+        problems.append(
+            "judge_verdict verdict/ranking absent from its "
+            "verdict file (the outcome must exist inside the "
+            "file, not only inline in the ledger)")
+        return
+    _check_inline_verdict(event, file_verdicts, problems)
+    _check_inline_ranking(event, file_rankings, problems)
+    _check_file_judge(event, fields, problems)
+
+
+def _check_inline_verdict(event, file_verdicts, problems):
+    inline = str(event.get("verdict") or "").strip()
+    if inline and inline.lower() not in [
+            v.lower() for v in file_verdicts]:
+        problems.append(
+            f"judge_verdict inline verdict {inline!r} does not "
+            "match the verdict inside its verdict file "
+            f"{file_verdicts} (file-bound verdict; the ledger "
+            "claim never overrides the file)")
+
+
+def _check_inline_ranking(event, file_rankings, problems):
+    inline = _norm_ranking(event.get("ranking"))
+    if inline and inline not in file_rankings:
+        problems.append(
+            f"judge_verdict inline ranking {inline} does not "
+            "match the ranking inside its verdict file "
+            f"{file_rankings} (file-bound verdict)")
+
+
+def _check_file_judge(event, fields, problems):
+    file_judges = [str(v).strip() for v in fields.get("judge", [])
+                   if str(v).strip()]
+    judge = str(event.get("judge") or "").strip()
+    if file_judges and judge and judge not in file_judges:
+        problems.append(
+            f"judge_verdict judge {judge!r} does not match the "
+            f"judge named inside its verdict file {file_judges}")
+
+
+def _cold_read_outcomes(fields):
+    return [str(v).strip().lower() for key in
+            ("result", "outcome", "verdict")
+            for v in fields.get(key, []) if str(v).strip()]
+
+
+def _check_cold_read_outcome(fields, problems):
+    outcomes = _cold_read_outcomes(fields)
+    if not outcomes:
+        problems.append(
+            "type_fit_cold_read outcome absent from its verdict "
+            "file (a cold-read pass the reader never gave is "
+            "invented; the reader outcome must exist inside "
+            "the file)")
+    elif "pass" not in outcomes:
+        problems.append(
+            f"type_fit_cold_read verdict file outcome "
+            f"{outcomes} is not pass (the file outcome governs, "
+            "not the inline ledger claim)")
+
+
+def _check_cold_read_reader(event, fields, problems):
+    reader = str(event.get("reader") or "").strip()
+    file_readers = [str(v).strip() for v in
+                    fields.get("reader", []) if str(v).strip()]
+    if not file_readers:
+        problems.append(
+            "type_fit_cold_read verdict file shows no reader "
+            "identity (the file names who cold-read the mark)")
+    elif reader and reader not in file_readers:
+        problems.append(
+            f"type_fit_cold_read reader {reader!r} does not "
+            f"match the reader inside its verdict file "
+            f"{file_readers}")
+    contexts = [str(v).strip() for key in
+                ("context", "sealing_level", "reader_context")
+                for v in fields.get(key, []) if str(v).strip()]
+    if not contexts:
+        problems.append(
+            "type_fit_cold_read verdict file shows no reader "
+            "context (the file records the context the reader "
+            "read in: fresh, inherited, or same)")
+
+
+def _declared_true(values):
+    return any(v is True or str(v).lower() in
+               ("true", "yes", "unprimed") for v in values)
+
+
+def _check_cold_read_unprimed(fields, problems):
+    if _declared_true(fields.get("primed", [])):
+        problems.append(
+            "type_fit_cold_read reader was primed (a primed "
+            "reader is not a cold read; the verdict file must "
+            "declare the reader unprimed)")
+    elif not _declared_true(fields.get("unprimed", [])):
+        problems.append(
+            "type_fit_cold_read verdict file has no unprimed "
+            "declaration (the reader declares they were not "
+            "primed with rationale, preference, or scores)")
+
+
+def _check_cold_read_file(event, base_dir, problems):
+    fields = _open_verdict_file(event, "type_fit_cold_read",
+                                base_dir, problems)
+    if fields is None:
+        return
+    _check_cold_read_outcome(fields, problems)
+    _check_cold_read_reader(event, fields, problems)
+    _check_cold_read_unprimed(fields, problems)
+
+
+def _check_verdict_files(events, base_dir, problems):
+    """Every verdict/cold-read event is bound to its file."""
+    for event in events:
+        if event.get("kind") == "judge_verdict":
+            _check_judge_verdict_file(event, base_dir, problems)
+        elif event.get("kind") == "type_fit_cold_read":
+            _check_cold_read_file(event, base_dir, problems)
+
+
+def _computed_diagnostic(events, base_dir):
+    """(diagnostic_status, batch_written) recomputed, or Nones."""
+    diagnostic = _first(events, "search_diagnostic")
+    round_log = (diagnostic or {}).get("round_log")
+    if not isinstance(round_log, dict):
+        return None, None
+    data = _silent_artifact_bytes(round_log, base_dir)
+    if data is None:
+        return None, None
+    entries = _round_log_entries(data, [])
+    if not entries:
+        return None, None
+    typed = _rl_typed(entries)
+    sink = []
+    logged, executed = _rl_execution(typed, sink)
+    batch = _rl_batch(typed, sink)
+    counts = _computed_counts(entries)
+    asserted, computed = _rl_depth(
+        typed, executed, counts["pages_opened"], {}, sink)
+    missing = _rl_scripts(typed, sink)
+    provisional = bool(batch or missing or executed < logged
+                       or asserted > computed)
+    return ("provisional" if provisional else "evidenced"), batch
+
+
+def _computed_blind(event, events):
+    kind = event.get("kind")
+    if kind == "judge_packet":
+        return event.get("sealing_level") == "fresh_context" \
+            and _artifact_ok(event)
+    if kind == "judge_verdict":
+        return any(
+            packet.get("kind") == "judge_packet"
+            and packet.get("sealing_level") == "fresh_context"
+            and _artifact_ok(packet)
+            and (packet.get("artifact") or {}).get("sha256")
+            == event.get("packet_sha256")
+            for packet in events)
+    if kind == "type_fit_cold_read":
+        return event.get("sealing_level") == "fresh_context" \
+            and _artifact_ok(
+                {"artifact": _verdict_artifact(event)})
+    return None
+
+
+def _flag_problem(event, flag, claimed, computed, problems):
+    if bool(claimed) != bool(computed):
+        problems.append(
+            f"{event.get('kind')} claimed {flag}={claimed!r} "
+            f"disagrees with validator-computed {flag}="
+            f"{bool(computed)} (flags are computed from "
+            "artifacts/events, never hand-typed)")
+
+
+def _check_picker_flags(event, pickers, native_any, provisional,
+                        problems):
+    kind = event.get("kind")
+    if "picker_used" in event:
+        _flag_problem(event, "picker_used", event["picker_used"],
+                      kind == "decision_picker" or bool(pickers),
+                      problems)
+    if "native_picker" in event:
+        computed = (event.get("presentation") == "host_picker"
+                    if kind == "decision_picker" else native_any)
+        _flag_problem(event, "native_picker",
+                      event["native_picker"], computed, problems)
+    if kind == "decision_picker" and "provisional_visible" in event:
+        _flag_problem(event, "provisional_visible",
+                      event["provisional_visible"], provisional,
+                      problems)
+
+
+def _check_state_flags(event, events, provisional, problems):
+    kind = event.get("kind")
+    if kind == "handoff" and "provisional" in event:
+        _flag_problem(event, "provisional", event["provisional"],
+                      not event.get("approved"), problems)
+    if kind in ("disclosure", "package", "report") \
+            and "provisional" in event:
+        _flag_problem(event, "provisional", event["provisional"],
+                      provisional, problems)
+    if "blind" in event:
+        computed = _computed_blind(event, events)
+        if computed is not None:
+            _flag_problem(event, "blind", event["blind"],
+                          computed, problems)
+
+
+def _check_diagnostic_flags(event, diag_status, batch, problems):
+    kind = event.get("kind")
+    if "diagnostic_status" in event:
+        claimed = event["diagnostic_status"]
+        if diag_status is None:
+            problems.append(
+                f"{kind} claimed diagnostic_status={claimed!r} "
+                "cannot be computed from a round_log artifact "
+                "(hand-typed flags block)")
+        elif claimed != diag_status:
+            problems.append(
+                f"{kind} claimed diagnostic_status={claimed!r} "
+                f"disagrees with validator-computed "
+                f"{diag_status!r} (flags are computed from the "
+                "round_log, never hand-typed)")
+    if "batch_written" in event:
+        if batch is None:
+            problems.append(
+                f"{kind} claimed batch_written="
+                f"{event['batch_written']!r} cannot be computed "
+                "from a round_log artifact (hand-typed flags "
+                "block)")
+        else:
+            _flag_problem(event, "batch_written",
+                          event["batch_written"], batch, problems)
+
+
+def _check_computed_flags(events, provisional, base_dir, problems):
+    """Claimed flags must equal validator-computed flags."""
+    pickers = [e for e in events
+               if e.get("kind") == "decision_picker"]
+    native_any = any(e.get("presentation") == "host_picker"
+                     for e in pickers)
+    diag_status, batch = _computed_diagnostic(events, base_dir)
+    for event in events:
+        _check_picker_flags(event, pickers, native_any,
+                            provisional, problems)
+        _check_state_flags(event, events, provisional, problems)
+        _check_diagnostic_flags(event, diag_status, batch,
+                                problems)
 
 
 def _check_blind_judges(events, problems, base_dir, comparison):
@@ -1659,8 +2320,6 @@ def _check_judge_verdict(events, problems, packet_at, packet, judge):
             "judge_verdict packet_sha256 does not bind to the blind "
             "judge_packet artifact (verdict must name the packet it "
             "judged)")
-    if not (verdict.get("verdict") or verdict.get("ranking")):
-        problems.append("judge_verdict carries no verdict/ranking")
     select_at = _index(events, lambda e: e.get("kind") == "selection")
     if select_at is not None and verdict_at > select_at:
         problems.append(
@@ -1909,6 +2568,279 @@ def _check_direction_picker(events, problems, through_idx):
             "fallback)")
 
 
+def _is_visual_picker(event):
+    return event.get("kind") == "decision_picker" and (
+        str(event.get("decision", "")).strip().lower()
+        in VISUAL_DECISIONS or event.get("visual") is True)
+
+
+def _option_reference(option):
+    ref = str(option.get("candidate") or option.get("ref")
+              or "").strip()
+    if ref:
+        return ref
+    match = re.match(r"^\s*([A-Za-z0-9]+)\b",
+                     str(option.get("label", "")))
+    return match.group(1) if match else ""
+
+
+def _picker_references(picker, problems):
+    references = []
+    for option in picker.get("options") or []:
+        if not isinstance(option, dict):
+            continue
+        ref = _option_reference(option)
+        label = str(option.get("label", "")).strip()
+        references.append(ref)
+        if not ref or not (label == ref or (
+                label.startswith(ref)
+                and label[len(ref):len(ref) + 1] in " -:.)")):
+            problems.append(
+                f"decision_picker {picker.get('decision')} option "
+                f"label {label!r} does not reference a seen mark "
+                "(option labels reference the A/B/C marks shown "
+                "on the visual_pick_sheet, e.g. 'A - ribbon')")
+    return references
+
+
+def _sheet_entry_label(entry):
+    if isinstance(entry, dict):
+        return str(entry.get("label") or entry.get("candidate")
+                   or entry.get("ref") or "").strip()
+    return str(entry).strip()
+
+
+def _sheet_sizes(entry):
+    raw = entry.get("sizes_px") or entry.get("sizes") or [] \
+        if isinstance(entry, dict) else []
+    sizes = set()
+    for value in raw if isinstance(raw, list) else []:
+        match = re.search(r"\d+", str(value))
+        if match:
+            sizes.add(int(match.group()))
+    return sizes
+
+
+def _check_sheet_candidate(entry, base_dir, problems):
+    label = _sheet_entry_label(entry)
+    missing = [px for px in REQUIRED_SIZE_PROOFS
+               if px not in _sheet_sizes(entry)]
+    if missing:
+        problems.append(
+            f"visual_pick_sheet candidate {label} does not declare "
+            f"sizes {missing} (the sheet shows each mark at sizes "
+            "including 16px and 32px)")
+    one_colour = isinstance(entry, dict) and (
+        entry.get("one_colour") is True
+        or entry.get("one_color") is True
+        or isinstance(entry.get("one_colour_artifact"), dict)
+        or isinstance(entry.get("one_color_artifact"), dict))
+    if not one_colour:
+        problems.append(
+            f"visual_pick_sheet candidate {label} without a "
+            "one-colour showing (each mark is shown in one colour "
+            "on the sheet, before the pick)")
+        return
+    artifact = entry.get("one_colour_artifact") \
+        or entry.get("one_color_artifact")
+    if isinstance(artifact, dict):
+        _open_artifact_dict(artifact, base_dir, problems,
+                            f"visual_pick_sheet {label} one-colour")
+
+
+def _check_visual_sheet(sheet, picker, references, base_dir,
+                        problems):
+    decision = picker.get("decision")
+    if not _artifact_ok(sheet):
+        problems.append(
+            f"visual_pick_sheet for {decision} without artifact "
+            "path+sha256 (the sheet is a recorded artifact, "
+            "opened and hash-verified)")
+    else:
+        _open_artifact(sheet, base_dir, problems,
+                       f"visual_pick_sheet {decision}")
+    entries = sheet.get("candidates")
+    if not isinstance(entries, list) or not entries:
+        problems.append(
+            f"visual_pick_sheet for {decision} lists no candidates "
+            "(candidate labels exactly match the picker options)")
+        return
+    labels = [_sheet_entry_label(entry) for entry in entries]
+    if sorted(labels) != sorted(references) \
+            or len(set(labels)) != len(labels):
+        problems.append(
+            f"visual_pick_sheet candidate labels {labels} do not "
+            f"exactly match picker option references {references} "
+            "(the Approver picks among the marks they were shown, "
+            "by the same A/B/C references)")
+    for entry in entries:
+        _check_sheet_candidate(entry, base_dir, problems)
+
+
+def _check_visual_image_options(picker, capabilities, problems):
+    decision = picker.get("decision")
+    host_images = capabilities.get("image_options")
+    if host_images is None:
+        host_images = capabilities.get("host_image_options")
+    if picker.get("image_options") is True:
+        if host_images is False:
+            problems.append(
+                f"decision_picker {decision} claims image_options "
+                "but preflight says the host does not support "
+                "image options (record the named fallback instead)")
+        return
+    if host_images:
+        problems.append(
+            f"decision_picker {decision} without image_options=true "
+            "although the host supports image options (visual "
+            "picks show the marks in the picker when the host can)")
+    elif not str(picker.get("image_fallback_reason", "")).strip():
+        problems.append(
+            f"decision_picker {decision} is a text-only picker for "
+            "a visual choice (text-only blocks: image_options=true "
+            "when the host supports it, else a named "
+            "image_fallback_reason with the visual_pick_sheet "
+            "delivered first)")
+
+
+def _visual_sheets(events, decision):
+    return [(i, e) for i, e in enumerate(events)
+            if e.get("kind") == "visual_pick_sheet"
+            and str(e.get("decision", "")).strip().lower()
+            == decision]
+
+
+def _sheet_strictly_before(sheet, picker):
+    sheet_seq, picker_seq = sheet.get("seq"), picker.get("seq")
+    sheet_ts = _parse_ts(sheet.get("ts"))
+    picker_ts = _parse_ts(picker.get("ts"))
+    seq_ok = isinstance(sheet_seq, int) \
+        and isinstance(picker_seq, int) and sheet_seq < picker_seq
+    ts_ok = sheet_ts is not None and picker_ts is not None \
+        and sheet_ts < picker_ts
+    return seq_ok and ts_ok
+
+
+def _check_one_visual_picker(events, picker_at, capabilities,
+                             base_dir, problems):
+    picker = events[picker_at]
+    decision = str(picker.get("decision", "")).strip().lower()
+    references = _picker_references(picker, problems)
+    _check_visual_image_options(picker, capabilities, problems)
+    sheets = _visual_sheets(events, decision)
+    prior = [sheet for at, sheet in sheets if at < picker_at]
+    if not prior:
+        where = "presented after the picker" if sheets \
+            else "missing"
+        problems.append(
+            f"visual_pick_sheet for {decision} {where} (visual "
+            "picks show the marks first: sheet/images before the "
+            "picker, options reference the seen A/B/C marks, and "
+            "a text wizard alone never decides a visual choice)")
+        return
+    sheet = prior[-1]
+    if not _sheet_strictly_before(sheet, picker):
+        problems.append(
+            f"visual_pick_sheet for {decision} not presented "
+            "strictly before the picker (seq and timestamp of "
+            "the sheet precede the picker)")
+    _check_visual_sheet(sheet, picker, references, base_dir,
+                        problems)
+
+
+def _check_visual_picks(events, capabilities, base_dir, problems):
+    for picker_at, event in enumerate(events):
+        if _is_visual_picker(event):
+            _check_one_visual_picker(events, picker_at, capabilities,
+                                     base_dir, problems)
+
+
+def _silent_artifact_bytes(artifact, base_dir):
+    path = str((artifact or {}).get("path", ""))
+    if not path:
+        return None
+    full = path if os.path.isabs(path) else os.path.join(base_dir,
+                                                          path)
+    try:
+        with open(full, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        return None
+    if hashlib.sha256(data).hexdigest() != artifact.get("sha256"):
+        return None
+    return data
+
+
+def _computed_report_counts(events, base_dir):
+    """Counts the validator computes from artifacts, never claims."""
+    computed = {"gates_passed": len({
+        e.get("gate") for e in events
+        if e.get("kind") == "gate" and e.get("status") == "pass"})}
+    comparison = _first(events, "comparison")
+    if comparison is not None and isinstance(
+            comparison.get("candidates"), list):
+        computed["candidates"] = len(comparison["candidates"])
+    diagnostic = _first(events, "search_diagnostic")
+    round_log = (diagnostic or {}).get("round_log")
+    if isinstance(round_log, dict):
+        data = _silent_artifact_bytes(round_log, base_dir)
+        if data is not None:
+            entries = _round_log_entries(data, [])
+            computed.update(_computed_counts(entries))
+            logged, executed = _rl_execution(_rl_typed(entries), [])
+            computed["logged_queries"] = logged
+            computed["executed_queries"] = executed
+    return computed
+
+
+def _count_claim_problem(event, key, value, computed, problems):
+    canonical = COUNT_CLAIM_KEYS.get(key)
+    if canonical is None:
+        problems.append(
+            f"{event.get('kind')} reported_counts {key!r} is not a "
+            "validator-computed count (reports cite computed "
+            f"counts only: {sorted(COUNT_CLAIM_KEYS)})")
+        return
+    if not isinstance(value, int) or isinstance(value, bool):
+        problems.append(
+            f"{event.get('kind')} count claim {key}={value!r} is "
+            "not an integer count")
+        return
+    if canonical not in computed:
+        problems.append(
+            f"{event.get('kind')} count claim {key}={value} cannot "
+            "be computed from the artifacts (hand-typed counts "
+            "block; reports cite computed counts only)")
+    elif value != computed[canonical]:
+        problems.append(
+            f"{event.get('kind')} reported {key}={value} does not "
+            f"equal validator-computed {computed[canonical]} "
+            "(computed-only counts: hand-typed count claims "
+            "block; reports cite computed counts only)")
+
+
+def _check_reported_counts(events, base_dir, problems):
+    computed = _computed_report_counts(events, base_dir)
+    for event in events:
+        reported = event.get("reported_counts")
+        if reported is not None:
+            if not isinstance(reported, dict):
+                problems.append(
+                    f"{event.get('kind')} reported_counts is not "
+                    "an object of computed counts")
+            else:
+                for key, value in reported.items():
+                    _count_claim_problem(event, key, value, computed,
+                                         problems)
+        if event.get("kind") == "search_diagnostic":
+            continue
+        for key in COUNT_CLAIM_KEYS:
+            if key in event and isinstance(event[key], int) \
+                    and not isinstance(event[key], bool):
+                _count_claim_problem(event, key, event[key],
+                                     computed, problems)
+
+
 def _check_picker_selection(events, problems, comparison, provisional):
     select_at = _index(events, lambda e: e.get("kind") == "selection")
     limit = select_at if select_at is not None else len(events)
@@ -2123,7 +3055,7 @@ def _check_fonts(events, problems):
 
 
 def _check_kit(events, problems, capabilities, handoff, chain_ok,
-               checker_skips=None):
+               checker_skips=None, attestation_partial=False):
     if not any(e.get("kind") == "package" and e.get("kit")
                for e in events):
         return
@@ -2136,6 +3068,11 @@ def _check_kit(events, problems, capabilities, handoff, chain_ok,
                 f"kit packaging blocked: capability {capability} missing")
     if handoff is not None and not handoff.get("approved"):
         problems.append("kit packaging blocked: handoff not approved")
+    if attestation_partial:
+        problems.append(
+            "kit packaging blocked: SPEC attestation is a "
+            "partial read (part-read is provisional; finish "
+            "reading before packaging a kit)")
     for tool in sorted(checker_skips or {}):
         problems.append(
             f"kit packaging blocked: checker {tool} skipped "
@@ -2161,7 +3098,9 @@ def validate(events, through=None, base_dir="."):
     _check_corrections(events, problems)
     _check_sealing(events, problems)
     capabilities, handoff = _check_preflight_handoff(events, problems)
-    _check_attestation(events, problems)
+    attestation_partial = _check_attestation(
+        events, base_dir, problems)
+    _check_invocation_batching(events, problems)
     _check_provisional_acceptance(events, problems, capabilities, handoff)
     _check_gates(events, problems, through_idx)
     _check_gate_sequence(events, problems)
@@ -2170,15 +3109,21 @@ def validate(events, through=None, base_dir="."):
     _check_artifact_gates(events, problems, through_idx)
     _check_depth(events, problems, through_idx)
     _check_search(events, problems, capabilities, base_dir, through_idx)
-    provisional = bool(_required_scope_tokens(capabilities, handoff))
+    provisional = bool(_required_scope_tokens(capabilities, handoff)) \
+        or attestation_partial
     _check_all_pickers(events, capabilities, provisional, problems)
+    _check_verdict_files(events, base_dir, problems)
+    _check_computed_flags(events, provisional, base_dir, problems)
+    _check_visual_picks(events, capabilities, base_dir, problems)
+    _check_reported_counts(events, base_dir, problems)
     _check_decision_pickers(events, problems)
     _check_direction_picker(events, problems, through_idx)
     if through_idx is not None:
         _check_design_type(events, problems, base_dir, through_idx, None)
     if through_idx is None:
         _validate_packaging(events, base_dir, problems, capabilities,
-                            handoff, chain_ok, provisional)
+                            handoff, chain_ok, provisional,
+                            attestation_partial)
     else:
         _validate_mid_run(events, base_dir, problems, through_idx)
     return problems
@@ -2198,7 +3143,8 @@ def _validate_mid_run(events, base_dir, problems, through_idx):
 
 
 def _validate_packaging(events, base_dir, problems, capabilities,
-                        handoff, chain_ok, provisional):
+                        handoff, chain_ok, provisional,
+                        attestation_partial=False):
     comparison = _check_comparison(events, problems)
     checker_skips = _check_checkers(events, base_dir, problems,
                                     comparison)
@@ -2211,7 +3157,7 @@ def _validate_packaging(events, base_dir, problems, capabilities,
     if not any(e.get("kind") == "disclosure" for e in events):
         problems.append("skipped-gates disclosure missing")
     _check_kit(events, problems, capabilities, handoff, chain_ok,
-               checker_skips)
+               checker_skips, attestation_partial)
 
 
 def main(argv):
