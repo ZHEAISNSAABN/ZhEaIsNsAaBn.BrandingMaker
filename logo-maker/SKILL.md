@@ -38,7 +38,7 @@ permissions: [network, file_read, file_write]
    blocks off-ladder depths, weak-at-4 without escalation to 8,
    and any depth beyond 8 without a recorded depth_disclosure
    plus depth_permission from the named consumer/Approver.
-6. Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and candidates must match the design-type room choice at equal fidelity.
+6. Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and cross-type finalists are allowed at equal fidelity, each declaring a design type from the room homework.
    search_diagnostic carries a round_log artifact (SearchUnsearchable
    JSONL); the validator recomputes searches/pages_opened/
    stuffed_queries_rejected/provisional_claims from it and blocks
@@ -46,7 +46,8 @@ permissions: [network, file_read, file_write]
    (stripped fields absent) with judge_verdict bound to its sha256.
    design_type_room (>=3 types or Approver constraint, chosen type,
    homework artifact) precedes G4; candidates declare design_type
-   matching the choice; type_fit_cold_read passes before selection.
+   from the types considered (cross-type finalists allowed at
+   equal fidelity); type_fit_cold_read passes before selection.
 7. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
@@ -140,5 +141,5 @@ v0.14: Clean-room evidence - search counts computed by the validator
 from the opened round_log artifact (hand-filled diagnostic counts
 block), blind judge packet enforcement (packet opened, stripped
 fields block, verdict bound to packet sha256), design-type fidelity
-gate (room before G4, candidate design_type matches choice,
+gate (room before G4, cross-type finalists at equal fidelity,
 type-fit cold-read pass). See SPEC v0.14.
