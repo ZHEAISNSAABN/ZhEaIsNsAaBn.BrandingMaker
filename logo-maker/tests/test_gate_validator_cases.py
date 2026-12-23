@@ -1,0 +1,558 @@
+import hashlib
+import itertools
+import json
+import pathlib
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(
+    0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
+from gate_validator import (  # noqa: E402
+    contrast_ratio, cvd_ratio, event_hash, validate)
+
+SHA = "a" * 64
+FIXTURE = pathlib.Path(tempfile.mkdtemp(prefix="logo-ledger-"))
+PALETTE = {"ink": "#111111", "ground": "#ffffff", "accent": "#c62828"}
+
+
+def write_artifact(name, data):
+    path = FIXTURE / name
+    if isinstance(data, (dict, list)):
+        data = json.dumps(data)
+    path.write_text(data, encoding="utf-8")
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    return {"path": str(path), "sha256": digest}
+
+
+def svg_artifact(name, colours):
+    rects = "".join(
+        f'<rect fill="{hex_value}" width="10" height="10"/>'
+        for hex_value in colours.values())
+    return write_artifact(
+        name, f'<svg xmlns="http://www.w3.org/2000/svg">{rects}</svg>')
+
+
+PALETTE_ARTIFACT = write_artifact("palette.json", {"colours": [
+    {"name": name, "hex": hex_value}
+    for name, hex_value in PALETTE.items()]})
+SVG_A = svg_artifact("candidate-a.svg", PALETTE)
+SVG_B = svg_artifact("candidate-b.svg", PALETTE)
+DIAGNOSTIC = write_artifact("search-diagnostic.json", {
+    "searches": 12, "pages_opened": 9,
+    "stuffed_queries_rejected": 2, "provisional_claims": 3})
+ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
+    "searches": 0, "pages_opened": 0,
+    "stuffed_queries_rejected": 0, "provisional_claims": 0})
+
+
+def checker_event(name, palette=PALETTE):
+    ratio = contrast_ratio if name == "contrast" else cvd_ratio
+    pairs = [{"fg": fg, "bg": bg,
+              "value": round(ratio(palette[fg], palette[bg]), 2)}
+             for fg, bg in itertools.combinations(palette, 2)]
+    return {"kind": "checker", "name": name,
+            "value": min(pair["value"] for pair in pairs),
+            "pairs": pairs}
+
+
+def full_events():
+    raw = [
+        {"kind": "spec_attestation", "spec_version": "0.13",
+         "spec_sha256": SHA},
+        {"kind": "preflight", "capabilities": {
+            "subagents": True, "search": True, "ai_hero": True,
+            "network": True, "tools": True, "human_approver": True}},
+        {"kind": "handoff", "approved": True},
+    ]
+
+    def gate(g):
+        return {"kind": "gate", "gate": g, "status": "pass",
+                "artifact": {"path": f"artifacts/{g}.md", "sha256": SHA}}
+
+    def run(g):
+        return {"kind": "validator_run", "through": g, "result": "pass"}
+
+    def artifact(kind, **extra):
+        return dict({"kind": kind,
+                     "artifact": {"path": f"artifacts/{kind}.md",
+                                  "sha256": SHA}}, **extra)
+
+    treatment = {"redraw": True, "wordmark": True, "tier": "hero"}
+    raw += [gate("G0"), run("G0"),
+            {"kind": "search_diagnostic", "artifact": DIAGNOSTIC,
+             "searchunsearchable_used": True, "searches": 12,
+             "pages_opened": 9, "stuffed_queries_rejected": 2,
+             "provisional_claims": 3},
+            gate("G1"), run("G1"), gate("G2"), run("G2"),
+            artifact("brief_signoff", signed_by="Hassan",
+                     scope_tokens=["brief"]),
+            gate("G3"), run("G3"),
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "good"},
+            artifact("moodboard"),
+            gate("G4"), run("G4"),
+            {"kind": "palette", "artifact": PALETTE_ARTIFACT},
+            gate("G5"), run("G5"),
+            {"kind": "construction_record", "candidate": "A",
+             "artifact": SVG_A},
+            {"kind": "construction_record", "candidate": "B",
+             "artifact": SVG_B},
+            gate("G6"), run("G6"),
+            {"kind": "comparison", "candidates": [
+                {"candidate": "A", "treatment": dict(treatment),
+                 "artifact": SVG_A},
+                {"candidate": "B", "treatment": dict(treatment),
+                 "artifact": SVG_B}]},
+            {"kind": "decision_picker", "presentation": "host_picker",
+             "decision": "select-finalist", "provisional_visible": False,
+             "options": [
+                 {"candidate": "A", "label": "A - ribbon",
+                  "tradeoff": "distinct, harder at 16px",
+                  "recommended": True},
+                 {"candidate": "B", "label": "B - arch",
+                  "tradeoff": "safe, closer to field",
+                  "recommended": False}]},
+            {"kind": "selection", "candidate": "A",
+             "selected_by": "Hassan", "decision": "select-finalist"},
+            checker_event("contrast"), checker_event("cvd"),
+            {"kind": "size_proof", "px": 16,
+             "artifact": {"path": "proof/16.png", "sha256": SHA}},
+            {"kind": "size_proof", "px": 32,
+             "artifact": {"path": "proof/32.png", "sha256": SHA}},
+            {"kind": "font", "family": "Noto Sans", "licence": "OFL-1.1",
+             "source": "fonts.google.com"},
+            {"kind": "disclosure", "skipped": [], "degraded": []},
+            {"kind": "package", "kit": True},
+    ]
+    return restamp(raw)
+
+
+def restamp(events):
+    prev = ""
+    for i, event in enumerate(events):
+        event["seq"] = i + 1
+        event["ts"] = f"2026-12-23T08:{i:02d}:00+02:00"
+        event.pop("hash", None)
+        event["hash"] = event_hash(event, prev)
+        prev = event["hash"]
+    return events
+
+
+def rechain(events):
+    prev = ""
+    for event in events:
+        event.pop("hash", None)
+        event["hash"] = event_hash(event, prev)
+        prev = event["hash"]
+    return events
+
+
+def find(events, kind, **match):
+    return next(e for e in events if e["kind"] == kind
+                and all(e.get(k) == v for k, v in match.items()))
+
+
+class GateValidatorTest(unittest.TestCase):
+    def test_full_run_passes(self):
+        self.assertEqual(validate(full_events()), [])
+
+    def test_low_contrast_claim_blocks(self):
+        events = full_events()
+        find(events, "checker", name="contrast")["value"] = 2.8
+        self.assertTrue(any("contrast" in p
+                            for p in validate(rechain(events))))
+
+    def test_degraded_host_kit_blocked(self):
+        events = full_events()
+        events[1]["capabilities"]["ai_hero"] = False
+        self.assertTrue(any("ai_hero" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_disclosure_blocks(self):
+        events = [e for e in full_events() if e["kind"] != "disclosure"]
+        self.assertTrue(any("disclosure" in p
+                            for p in validate(restamp(events))))
+
+    def test_provisional_handoff_no_kit(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        self.assertTrue(any("handoff" in p
+                            for p in validate(rechain(events))))
+
+    def test_degraded_gate_note_does_not_count(self):
+        events = full_events()
+        find(events, "gate", gate="G5")["status"] = "degraded"
+        self.assertTrue(any("G5" in p for p in validate(rechain(events))))
+
+    def test_gate_without_artifact_blocks(self):
+        events = full_events()
+        find(events, "gate", gate="G1").pop("artifact")
+        self.assertTrue(any("artifact" in p
+                            for p in validate(rechain(events))))
+
+    def test_backfilled_timestamps_block(self):
+        events = full_events()
+        for e in events:
+            e["ts"] = "2026-12-23T08:00:00+02:00"
+        self.assertTrue(any("backfilled" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_spec_attestation_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "spec_attestation"]
+        self.assertTrue(any("attestation" in p
+                            for p in validate(restamp(events))))
+
+    def test_unnamed_font_licence_blocks(self):
+        events = full_events()
+        find(events, "font").pop("licence")
+        self.assertTrue(any("licence" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_16px_proof_blocks(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "size_proof" and e["px"] == 16)]
+        self.assertTrue(any("16px" in p
+                            for p in validate(restamp(events))))
+
+    def test_broken_hash_chain_blocks_kit(self):
+        events = full_events()
+        find(events, "gate", gate="G0")["artifact"]["path"] = "tampered.md"
+        self.assertTrue(any("hash chain" in p for p in validate(events)))
+
+    def test_provisional_without_acceptance_blocks(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        problems = validate(rechain(events))
+        self.assertTrue(any("not permission" in p for p in problems))
+        self.assertTrue(any("provisional_handoff" in p for p in problems))
+
+    def test_provisional_acceptance_exact_scope_clears_stop(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "Hassan",
+                          "scope_tokens": ["provisional_handoff",
+                                           "concept_exploration"]})
+        problems = validate(restamp(events))
+        self.assertFalse(any("not permission" in p for p in problems))
+        self.assertTrue(any("kit packaging blocked" in p
+                            for p in problems))
+
+    def test_self_granted_provisional_blocks(self):
+        events = full_events()
+        events[1]["capabilities"]["search"] = False
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "consumer",
+                          "scope_tokens": ["degraded:search"]})
+        self.assertTrue(any("self-grant" in p
+                            for p in validate(restamp(events))))
+
+    def test_brief_acceptance_does_not_cover_degraded(self):
+        events = full_events()
+        events[1]["capabilities"]["subagents"] = False
+        events[1]["capabilities"]["search"] = False
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "Hassan",
+                          "scope": "Accepted the brief",
+                          "scope_tokens": ["brief"]})
+        problems = validate(restamp(events))
+        self.assertTrue(any("scope stretched" in p for p in problems))
+        self.assertTrue(any("degraded:subagents" in p for p in problems))
+
+    def test_free_text_scope_alone_blocks(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "Hassan",
+                          "scope": "concept exploration only"})
+        self.assertTrue(any("exact scope_tokens" in p
+                            for p in validate(restamp(events))))
+
+    def test_missing_brief_signoff_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "brief_signoff"]
+        self.assertTrue(any("brief sign-off" in p
+                            for p in validate(restamp(events))))
+
+    def test_missing_moodboard_palette_construction_block(self):
+        for kind in ("moodboard", "palette", "construction_record"):
+            events = [e for e in full_events() if e["kind"] != kind]
+            self.assertTrue(any(kind in p
+                                for p in validate(restamp(events))), kind)
+
+    def test_contrast_without_pairs_blocks(self):
+        events = full_events()
+        find(events, "checker", name="contrast").pop("pairs")
+        self.assertTrue(any("all-pairs" in p
+                            for p in validate(rechain(events))))
+
+    def test_contrast_false_pass_claim_blocks(self):
+        events = full_events()
+        find(events, "checker", name="contrast")["value"] = 4.5
+        self.assertTrue(any("false pass" in p
+                            for p in validate(rechain(events))))
+
+    def test_omitted_pair_blocks(self):
+        events = full_events()
+        checker = find(events, "checker", name="contrast")
+        checker["pairs"] = [p for p in checker["pairs"]
+                            if {p["fg"], p["bg"]} != {"accent", "ground"}]
+        problems = validate(rechain(events))
+        self.assertTrue(any("omitted" in p for p in problems))
+
+    def test_separate_pair_list_blocks(self):
+        events = full_events()
+        find(events, "disclosure")["light_shadow_pairs"] = [
+            {"fg": "yellow", "bg": "bone", "value": 1.2}]
+        problems = validate(rechain(events))
+        self.assertTrue(any("separate pair list" in p for p in problems))
+
+    def test_split_checker_events_block(self):
+        events = full_events()
+        events.append(dict(find(events, "checker", name="cvd")))
+        problems = validate(restamp(events))
+        self.assertTrue(any("split" in p for p in problems))
+
+    def test_hand_filled_pair_value_blocks(self):
+        events = full_events()
+        checker = find(events, "checker", name="cvd")
+        checker["pairs"][0]["value"] += 0.5
+        problems = validate(rechain(events))
+        self.assertTrue(any("recomputed" in p and "hand-filled" in p
+                            for p in problems))
+
+    def test_low_recomputed_pair_blocks_despite_dark_line(self):
+        palette = {"ink": "#111111", "yellow": "#f2c200",
+                   "bone": "#f5efe0"}
+        events = full_events()
+        find(events, "palette")["artifact"] = write_artifact(
+            "palette-bakery.json", {"colours": [
+                {"name": n, "hex": h} for n, h in palette.items()]})
+        bakery_svg = svg_artifact("candidate-bakery.svg", palette)
+        for e in events:
+            if e["kind"] in ("construction_record",):
+                e["artifact"] = bakery_svg
+            if e["kind"] == "comparison":
+                for entry in e["candidates"]:
+                    entry["artifact"] = bakery_svg
+            if e["kind"] == "checker":
+                e.update(checker_event(e["name"], palette))
+        checker = find(events, "checker", name="contrast")
+        for pair in checker["pairs"]:
+            if {pair["fg"], pair["bg"]} == {"yellow", "bone"}:
+                pair["separated_by_dark_line"] = True
+        problems = validate(rechain(events))
+        self.assertTrue(any("yellow" in p and "below 3.0" in p
+                            for p in problems))
+        self.assertTrue(any(p.startswith("checker cvd")
+                            and "below 3.0" in p for p in problems))
+
+    def test_palette_artifact_contents_checked(self):
+        events = full_events()
+        find(events, "palette")["artifact"] = {
+            "path": str(FIXTURE / "does-not-exist.json"), "sha256": SHA}
+        problems = validate(rechain(events))
+        self.assertTrue(any("cannot be opened" in p for p in problems))
+
+    def test_batched_gate_timestamps_block(self):
+        events = full_events()
+        g4 = find(events, "gate", gate="G4")
+        find(events, "gate", gate="G5")["ts"] = g4["ts"]
+        problems = validate(rechain(events))
+        self.assertTrue(any("batched" in p for p in problems))
+
+    def test_missing_validator_run_blocks(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "validator_run"
+                          and e["through"] == "G4")]
+        problems = validate(restamp(events))
+        self.assertTrue(any("validator --through G4" in p
+                            for p in problems))
+
+    def test_unequal_fidelity_comparison_blocks(self):
+        events = full_events()
+        comparison = find(events, "comparison")
+        comparison["candidates"][1]["treatment"] = {
+            "redraw": True, "wordmark": True, "tier": "hero"}
+        comparison["candidates"][0]["treatment"] = {
+            "redraw": False, "wordmark": True, "tier": "colour-fix"}
+        problems = validate(rechain(events))
+        self.assertTrue(any("unequal fidelity" in p for p in problems))
+
+    def test_missing_search_diagnostic_blocks_claim(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "search_diagnostic"]
+        problems = validate(restamp(events))
+        self.assertTrue(any("search_diagnostic" in p for p in problems))
+
+    def test_zero_search_diagnostic_blocks(self):
+        events = full_events()
+        diagnostic = find(events, "search_diagnostic")
+        diagnostic["artifact"] = ZERO_DIAGNOSTIC
+        for field in ("searches", "pages_opened",
+                      "stuffed_queries_rejected", "provisional_claims"):
+            diagnostic[field] = 0
+        problems = validate(rechain(events))
+        self.assertTrue(any("never run" in p for p in problems))
+
+    def test_web_search_substitution_blocks(self):
+        events = full_events()
+        events.insert(5, {"kind": "search", "method": "web_search"})
+        problems = validate(restamp(events))
+        self.assertTrue(any("substituted" in p for p in problems))
+
+    def test_claimed_loaded_before_diagnostic_blocks(self):
+        events = full_events()
+        events.insert(3, {"kind": "note",
+                          "searchunsearchable_loaded": True})
+        problems = validate(restamp(events))
+        self.assertTrue(any("claimed loaded before" in p
+                            for p in problems))
+
+    def test_picker_contract_blocks(self):
+        events = full_events()
+        picker = find(events, "decision_picker")
+        picker["presentation"] = "chat_text"
+        picker["options"][0].pop("tradeoff")
+        picker["options"][1]["recommended"] = True
+        problems = validate(rechain(events))
+        self.assertTrue(any("numbered_list" in p for p in problems))
+        self.assertTrue(any("trade-off" in p for p in problems))
+        self.assertTrue(any("exactly one recommended" in p
+                            for p in problems))
+
+    def test_picker_provisional_must_be_visible(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "Hassan",
+                          "scope_tokens": ["provisional_handoff"]})
+        problems = validate(restamp(events))
+        self.assertTrue(any("provisional state on the picker" in p
+                            for p in problems))
+
+    def test_orchestrator_selection_blocks(self):
+        events = full_events()
+        find(events, "selection")["selected_by"] = "orchestrator"
+        problems = validate(rechain(events))
+        self.assertTrue(any("named Approver" in p for p in problems))
+
+    def test_mid_run_through_g2_passes_early(self):
+        events = full_events()
+        cut = next(i for i, e in enumerate(events)
+                   if e["kind"] == "gate" and e["gate"] == "G2")
+        self.assertEqual(
+            validate(restamp(events[:cut + 1]), through="G2"), [])
+
+    def test_mid_run_through_g5_without_g4_validator_run_blocks(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "validator_run"
+                          and e["through"] == "G4")]
+        cut = next(i for i, e in enumerate(events)
+                   if e["kind"] == "gate" and e["gate"] == "G5")
+        problems = validate(restamp(events[:cut + 1]), through="G5")
+        self.assertTrue(any("validator --through G4" in p
+                            for p in problems))
+
+    def test_mid_run_through_g3_without_signoff_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "brief_signoff"]
+        problems = validate(restamp(events), through="G3")
+        self.assertTrue(any("brief sign-off" in p for p in problems))
+
+
+    def _with_depth(self, depth_events):
+        events = [e for e in full_events()
+                  if e["kind"] != "generation_depth"]
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "moodboard")
+        return restamp(events[:at] + depth_events + events[at:])
+
+    def test_generation_must_start_at_depth_4(self):
+        for depth in (2, 6, 8):
+            events = self._with_depth([
+                {"kind": "generation_depth", "depth": depth,
+                 "idea_quality": "good"}])
+            self.assertTrue(
+                any("depth" in p for p in validate(events)), depth)
+
+    def test_missing_generation_depth_blocks(self):
+        events = self._with_depth([])
+        self.assertTrue(any("generation_depth" in p
+                            for p in validate(events)))
+
+    def test_weak_at_depth_4_without_escalation_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"}])
+        self.assertTrue(any("escalat" in p for p in validate(events)))
+        self.assertTrue(any("escalat" in p
+                            for p in validate(events, through="G4")))
+
+    def test_weak_at_depth_4_escalating_to_8_passes(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "good"}])
+        self.assertEqual(validate(events), [])
+
+    def test_no_good_after_8_without_disclosure_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"}])
+        self.assertTrue(any("disclosure" in p
+                            for p in validate(events)))
+
+    def test_beyond_8_without_permission_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"},
+            {"kind": "depth_disclosure", "depth": 8,
+             "idea_quality": "none_good",
+             "disclosed_to": "Hassan"},
+            {"kind": "generation_depth", "depth": 12,
+             "idea_quality": "good"}])
+        self.assertTrue(any("permission" in p
+                            for p in validate(events)))
+
+    def test_beyond_8_self_granted_permission_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"},
+            {"kind": "depth_disclosure", "depth": 8,
+             "idea_quality": "none_good",
+             "disclosed_to": "Hassan"},
+            {"kind": "depth_permission", "granted_by": "consumer",
+             "scope_tokens": ["beyond_depth_8"]},
+            {"kind": "generation_depth", "depth": 12,
+             "idea_quality": "good"}])
+        self.assertTrue(any("self-grant" in p
+                            for p in validate(events)))
+
+    def test_beyond_8_with_disclosure_and_permission_passes(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"},
+            {"kind": "depth_disclosure", "depth": 8,
+             "idea_quality": "none_good",
+             "disclosed_to": "Hassan"},
+            {"kind": "depth_permission", "granted_by": "Hassan",
+             "scope_tokens": ["beyond_depth_8"]},
+            {"kind": "generation_depth", "depth": 12,
+             "idea_quality": "good"}])
+        self.assertEqual(validate(events), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
