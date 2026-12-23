@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.12.0
+version: 0.13.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.12)
+## Consumer entrypoint (read first, v0.13)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -30,7 +30,15 @@ permissions: [network, file_read, file_write]
    and Approver selection. Accepting the brief accepts only the
    brief. Downloaded/part-read SearchUnsearchable is not loaded;
    web search is not a substitute; no diagnostic = provisional.
-5. Final report must include the skipped-gates disclosure (module 09).
+5. Depth rule: generation starts at depth 4; weak ideas escalate
+   to depth 8; no good ideas after depth 8 means plain disclosure
+   and ask the consumer/Approver for permission before going
+   beyond depth 8. Record generation_depth events (depth +
+   idea_quality good/weak/none_good) in the ledger; the validator
+   blocks off-ladder depths, weak-at-4 without escalation to 8,
+   and any depth beyond 8 without a recorded depth_disclosure
+   plus depth_permission from the named consumer/Approver.
+6. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -111,3 +119,10 @@ with recorded per-gate validator runs, equal-fidelity comparison
 gate, exact approval scope_tokens, SearchUnsearchable diagnostic
 artifact or provisional, rich-picker presentation contract. See
 SPEC v0.12 and modules/09-consumer-layer.md.
+
+v0.13: Depth rule (Hassan adopted) - logo generation starts at
+depth 4, weak ideas escalate to depth 8, no good ideas after
+depth 8 means plain disclosure and ask the consumer/Approver for
+permission before going beyond depth 8. Validator-enforced via
+generation_depth / depth_disclosure / depth_permission ledger
+events. See SPEC v0.13.
