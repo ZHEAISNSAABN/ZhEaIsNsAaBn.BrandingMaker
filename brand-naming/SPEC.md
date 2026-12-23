@@ -63,3 +63,6 @@ Generation/decision: presentation order randomization + decoy audit flip test; s
 
 ## Amendment 2026-12-22 drop authentication/account routes
 Any route needing account, authentication, identity documents, API key, or paid bulk is dropped, not parked: EUIPO API/TMview API/Open Data, USPTO TSDR/ODP, WIPO bulk, commercial APIs. Knockout = manual no-login packet (eSearch plus, TMview, tmsearch, UKIPO, WIPO GBD) evidence-captured, automation never claimed. Egypt knowledge pack knowledge/egypt-and-manual-registers.md; unknown search channel/fees stay unknown.
+
+## Async backbone adoption 2026-12-23
+Adopt SearchUnsearchable async backbone: event contract immediate phase/gap/blocked events, append-only JSONL round_log, tail-follow summary, honest push limit (no claimed live push where runtime cannot), soft depth cap above 4 one warning then explicit go-ahead one run saturation stop. Backbone logs every room/guard/gate/checker output, no hidden outputs.
