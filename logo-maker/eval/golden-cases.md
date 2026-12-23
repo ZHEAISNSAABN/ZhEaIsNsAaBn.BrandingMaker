@@ -86,3 +86,15 @@ omitted from decision = Measurement Validity kill of conclusion.
     blocks packaging.
 41. No SPEC attestation, unnamed font licence, or 32px-only proof:
     each blocks packaging independently.
+
+42. Provisional/degraded run proceeds without recorded Approver
+    acceptance, or consumer self-grants it: validator blocks at
+    preflight; provisional is a state, not permission.
+43. Generation before brief sign-off, or brief written by consumer
+    alone: stop at G3; sign-off backfilled after G3 blocks.
+44. Moodboard/palette/construction-record artifact missing or late
+    at G4/G5/G6: mid-run validator (--through) blocks at that gate,
+    not only at delivery.
+45. Contrast pass claimed over tested pairs only, untested pair
+    below 3.0: all-pairs check blocks; declared value above worst
+    tested pair is a false pass claim.
