@@ -66,3 +66,9 @@ omitted from decision = Measurement Validity kill of conclusion.
     fidelity -> sheet rejected, candidate not rejected.
 32. Intended emblem cold-read as abstract symbol -> Gap critic major gap;
     finalists same type colour-swaps only -> G5 fail.
+33. Run emits gate events during run, not only final report; log summary
+    matches reported counts, else backbone breach.
+34. Final message prints accepted ideas (mechanism/type/colours/defects)
+    even when every generated image is rejected for quality.
+35. Silent mode without explicit consumer choice recorded in run log
+    -> backbone breach.

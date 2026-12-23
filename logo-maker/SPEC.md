@@ -364,3 +364,32 @@ label never hides which types were actually explored.
   preserved to G5.
 Status: authored house rule from observed runs, approver-tunable quotas;
 not a research finding. Provisional values in gates: 0.
+
+## v0.8 amendment (2026-12-23) - Async backbone + printed accepted ideas
+Adopted from SearchUnsearchable async backbone (Hassan order 2026-12-23),
+adapted to train stops G0-G8. Authored house rule, provisional in gates: 0.
+- Immediate events, not a bundled final report: every gate/stop boundary
+  emits an event as it happens - gate entered/passed/failed, candidate
+  family accepted/killed with reason, guard verdict sealed, gap found,
+  provisional value proposed, blocked/waiting-on-Approver, saturation,
+  depth offer. No silent mode unless consumer explicitly chooses it,
+  recorded in the run log.
+- Append-only run log: one JSONL log per run beside run artifacts,
+  timestamped events kind gate|family|verdict|gap|provisional|blocked|
+  saturation|note, stop id, counts in/out, artifact paths. Watcher can
+  tail --follow; coverage/selection summary computed from log, never
+  chat memory. Counts in any report trace to a log line or are not
+  reported.
+- Honest push limit: skill emits and logs immediately; mid-run delivery
+  to the Approver depends on host runtime. In Muse chats the practical
+  form is one backbone message per completed gate/item as it lands.
+  Final report must never pretend events were pushed when only logged.
+- Printed accepted ideas (Hassan 2026-12-23): every run prints accepted
+  ideas as chat text before/with images - per surviving candidate: name,
+  design type, mechanism in one plain sentence, colours with roles, what
+  it refuses, known defects, guard/critique verdict. Printed idea is the
+  proposal of record: weak AI/tool rendering does not kill a strong
+  printed idea; beautiful rendering does not rescue a weak one. Approver
+  judges idea text and proof separately.
+- Rejected families printed too, one line each with kill reason, so the
+  refusal list is visible without opening run files.

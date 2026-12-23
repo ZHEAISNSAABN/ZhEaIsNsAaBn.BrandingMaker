@@ -55,3 +55,9 @@ v0.7: Design-Type Room - classify letterform/wordmark-led/abstract/
 pictorial/emblem/negative-space/combination before generating; >=3 types
 or recorded constraint; AI hero + deterministic derivation per type;
 equal-fidelity hybrid sheets only; type-fit cold-read gate. See SPEC v0.7.
+
+v0.8: Async backbone - immediate gate/family/verdict/gap/blocked events,
+append-only JSONL run log, counts from log, honest push limit, no silent
+mode unless consumer chooses; printed accepted ideas in chat text every
+run (name/type/mechanism/colours/refusals/defects/verdict) plus rejected
+families one line each with kill reason. See SPEC v0.8.
