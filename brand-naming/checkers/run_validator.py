@@ -84,4 +84,8 @@ def validate(run):
         errors.append("blind claimed without fresh context")
     if not run.get("picker_used") and not run.get("picker_fallback_reason"):
         errors.append("rich picker missing")
+    if run.get("gate_results") and not run.get("gate_disclosure"):
+        errors.append("gate disclosure missing")
+    if run.get("checkers_read_not_run") and not run.get("checker_run_artifacts"):
+        errors.append("checker run artifacts missing")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
