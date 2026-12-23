@@ -235,3 +235,38 @@ Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
   `native_picker` is true, `numbered_list`/`plain_text` blocks;
   otherwise a fallback presentation requires `fallback_reason`
   recorded in the ledger.
+
+## v0.16 SearchUnsearchable 2.3.3 adoption
+
+SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
+
+Round-log shapes the validator recomputes (SearchUnsearchable
+2.3.3 Prod 69aa4008, its round-log-schema reference):
+
+- Every event: `{"seq":1,"type":"query|page|event","at":"<ISO8601>",`
+  `"depth":1,...}` - seq strictly increasing, at non-decreasing.
+- Query: `{"type":"query","query":"logo types chart","kind":"chart",`
+  `"words":3,"category":"letterform","results":9,`
+  `"executed_at":"<ISO8601>"}` - results + executed_at are the
+  execution evidence; missing either blocks (logged versus
+  executed).
+- Page: `{"type":"page","url":"...","status":"opened|blocked|snippet"}`.
+  Batch timestamps block: more than 5 queries within 1 second, or
+  page events within 0.2 seconds.
+- Computed depth from category/page/relation evidence (depth 2:
+  2 categories + 2 opened pages; depth 3: 3 + 3 + 1 relation;
+  depth 4: 4 + 4 + 2 relations). Asserted depth above computed
+  blocks as provisional. Search depth is not generation depth
+  (v0.13 ladder still governs generation).
+- Script evidence: `{"type":"event","kind":"script",`
+  `"script":"query_intake","message":"query_intake ran"}` per
+  required script (query_intake, round_log, extract_page,
+  phonetic_orbit, axis_pack_check, provisional_ledger as the round
+  triggers them); missing scripts are named and block.
+- Presentation: `{"type":"event","kind":"decision","message":"..."}`
+  needs `{"type":"event","kind":"presentation",`
+  `"presentation_mode":"native_picker"}` or plain_fallback with
+  `"fallback_reason":"host lacks native picker"`.
+- Diagnostic artifact may claim logged_queries, executed_queries,
+  asserted_depth, computed_depth, batch_written, missing_scripts,
+  diagnostic_status; the validator recomputes each claimed field.

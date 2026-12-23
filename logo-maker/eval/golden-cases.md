@@ -176,3 +176,22 @@ omitted from decision = Measurement Validity kill of conclusion.
     trade-off subtitle, tap reply, one decision per card) is
     mandatory when supported, plain text only as a named fallback
     with the reason recorded as a presentation event.
+
+67. Round log queries logged with no results count or executed_at:
+    execution_evidence floor blocks; a logged query is intention
+    until execution is evidenced (SearchUnsearchable 2.3.3).
+68. Search depth asserted 4 on thin category/page evidence with no
+    relations: computed depth blocks; asserted above computed is
+    provisional, depth is earned by evidence.
+69. Round log batch-written after the fact (6 queries in 1 second,
+    page opens within 0.2 seconds, seq/at out of order): batch
+    timestamp detection blocks; log as events happen.
+70. Required SearchUnsearchable scripts never evidenced (no
+    query_intake/extract_page script events): missing_scripts
+    named, diagnostic provisional, blocks.
+71. Decision recorded in the round log with no presentation event,
+    or plain_fallback with no fallback_reason: presentation
+    contract blocks; native picker or named plain fallback.
+72. Diagnostic summary hand-typed (executed_queries, computed_depth,
+    diagnostic_status claimed against the round log): recomputation
+    blocks the claimed summary.
