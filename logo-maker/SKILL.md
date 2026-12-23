@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.13.0
+version: 0.14.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.13)
+## Consumer entrypoint (read first, v0.14)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -38,7 +38,16 @@ permissions: [network, file_read, file_write]
    blocks off-ladder depths, weak-at-4 without escalation to 8,
    and any depth beyond 8 without a recorded depth_disclosure
    plus depth_permission from the named consumer/Approver.
-6. Final report must include the skipped-gates disclosure (module 09).
+6. Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and candidates must match the design-type room choice at equal fidelity.
+   search_diagnostic carries a round_log artifact (SearchUnsearchable
+   JSONL); the validator recomputes searches/pages_opened/
+   stuffed_queries_rejected/provisional_claims from it and blocks
+   hand-filled counts. Judging uses a blind judge_packet artifact
+   (stripped fields absent) with judge_verdict bound to its sha256.
+   design_type_room (>=3 types or Approver constraint, chosen type,
+   homework artifact) precedes G4; candidates declare design_type
+   matching the choice; type_fit_cold_read passes before selection.
+7. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -126,3 +135,10 @@ depth 8 means plain disclosure and ask the consumer/Approver for
 permission before going beyond depth 8. Validator-enforced via
 generation_depth / depth_disclosure / depth_permission ledger
 events. See SPEC v0.13.
+
+v0.14: Clean-room evidence - search counts computed by the validator
+from the opened round_log artifact (hand-filled diagnostic counts
+block), blind judge packet enforcement (packet opened, stripped
+fields block, verdict bound to packet sha256), design-type fidelity
+gate (room before G4, candidate design_type matches choice,
+type-fit cold-read pass). See SPEC v0.14.

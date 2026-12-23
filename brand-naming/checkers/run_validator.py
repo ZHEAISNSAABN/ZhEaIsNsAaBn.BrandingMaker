@@ -60,4 +60,10 @@ def validate(run):
     for acc in run.get("acceptances", []):
         if not acc.get("scope"):
             errors.append("acceptance missing exact scope")
+    if run.get("variants_searched", 0) < 10:
+        errors.append("searched variants below 10")
+    if run.get("log_backfilled"):
+        errors.append("log backfilled not live")
+    if not run.get("judges_blind"):
+        errors.append("judges not blind")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
