@@ -61,3 +61,8 @@ omitted from decision = Measurement Validity kill of conclusion.
 27. Finalist winner flips leave-one-out -> composition disclosure.
 28. Arabic letter-spacing -> fail.
 29. Provenance missing ownership -> ineligible.
+30. One design type explored, no recorded type constraint -> G4 fail.
+31. Crude deterministic proof compared against rich AI hero at unequal
+    fidelity -> sheet rejected, candidate not rejected.
+32. Intended emblem cold-read as abstract symbol -> Gap critic major gap;
+    finalists same type colour-swaps only -> G5 fail.

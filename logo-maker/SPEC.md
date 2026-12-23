@@ -310,3 +310,57 @@ Status labels: closed-in-code / spec-only / unknown. Provisional values in gates
 
 ### Unknown (honest)
 Egypt register image capability, EU AI copyright outcome, panel cost, homework dose optimum, canary forgery resistance, provenance-erasure legal balance: unknown, never gate defaults.
+
+## v0.7 amendment (2026-12-23) - Design-Type Room
+Lesson WingsLeftOpen/ZhEaIsNsAaBn: AI candidates looked hugely better than
+deterministic candidates not because concepts differed, but because AI
+explored design types with rich form/light/material while deterministic
+rooms rendered one type as crude primitives at unequal fidelity. Comparing
+them as equals is a fidelity defect, and exploring only one design type is
+a coverage defect. Fixes are gates, not advice.
+
+### Design-type taxonomy (framework data)
+Every run classifies candidates by design type before generation:
+1. Letterform/monogram (letters are the mark)
+2. Wordmark-led (typeset name is the mark, signature edit budgeted)
+3. Abstract symbol (non-literal geometry/mechanism)
+4. Pictorial symbol (recognisable object/creature/place)
+5. Emblem/seal (contained badge, ring, cartouche, shield)
+6. Negative-space (counterform carries the read)
+7. Combination (symbol + wordmark lockup as one mechanism)
+Types may hybridise only after each parent type is recorded; a hybrid
+label never hides which types were actually explored.
+
+### Design-Type Room (between G3 and G4)
+- One room per selected design type, contract-partitioned like other
+  rooms: sterilized packet (signed brief, style lock, domain lock,
+  palette artifact, refusals), generate only, never verdict/score/rank.
+- Type selection gate: at least 3 design types explored per run unless
+  Approver records a type constraint in the signed brief (for example
+  emblem-only for a seal surface). One-type run without recorded
+  constraint = G4 fail.
+- Obvious-type rule: the most obvious type for the brief is recorded in
+  the attractor ledger; it may compete but cannot be the only type, and
+  reskins of it under other type labels are killed at G4.
+- Hybrid construction rule (per type): AI generates hero form from the
+  full signed brief for that type; deterministic tools derive
+  micro/one-colour/reversed/light and check. Wordmark/Arabic typeset
+  licensed font, never AI-drawn. Deterministic-only candidate is allowed
+  only as a recorded method quota, never as the silent default that
+  makes one type look worse than AI-rendered types.
+- Equal-fidelity gate: candidates enter convergence only on hybrid
+  sheets at equal fidelity - hero, one-colour, micro 16/32px, circle
+  crop where surface needs it, lockup where type needs it. Crude proof
+  vs rich AI hero comparison = backbone breach, sheet rejected, not
+  candidate rejected.
+- Type-fit gate (Critique/Gap critic, Phase A/B): cold read must name
+  the design type it sees; intended type != seen type = major gap.
+  Type must fit surfaces (emblem at 16px, pictorial detail, wordmark
+  length) or flag with derivation evidence.
+- Construction record gains design_type + hybrid_method fields; no
+  record = shortlist ineligible (v0.5 item 4 stands).
+- Portfolio rule: finalists differ by design type or mechanism, not
+  only colour/motif (descriptor-grid rule extended); minority type
+  preserved to G5.
+Status: authored house rule from observed runs, approver-tunable quotas;
+not a research finding. Provisional values in gates: 0.

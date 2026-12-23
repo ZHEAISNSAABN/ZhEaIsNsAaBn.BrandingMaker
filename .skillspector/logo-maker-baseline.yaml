@@ -4,7 +4,7 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:4c610753de420843b631d86076e5fd1b0728068210af5d3ebfae2f5be429ccd6
+- hash: sha256:65e96e4c9556401e86e164a9250fe7dd0831e8835d69b7eaa6d573da37fec919
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
