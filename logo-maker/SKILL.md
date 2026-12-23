@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.15.0
+version: 0.16.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.15)
+## Consumer entrypoint (read first, v0.16)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -70,7 +70,18 @@ permissions: [network, file_read, file_write]
    trade-off subtitle, tap reply, one decision per card), recorded
    as a decision_picker presentation event; plain text only as a
    named fallback with the reason recorded.
-8. Final report must include the skipped-gates disclosure (module 09).
+8. SearchUnsearchable 2.3.3 adoption (Prod 69aa4008): SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
+   The search_diagnostic round_log is recomputed against the 2.3.3
+   floors (its round-log-schema, diagnostic, and depth
+   references): seq/at/depth integrity,
+   execution_evidence, computed depth, batch timestamp detection
+   (more than 5 queries in 1 second, page events within 0.2
+   seconds), required-scripts evidence with missing_scripts named,
+   and the presentation contract (decision events need presentation
+   events). Claimed summary fields disagreeing with recomputation
+   block. Fetch that Prod, never a stale copy; downloaded/part-read
+   is not loaded.
+9. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -172,3 +183,11 @@ append-only ledger corrections with batched-gate detection,
 sealing level per room/judge (inherited context is not blind),
 micro/one-colour proofs per candidate before preference, native
 rich picker mandatory when supported. See SPEC v0.15.
+
+v0.16: SearchUnsearchable 2.3.3 adoption - execution evidence floor
+(results + executed_at per query, logged versus executed), computed
+search depth from category/page/relation evidence (asserted above
+computed blocks), batch timestamp detection, required-scripts
+evidence, round_log presentation contract, claimed-summary
+recomputation. References updated to 2.3.3 Prod 69aa4008. See
+SPEC v0.16.

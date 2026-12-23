@@ -1,5 +1,24 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.16: SearchUnsearchable 2.3.3 adoption (Prod 69aa4008).
+SearchUnsearchable 2.3.3 evidence: a logged query is intention
+until results and executed_at prove execution; asserted search
+depth must be supported by computed category/page/relation depth;
+batch-written round logs block; required scripts are evidenced or
+named missing; decisions use the native picker or a named plain
+fallback. The validator recomputes these floors from the opened
+round_log artifact: execution_evidence (every query carries a
+results count and executed_at; logged versus executed), computed
+depth (category/page/relation evidence; asserted above computed
+is provisional and blocks), batch timestamp detection (more than
+5 queries within 1 second, page events within 0.2 seconds, seq/at
+integrity), required-scripts evidence (missing_scripts named),
+and the presentation contract (decision events need presentation
+events, native_picker or plain_fallback with fallback_reason).
+Claimed diagnostic summary fields that disagree with recomputation
+block. References: SearchUnsearchable round-log-schema, diagnostic,
+and depth references at 2.3.3.
+
 v0.15: evidence gate. AI-generated lettering/wordmark/Arabic is
 exploration only: a candidate carrying it cannot enter comparison
 or selection unless a deterministic rebuild artifact (typeset
@@ -106,7 +125,7 @@ import json
 import os
 import re
 import sys
-from datetime import datetime
+from datetime import UTC, datetime
 
 REQUIRED_GATES = ["G0", "G1", "G2", "G3", "G4", "G5", "G6"]
 CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
@@ -972,7 +991,9 @@ ROUND_LOG_KIND_ALIASES = {"text": "query", "search": "query",
                           "image": "query", "chart": "query",
                           "page": "page", "open": "page"}
 ROUND_LOG_EVENT_KINDS = {"phase", "gap", "provisional", "blocked",
-                         "saturation", "depth_override"}
+                         "saturation", "depth_override", "note",
+                         "category", "relation", "script",
+                         "decision", "presentation"}
 STUFFED_REJECTED_KINDS = {"stuffed_query_rejected",
                           "stuffed_rejected", "intake_rejected"}
 
@@ -1039,6 +1060,237 @@ def _computed_counts(entries):
     return computed
 
 
+
+def _rl_stamp(entry):
+    stamp = _parse_ts(entry.get("at") or entry.get("ts") or "")
+    if stamp is None:
+        return None
+    if stamp.tzinfo is not None:
+        stamp = stamp.astimezone(UTC).replace(tzinfo=None)
+    return stamp
+
+
+def _rl_typed(entries):
+    return [(entry,) + _round_log_type(entry) for entry in entries]
+
+
+def _rl_integrity(typed, problems):
+    previous_seq, previous_at = 0, None
+    for index, (entry, _type, _kind) in enumerate(typed, start=1):
+        seq = entry.get("seq")
+        if not isinstance(seq, int) or isinstance(seq, bool):
+            problems.append(
+                f"round_log event {index} missing integer seq "
+                "(SearchUnsearchable 2.3.3 round-log schema: every "
+                "event carries seq, type, at, depth)")
+        elif seq <= previous_seq:
+            problems.append(
+                f"round_log event {index} seq {seq} not after "
+                f"{previous_seq} (round log integrity)")
+        else:
+            previous_seq = seq
+        depth = entry.get("depth")
+        if not isinstance(depth, int) or isinstance(depth, bool) \
+                or depth < 1:
+            problems.append(
+                f"round_log event {index} missing integer depth "
+                "from 1 (SearchUnsearchable 2.3.3 round-log schema)")
+        stamp = _rl_stamp(entry)
+        if stamp is None:
+            problems.append(
+                f"round_log event {index} missing valid at timestamp "
+                "(timestamps come from execution)")
+            continue
+        if previous_at is not None and stamp < previous_at:
+            problems.append(
+                f"round_log event {index} timestamp out of order "
+                "(batch/backfilled round log blocks)")
+        previous_at = stamp
+
+
+def _rl_execution(typed, problems):
+    queries = [e for e, t, _k in typed if t == "query"]
+    executed = 0
+    for index, query in enumerate(queries, start=1):
+        missing = []
+        results = query.get("results")
+        if not isinstance(results, int) or isinstance(results, bool) \
+                or results < 0:
+            missing.append("results count")
+        if _parse_ts(query.get("executed_at") or "") is None:
+            missing.append("executed_at")
+        if missing:
+            problems.append(
+                f"round_log query {index} missing execution evidence: "
+                + ", ".join(missing)
+                + " (execution_evidence floor: a logged query is "
+                "intention until results and executed_at prove "
+                "execution)")
+        else:
+            executed += 1
+    return len(queries), executed
+
+
+def _rl_batch(typed, problems):
+    query_stamps = [s for e, t, _k in typed if t == "query"
+                    for s in [_rl_stamp(e)] if s is not None]
+    for index in range(len(query_stamps) - 5):
+        span = (query_stamps[index + 5]
+                - query_stamps[index]).total_seconds()
+        if span <= 1.0:
+            problems.append(
+                f"round_log batch_written: 6 queries within "
+                f"{span:.3f}s (batch timestamp detection: more than "
+                "5 queries in 1 second blocks; log as events happen)")
+            break
+    page_stamps = [s for e, t, _k in typed if t == "page"
+                   for s in [_rl_stamp(e)] if s is not None]
+    for index in range(len(page_stamps) - 1):
+        span = (page_stamps[index + 1]
+                - page_stamps[index]).total_seconds()
+        if 0 <= span <= 0.2:
+            problems.append(
+                f"round_log batch_written: page events within "
+                f"{span:.3f}s (sequential page opens need more than "
+                "0.2 seconds; batch-written round log blocks)")
+            break
+    return any("batch_written" in problem for problem in problems)
+
+
+def _rl_computed_depth(executed, categories, pages_opened, relations):
+    if not executed and not pages_opened:
+        return 0
+    depth = 1
+    if categories >= 2 and pages_opened >= 2:
+        depth = 2
+    if categories >= 3 and pages_opened >= 3 and relations >= 1:
+        depth = 3
+    if categories >= 4 and pages_opened >= 4 and relations >= 2:
+        depth = 4
+    return depth
+
+
+def _rl_depth(typed, executed, pages_opened, counts, problems):
+    categories = {str(e.get("category")) for e, _t, _k in typed
+                  if str(e.get("category", "")).strip()}
+    relations = sum(1 for _e, t, k in typed
+                    if t == "event" and k == "relation")
+    computed = _rl_computed_depth(
+        executed, len(categories), pages_opened, relations)
+    depths = [e["depth"] for e, _t, _k in typed
+              if isinstance(e.get("depth"), int)
+              and not isinstance(e.get("depth"), bool)]
+    asserted = max(depths) if depths else 0
+    claimed = counts.get("asserted_depth")
+    if isinstance(claimed, int) and claimed > asserted:
+        asserted = claimed
+    if asserted > computed:
+        problems.append(
+            f"round_log asserted search depth {asserted} above "
+            f"computed depth {computed} (computed depth evidence: "
+            "depth derives from category/page/relation evidence; "
+            "asserted above computed is provisional and blocks)")
+    return asserted, computed
+
+
+def _rl_scripts(typed, problems):
+    queries = [e for e, t, _k in typed if t == "query"]
+    pages = [e for e, t, _k in typed if t == "page"]
+    required = []
+    if queries:
+        required.extend(["query_intake", "round_log"])
+    if any(str(p.get("status") or "opened").lower() == "opened"
+           for p in pages):
+        required.append("extract_page")
+    blob = " ".join(str(e.get(f, "")) for e, _t, _k in typed
+                    for f in ("message", "category", "query")).lower()
+    if "orbit" in blob or "phonetic" in blob:
+        required.append("phonetic_orbit")
+    if "axis pack" in blob or "axis_pack" in blob \
+            or "mode full" in blob:
+        required.append("axis_pack_check")
+    if any(k == "provisional" for _e, t, k in typed if t == "event"):
+        required.append("provisional_ledger")
+    evidenced = ["round_log"] if typed else []
+    for entry, _t, kind in typed:
+        if kind != "script":
+            continue
+        name = str(entry.get("script")
+                   or entry.get("message") or "").lower()
+        name = name.replace(".py", "").strip().split()[0] \
+            if name.strip() else ""
+        if name and name not in evidenced:
+            evidenced.append(name)
+    missing = [name for name in required if name not in evidenced]
+    if missing:
+        problems.append(
+            "round_log missing_scripts: " + ", ".join(missing)
+            + " (required-scripts evidence: evidenced by script "
+            "events or named missing; missing makes the diagnostic "
+            "provisional and blocks)")
+    return missing
+
+
+def _rl_presentation(typed, problems):
+    presentations = [e for e, t, k in typed
+                     if t == "event" and k == "presentation"]
+    decisions = [e for e, t, k in typed
+                 if t == "event" and k == "decision"]
+    for index, note in enumerate(presentations, start=1):
+        mode = str(note.get("presentation_mode")
+                   or note.get("mode") or "")
+        if mode not in ("native_picker", "plain_fallback"):
+            problems.append(
+                f"round_log presentation {index} mode {mode!r} is "
+                "not native_picker or plain_fallback "
+                "(presentation contract)")
+        elif mode == "plain_fallback" and not str(
+                note.get("fallback_reason", "")).strip():
+            problems.append(
+                f"round_log presentation {index} plain_fallback "
+                "without explicit fallback_reason (host lacks "
+                "native picker; plain text only as named fallback)")
+    if len(decisions) > len(presentations):
+        problems.append(
+            f"round_log {len(decisions)} decision events but only "
+            f"{len(presentations)} presentation events "
+            "(presentation contract: decisions use the native "
+            "picker or a named plain fallback)")
+
+
+def _rl_claimed(counts, recomputed, problems):
+    for field, value in recomputed.items():
+        if field in counts and counts[field] != value:
+            problems.append(
+                f"search_diagnostic claimed {field}={counts[field]!r} "
+                f"does not match round_log recomputed {value!r} "
+                "(claimed summaries are recomputed, never hand-typed)")
+
+
+def _check_round_log_233(entries, counts, pages_opened, problems):
+    """SearchUnsearchable 2.3.3 floors recomputed from round_log."""
+    typed = _rl_typed(entries)
+    _rl_integrity(typed, problems)
+    logged, executed = _rl_execution(typed, problems)
+    batch = _rl_batch(typed, problems)
+    asserted, computed = _rl_depth(
+        typed, executed, pages_opened, counts, problems)
+    missing = _rl_scripts(typed, problems)
+    _rl_presentation(typed, problems)
+    provisional = bool(batch or missing or executed < logged
+                       or asserted > computed)
+    _rl_claimed(counts, {
+        "logged_queries": logged,
+        "executed_queries": executed,
+        "asserted_depth": asserted,
+        "computed_depth": computed,
+        "batch_written": batch,
+        "missing_scripts": missing,
+        "diagnostic_status": "provisional" if provisional
+        else "evidenced",
+    }, problems)
+
+
 def _check_round_log(event, counts, base_dir, problems):
     round_log = event.get("round_log")
     if not isinstance(round_log, dict) or not _artifact_ok(
@@ -1074,6 +1326,8 @@ def _check_round_log(event, counts, base_dir, problems):
         problems.append(
             "round_log shows zero searches/pages opened "
             "(downloaded or part-read, never run: not loaded)")
+    _check_round_log_233(
+        entries, counts, computed["pages_opened"], problems)
 
 
 def _diagnostic_counts(event, counts, problems):
