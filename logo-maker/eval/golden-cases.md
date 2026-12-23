@@ -255,3 +255,8 @@ omitted from decision = Measurement Validity kill of conclusion.
 88. Query without intake_gate passed blocks (intake evidence).
 89. sections_read missing phase_4 blocks (core sections read).
 90. Claimed sections_unread disagreeing with round_log blocks.
+91. Undeclared search audience blocks (human_conclusion floor).
+92. Picker/presentation event in an ai_consumer round log blocks:
+    structured fields only, no picker.
+93. Human-audience round without human_summary blocks.
+94. sections_read missing phase_5 blocks (core sections read).

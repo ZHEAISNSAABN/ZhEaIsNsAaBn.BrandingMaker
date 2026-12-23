@@ -1,5 +1,19 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.20: SearchUnsearchable 2.3.5 adoption (Prod d1231012).
+Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
+Audience is an injected attribute (human or ai_consumer on the
+attestation or an audience event), never guessed: undeclared
+blocks (human_conclusion floor). Logo runs consume
+SearchUnsearchable as ai_consumer: structured fields back, no
+picker or presentation event in the round log; the logo skill
+owns presentation to the Approver. Human rounds require a
+human_summary event (conclusions_status weakest label,
+provisional named in the first line when anything is
+provisional, next_step with owner). Core sections now include
+phase_5; expected SearchUnsearchable version is 2.3.5.
+Claimed summary disagreement blocks.
+
 v0.19: SearchUnsearchable 2.3.4 adoption (Prod 23b3c5fe).
 Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
 The validator recomputes attestation (loaded skill_version versus
@@ -1384,7 +1398,7 @@ def _rl_integrity(typed, problems):
         if not isinstance(seq, int) or isinstance(seq, bool):
             problems.append(
                 f"round_log event {index} missing integer seq "
-                "(SearchUnsearchable 2.3.4 round-log schema: every "
+                "(SearchUnsearchable 2.3.5 round-log schema: every "
                 "event carries seq, type, at, depth)")
         elif seq <= previous_seq:
             problems.append(
@@ -1397,7 +1411,7 @@ def _rl_integrity(typed, problems):
                 or depth < 1:
             problems.append(
                 f"round_log event {index} missing integer depth "
-                "from 1 (SearchUnsearchable 2.3.4 round-log schema)")
+                "from 1 (SearchUnsearchable 2.3.5 round-log schema)")
         stamp = _rl_stamp(entry)
         if stamp is None:
             problems.append(
@@ -1550,37 +1564,57 @@ def _rl_scripts(typed, problems):
     return missing
 
 
-def _rl_presentation(typed, problems):
-    presentations = [e for e, t, k in typed
-                     if t == "event" and k == "presentation"]
-    decisions = [e for e, t, k in typed
-                 if t == "event" and k == "decision"]
+def _presentation_mode_issues(presentations):
+    issues = []
     for index, note in enumerate(presentations, start=1):
         mode = str(note.get("presentation_mode")
                    or note.get("mode") or "")
         if mode not in ("native_picker", "plain_fallback"):
-            problems.append(
+            issues.append(
                 f"round_log presentation {index} mode {mode!r} is "
                 "not native_picker or plain_fallback "
                 "(presentation contract)")
         elif mode == "plain_fallback" and not str(
                 note.get("fallback_reason", "")).strip():
-            problems.append(
+            issues.append(
                 f"round_log presentation {index} plain_fallback "
                 "without explicit fallback_reason (host lacks "
                 "native picker; plain text only as named fallback)")
-    if len(decisions) > len(presentations):
-        problems.append(
+    return issues
+
+
+def _rl_presentation(typed, problems, audience=""):
+    """Picker is human-only (2.3.5): ai_consumer gets structured
+    fields and no picker; human decisions need presentation."""
+    presentations = [e for e, t, k in typed
+                     if t == "event" and k == "presentation"]
+    decisions = [e for e, t, k in typed
+                 if t == "event" and k == "decision"]
+    issues = _presentation_mode_issues(presentations)
+    if audience == "ai_consumer" and presentations:
+        issues.append(
+            "round_log interactive picker presented to "
+            "ai_consumer audience (presentation_contract floor: "
+            "AI consumers receive structured fields, no picker; "
+            "the calling skill owns presentation)")
+    if audience != "ai_consumer" \
+            and len(decisions) > len(presentations):
+        issues.append(
             f"round_log {len(decisions)} decision events but only "
             f"{len(presentations)} presentation events "
             "(presentation contract: decisions use the native "
             "picker or a named plain fallback)")
+    problems.extend(issues)
+    return issues
 
 
 CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
                  "phase_1", "phase_2", "phase_3", "phase_4",
-                 "provisional_ledger", "merged_intake_extraction")
-EXPECTED_SEARCH_VERSION = "2.3.4"
+                 "phase_5", "provisional_ledger",
+                 "merged_intake_extraction")
+EXPECTED_SEARCH_VERSION = "2.3.5"
+AUDIENCES = ("human", "ai_consumer")
+CONCLUSION_STATUSES = ("verified", "supported", "provisional")
 
 
 def _version_tuple(value):
@@ -1669,6 +1703,79 @@ def _rl_sections(typed, problems):
     return read, unread
 
 
+def _declared_audience(typed):
+    audience = ""
+    for entry, _t, _k in typed:
+        raw = str(entry.get("audience") or "").strip().lower()
+        if raw in ("ai", "consumer", "ai-consumer"):
+            raw = "ai_consumer"
+        if raw:
+            audience = raw
+    return audience
+
+
+def _human_summary_issues(note, status, evidence_provisional):
+    issues = []
+    if status not in CONCLUSION_STATUSES:
+        issues.append(
+            f"round_log conclusions_status {status!r} is "
+            "not verified, supported, or provisional "
+            "(human_conclusion floor)")
+    if not str(note.get("next_step") or "").strip():
+        issues.append(
+            "round_log human_summary without next_step "
+            "and owner (human_conclusion floor)")
+    if evidence_provisional and status != "provisional":
+        issues.append(
+            "round_log provisional evidence but "
+            f"conclusions_status is {status!r}, not "
+            "provisional (human_conclusion floor: a "
+            "summary stronger than its evidence blocks)")
+    first = str(note.get("message") or "").splitlines()[0:1]
+    if status == "provisional" and not (
+            first and "provisional" in first[0].lower()):
+        issues.append(
+            "round_log provisional conclusions must say "
+            "provisional in the first line of the human "
+            "summary (human_conclusion floor)")
+    return issues
+
+
+def _rl_audience(typed, evidence_provisional, problems):
+    """Phase 5 audience + human conclusion floors (2.3.5).
+
+    Mirrors round_log.py audience_problems: audience injected on
+    attestation/audience event (aliases ai/consumer/ai-consumer
+    normalize to ai_consumer); undeclared fails human_conclusion.
+    Human rounds need human_summary with weakest
+    conclusions_status, provisional first line when provisional,
+    and next_step with owner. AI consumer rounds need no summary.
+    """
+    audience = _declared_audience(typed)
+    summaries = [e for e, t, k in typed
+                 if t == "event" and k == "human_summary"]
+    present = bool(summaries)
+    status = str(summaries[-1].get("conclusions_status") or "") \
+        if present else ""
+    issues = []
+    if audience not in AUDIENCES:
+        issues.append(
+            f"round_log audience {audience!r} not declared as "
+            "human or ai_consumer (human_conclusion floor: "
+            "audience is an injected attribute on the "
+            "attestation or an audience event, never guessed)")
+    elif audience == "human" and not present:
+        issues.append(
+            "round_log human audience without human_summary "
+            "event (human_conclusion floor: Phase 5 "
+            "conclusions first, evidence layer attached)")
+    elif audience == "human":
+        issues.extend(_human_summary_issues(
+            summaries[-1], status, evidence_provisional))
+    problems.extend(issues)
+    return audience, present, status, issues
+
+
 def _rl_claimed(counts, recomputed, problems):
     for field, value in recomputed.items():
         if field in counts and counts[field] != value:
@@ -1678,8 +1785,18 @@ def _rl_claimed(counts, recomputed, problems):
                 "(claimed summaries are recomputed, never hand-typed)")
 
 
-def _check_round_log_234(entries, counts, pages_opened, problems):
-    """SearchUnsearchable 2.3.4 floors recomputed from round_log."""
+def _evidence_provisional(typed, batch, missing, executed, logged,
+                          asserted, computed, attest_bad,
+                          intake_issues, sections_unread):
+    return bool(batch or missing or executed < logged
+                or asserted > computed or attest_bad
+                or intake_issues or sections_unread
+                or any(k == "provisional" for _e, t, k in typed
+                       if t == "event"))
+
+
+def _check_round_log_235(entries, counts, pages_opened, problems):
+    """SearchUnsearchable 2.3.5 floors recomputed from round_log."""
     typed = _rl_typed(entries)
     _rl_integrity(typed, problems)
     logged, executed = _rl_execution(typed, problems)
@@ -1687,14 +1804,19 @@ def _check_round_log_234(entries, counts, pages_opened, problems):
     asserted, computed = _rl_depth(
         typed, executed, pages_opened, counts, problems)
     missing = _rl_scripts(typed, problems)
-    _rl_presentation(typed, problems)
     loaded, expected, stale, attest_bad = _rl_attestation(
         typed, problems)
     with_intake, intake_issues = _rl_intake(typed, problems)
     sections_read, sections_unread = _rl_sections(typed, problems)
-    provisional = bool(batch or missing or executed < logged
-                       or asserted > computed or attest_bad
-                       or intake_issues or sections_unread)
+    evidence_provisional = _evidence_provisional(
+        typed, batch, missing, executed, logged, asserted,
+        computed, attest_bad, intake_issues, sections_unread)
+    audience, summary_present, conclusions, audience_issues = \
+        _rl_audience(typed, evidence_provisional, problems)
+    presentation_issues = _rl_presentation(
+        typed, problems, audience)
+    provisional = bool(evidence_provisional or audience_issues
+                       or presentation_issues)
     _rl_claimed(counts, {
         "logged_queries": logged,
         "executed_queries": executed,
@@ -1711,6 +1833,10 @@ def _check_round_log_234(entries, counts, pages_opened, problems):
         "intake_problems": intake_issues,
         "sections_read": sections_read,
         "sections_unread": sections_unread,
+        "audience": audience,
+        "human_summary_present": summary_present,
+        "conclusions_status": conclusions,
+        "audience_problems": audience_issues,
     }, problems)
 
 
@@ -1749,7 +1875,7 @@ def _check_round_log(event, counts, base_dir, problems):
         problems.append(
             "round_log shows zero searches/pages opened "
             "(downloaded or part-read, never run: not loaded)")
-    _check_round_log_234(
+    _check_round_log_235(
         entries, counts, computed["pages_opened"], problems)
 
 
