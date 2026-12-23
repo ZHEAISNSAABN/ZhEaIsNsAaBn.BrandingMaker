@@ -50,4 +50,14 @@ def validate(run):
         errors.append("orbit variants below 10")
     if run.get("availability_unknown") and not run.get("availability_unknown_disclosed"):
         errors.append("availability unknown not disclosed")
+    prov = stages.get("provenance", {}).get("records", [])
+    if not prov or any(not r.get("root") or not r.get("construction") for r in prov):
+        errors.append("provenance records missing root/construction")
+    if run.get("search_claimed") and not run.get("search_diagnostic"):
+        errors.append("search claimed without counted diagnostic")
+    if run.get("orchestrator_cut"):
+        errors.append("orchestrator judging cut forbidden")
+    for acc in run.get("acceptances", []):
+        if not acc.get("scope"):
+            errors.append("acceptance missing exact scope")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
