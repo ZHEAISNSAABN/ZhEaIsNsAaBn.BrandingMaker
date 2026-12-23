@@ -17,5 +17,12 @@ Provisional is a state, not permission: provisional/degraded work requires expli
 
 Rich picker contract: Approver picks label+trade-off+recommendation, host native picker else numbered list, provisional status above picker, one decision per picker, no host tool named. Approval scope exact recorded. SearchUnsearchable counted diagnostic artifact or provisional; false loaded claim hard disclosure failure.
 
-SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod, verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked.
+SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod (2.3.5, d1231012), verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked.
 Depth rule: start depth 4; if ideas weak/no good ideas, go deeper to depth 8 automatically; if still no good ideas, say plainly to consumer and ask permission before more depth beyond 8. Saturation stop applies.
+Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and cross-type finalists are allowed at equal fidelity, each declaring a design type from the room homework.
+Evidence gate: AI lettering is exploration only until deterministically rebuilt; checker, micro, and one-colour proofs are recorded artifacts (or named provisional skips), the ledger is append-only with corrections superseding by seq, sealing level is recorded honestly (inherited context is not blind), and every Approver decision uses the host native rich picker when supported, plain text only as a named recorded fallback.
+Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
+Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
+SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
+
+Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
