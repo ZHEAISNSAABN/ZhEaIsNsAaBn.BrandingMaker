@@ -40,4 +40,14 @@ def validate(run):
         errors.append("no rooms must label provisional")
     if not caps.get("search") and run.get("label") != "provisional":
         errors.append("no search must label provisional")
+    if run.get("label") == "provisional" and not run.get("provisional_acceptance"):
+        errors.append("provisional requires Approver explicit acceptance")
+    intake_ts = stages.get("intake", {}).get("timestamp", "")
+    rooms_ts = stages.get("rooms", {}).get("timestamp", "")
+    if intake_ts and rooms_ts and intake_ts > rooms_ts:
+        errors.append("intake after generation")
+    if stages.get("orbit_search", {}).get("variants_count", 0) < 10:
+        errors.append("orbit variants below 10")
+    if run.get("availability_unknown") and not run.get("availability_unknown_disclosed"):
+        errors.append("availability unknown not disclosed")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
