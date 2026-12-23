@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.18.0
+version: 0.20.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.18)
+## Consumer entrypoint (read first, v0.20)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -70,8 +70,11 @@ permissions: [network, file_read, file_write]
    trade-off subtitle, tap reply, one decision per card), recorded
    as a decision_picker presentation event; plain text only as a
    named fallback with the reason recorded.
-8. SearchUnsearchable 2.3.3 adoption (Prod 69aa4008): SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
-   The search_diagnostic round_log is recomputed against the 2.3.3
+8. SearchUnsearchable 2.3.5 adoption (Prod d1231012): Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
+   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.5.
+   Prior 2.3.4 floors still apply: Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
+   Attestation, intake, and sections floors are recomputed from the round_log; stale/missing attestation, a query without intake_gate passed, or unread core sections block as provisional. Prior 2.3.3 floors still apply: SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
+   The search_diagnostic round_log is recomputed against the 2.3.5
    floors (its round-log-schema, diagnostic, and depth
    references): seq/at/depth integrity,
    execution_evidence, computed depth, invocation batching
@@ -254,3 +257,5 @@ sleeps do not unbatch, pure time-gap detection removed), and
 computed-only flags (blind, provisional_visible,
 picker_used/native_picker, diagnostic_status, batch_written).
 See SPEC v0.18.
+v0.19: SearchUnsearchable 2.3.4 adoption - attestation, intake gate per query, core sections read floors recomputed from round_log. See SPEC v0.19.
+v0.20: SearchUnsearchable 2.3.5 adoption - audience ai_consumer structured no picker, human Phase 5 conclusion, phase_5 core section. See SPEC v0.20.

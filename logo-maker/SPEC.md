@@ -871,3 +871,46 @@ run, construction own-checked, and hand-typed flags
 - No root entrypoint change in this slice (logo-package
   validator contract only, no shared sentence needed) and no
   brand-naming paths.
+
+## v0.19 amendment - SearchUnsearchable 2.3.4 adoption (2026-12-23)
+
+Hassan: "Adopt", on SearchUnsearchable 2.3.4 published Prod
+23b3c5fe (store PR #26). Fetch step pins Prod 2.3.4.
+
+Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
+
+Validator recomputes from the opened round_log artifact:
+attestation event loaded skill_version versus expected_version
+(missing, unparseable, or stale below expected blocks,
+skill_version_attestation floor), intake_gate passed on every
+query (intake_gate_evidence floor), and sections_read covering
+core sections trigger_modes, presentation_contract, phase_0 to
+phase_4, provisional_ledger, merged_intake_extraction
+(core_sections_read floor). Claimed summary fields
+attested_skill_version, expected_skill_version,
+skill_version_stale, queries_with_intake_gate, intake_problems,
+sections_read, sections_unread disagreeing with recomputation
+block; any failure makes diagnostic_status provisional.
+
+## v0.20 amendment - SearchUnsearchable 2.3.5 adoption (2026-12-23)
+
+Hassan: "Adopt", on SearchUnsearchable 2.3.5 published Prod
+d1231012 (store PR #31). Fetch step pins Prod 2.3.5.
+
+Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
+
+Audience is an injected attribute, never guessed. Logo runs
+consume SearchUnsearchable as ai_consumer: choices travel as
+injected attributes, structured fields return, and no picker,
+presentation event, or human_summary belongs in the search
+round log; presentation to the Approver (rich picker, visual
+sheet first) stays this skill's surface. Human-audience rounds
+require a human_summary event: conclusions first,
+conclusions_status the weakest label, provisional named in the
+first line when anything is provisional, next_step with owner.
+Validator recomputes audience, human_summary_present,
+conclusions_status, audience_problems from the opened round_log
+(human_conclusion and presentation_contract floors); core
+sections add phase_5 and expected version is 2.3.5. Claimed
+summary disagreement blocks; any failure makes
+diagnostic_status provisional.
