@@ -218,3 +218,34 @@ omitted from decision = Measurement Validity kill of conclusion.
     block the mismatch; reports cite computed counts only.
 78. Unknown count name in reported_counts, or a count claim that
     cannot be computed from any artifact: blocks as hand-typed.
+
+79. judge_verdict claimed inline with no verdict artifact file,
+    or the verdict/ranking absent from the hash-verified file,
+    or inline ranking disagreeing with the file: blocks;
+    verdicts are file-bound, never ledger claims.
+80. type_fit_cold_read pass invented inline (reader gave none),
+    or its file shows no reader identity/context, no unprimed
+    declaration, a primed reader, or no pass outcome: blocks.
+81. spec_attestation claims the SPEC read after 9k of 57.8k
+    bytes with no partial-read provisional naming unread
+    sections: blocks; part-read never attests as full read.
+82. Attestation entry with sections missing/empty, bytes
+    missing, or a referenced path whose opened file hash/size
+    disagrees with sha256/total_bytes: blocks. An explicit
+    partial-read provisional naming unread sections proceeds
+    as provisional and blocks kit packaging.
+83. One command records G1-G3 (or G4-G5) with sleeps between
+    writes, all sharing one invocation_id: blocks as batched
+    regardless of timestamp gaps.
+84. Gate/query ledger event or round-log query without
+    invocation_id, or more than five queries sharing one
+    invocation_id: blocks. Fast sequential execution with
+    distinct invocations passes; timestamps prove order only.
+85. Hand-typed picker_used/native_picker/diagnostic_status/
+    batch_written/provisional disagreeing with the picker
+    events, round_log, or run state: blocks; flags are
+    computed, never claimed.
+86. blind or provisional_visible claimed against the computed
+    value (inherited packet claimed blind, fresh packet claimed
+    not blind, provisional hidden on or invented for a picker):
+    blocks.

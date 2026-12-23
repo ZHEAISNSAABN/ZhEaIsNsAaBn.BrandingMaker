@@ -60,6 +60,7 @@ def round_log_entries():
 
     def add(entry):
         entry["seq"] = len(entries) + 1
+        entry["invocation_id"] = f"inv-rl-{len(entries) + 1}"
         entry["at"] = stamp()
         entry["depth"] = 1
         entries.append(entry)
@@ -124,6 +125,11 @@ MICRO = {c: write_artifact(f"candidate-{c.lower()}-micro-16.svg",
 ONE_COLOUR = {c: write_artifact(f"candidate-{c.lower()}-one-colour.svg",
                                 "<svg><rect fill='#111111'/></svg>")
               for c in ("A", "B")}
+JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
+    "judge": "GuardSeat", "verdict": "A", "ranking": ["A", "B"]})
+COLD_READ_FILE = write_artifact("type-fit-cold-read.json", {
+    "reader": "ColdReader", "context": "fresh_context",
+    "unprimed": True, "result": "pass"})
 VISUAL_SHEET = write_artifact(
     "visual-pick-sheet.md",
     "A ribbon at 64px 32px 16px and one-colour; "
@@ -156,6 +162,7 @@ def picker(decision, options=None):
             "decision": decision, "title": decision,
             "status_line": "full run, not provisional",
             "provisional_visible": False, "tap_reply": True,
+            "picker_used": True, "native_picker": True,
             "image_options": True,
             "options": options or [
                 {"candidate": "A", "label": "A - ribbon",
@@ -168,14 +175,23 @@ def picker(decision, options=None):
 
 def full_events():
     raw = [
-        {"kind": "spec_attestation", "spec_version": "0.17",
+        {"kind": "spec_attestation", "spec_version": "0.18",
          "spec_sha256": SHA,
+         "spec_bytes_read": 57800, "spec_total_bytes": 57800,
+         "spec_sections": ["consumer entrypoint", "gates",
+                           "v0.18 amendment"],
          "modules": [{"name": "09-consumer-layer.md",
-                      "sha256": SHA}],
+                      "sha256": SHA, "bytes_read": 12000,
+                      "total_bytes": 12000,
+                      "sections": ["ledger", "v0.18"]}],
          "knowledge_packs": [{"name": "packs/icon-rules.md",
-                              "sha256": SHA}],
+                              "sha256": SHA, "bytes_read": 3000,
+                              "total_bytes": 3000,
+                              "sections": ["icon rules"]}],
          "checkers_tools": [{"name": "gate_validator.py",
-                             "sha256": SHA}]},
+                             "sha256": SHA, "bytes_read": 90000,
+                             "total_bytes": 90000,
+                             "sections": ["validate"]}]},
         {"kind": "preflight", "capabilities": {
             "subagents": True, "search": True, "ai_hero": True,
             "network": True, "tools": True, "human_approver": True,
@@ -245,9 +261,11 @@ def full_events():
              "blind": True, "artifact": JUDGE_PACKET},
             {"kind": "judge_verdict", "judge": "GuardSeat",
              "packet_sha256": JUDGE_PACKET["sha256"],
-             "ranking": ["A", "B"]},
+             "verdict_artifact": JUDGE_VERDICT_FILE,
+             "blind": True, "ranking": ["A", "B"]},
             {"kind": "type_fit_cold_read", "reader": "ColdReader",
-             "sealing_level": "fresh_context", "result": "pass"},
+             "sealing_level": "fresh_context", "result": "pass",
+             "verdict_artifact": COLD_READ_FILE, "blind": True},
             visual_sheet("select-finalist"),
             picker("select-finalist"),
             {"kind": "selection", "candidate": "A",
@@ -259,6 +277,9 @@ def full_events():
             {"kind": "font", "family": "Noto Sans", "licence": "OFL-1.1",
              "source": "fonts.google.com"},
             {"kind": "disclosure", "skipped": [], "degraded": [],
+             "picker_used": True, "native_picker": True,
+             "diagnostic_status": "evidenced",
+             "batch_written": False, "provisional": False,
              "reported_counts": {"searches": 12, "pages_opened": 9,
                                  "candidates": 2,
                                  "gates_passed": 7}},
@@ -271,6 +292,7 @@ def restamp(events):
     prev = ""
     for i, event in enumerate(events):
         event["seq"] = i + 1
+        event.setdefault("invocation_id", f"inv-{i + 1}")
         event["ts"] = f"2026-12-23T08:{i:02d}:00+02:00"
         event.pop("hash", None)
         event["hash"] = event_hash(event, prev)
@@ -500,7 +522,8 @@ class GateValidatorTest(unittest.TestCase):
         g4 = find(events, "gate", gate="G4")
         find(events, "gate", gate="G5")["ts"] = g4["ts"]
         problems = validate(rechain(events))
-        self.assertTrue(any("batched" in p for p in problems))
+        self.assertTrue(any("strictly increasing" in p
+                            or "not after" in p for p in problems))
 
     def test_missing_validator_run_blocks(self):
         events = [e for e in full_events()
@@ -869,18 +892,17 @@ class GateValidatorTest(unittest.TestCase):
                             and "append-only" in p
                             for p in problems), problems)
 
-    def test_batched_gates_same_second_block(self):
+    def test_same_second_gates_distinct_invocations_pass(self):
         events = full_events()
         g4 = next(i for i, e in enumerate(events)
                   if e["kind"] == "gate" and e["gate"] == "G4")
         g5 = next(i for i, e in enumerate(events)
                   if e["kind"] == "gate" and e["gate"] == "G5")
+        minute = events[g4]["ts"][14:16]
         for offset, i in enumerate(range(g4, g5 + 1)):
             events[i]["ts"] = \
-                f"2026-12-23T09:00:00.{100 + offset * 100:03d}+02:00"
-        problems = validate(rechain(events))
-        self.assertTrue(any("batched in the same second" in p
-                            for p in problems), problems)
+                f"2026-12-23T08:{minute}:00.{100 + offset * 100:03d}+02:00"
+        self.assertEqual(validate(rechain(events)), [])
 
     def test_inherited_context_blind_claim_blocks(self):
         events = full_events()
@@ -897,6 +919,7 @@ class GateValidatorTest(unittest.TestCase):
         packet["sealing_level"] = "inherited_context"
         packet["blind"] = False
         packet["not_blind_disclosed"] = True
+        find(events, "judge_verdict")["blind"] = False
         self.assertEqual(validate(rechain(events)), [])
 
     def test_missing_sealing_level_blocks(self):
@@ -944,6 +967,8 @@ class GateValidatorTest(unittest.TestCase):
                 event["image_fallback_reason"] = \
                     "host picker has no image options; sheet first"
                 event["tap_reply"] = False
+                event["native_picker"] = False
+        find(events, "disclosure")["native_picker"] = False
         self.assertEqual(validate(rechain(events)), [])
 
     def test_picker_without_title_status_or_tap_blocks(self):
@@ -1011,18 +1036,27 @@ class GateValidatorTest(unittest.TestCase):
         entries = round_log_entries()
         queries = [e for e in entries if e["type"] == "query"]
         for entry in queries[:6]:
-            entry["at"] = "2026-12-23T10:00:00+00:00"
+            entry["invocation_id"] = "inv-one-command"
         problems = self._with_round_log("round-log-batched.jsonl",
                                         entries)
-        self.assertTrue(any("batch_written" in p for p in problems))
+        self.assertTrue(any("batch_written" in p
+                            and "invocation_id" in p
+                            for p in problems), problems)
 
-    def test_batch_written_pages_block(self):
+    def test_fast_execution_distinct_invocations_passes(self):
         entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for offset, entry in enumerate(queries[:6]):
+            entry["at"] = \
+                f"2026-12-23T10:00:10.{offset * 100:03d}+00:00"
         pages = [e for e in entries if e["type"] == "page"]
-        pages[1]["at"] = pages[0]["at"]
-        problems = self._with_round_log("round-log-pagebatch.jsonl",
+        for offset, entry in enumerate(pages):
+            entry["at"] = \
+                f"2026-12-23T10:01:00.{offset * 100:03d}+00:00"
+        problems = self._with_round_log("round-log-fast.jsonl",
                                         entries)
-        self.assertTrue(any("batch_written" in p for p in problems))
+        self.assertFalse(any("batch_written" in p
+                             for p in problems), problems)
 
     def test_missing_required_scripts_block(self):
         entries = [e for e in round_log_entries()
@@ -1196,6 +1230,247 @@ class GateValidatorTest(unittest.TestCase):
         problems = validate(rechain(events))
         self.assertTrue(any("reported pages_opened=53" in p
                             for p in problems), problems)
+
+
+    # --- v0.18 0.1.5 fault fixes ---
+
+    def test_inline_only_judge_verdict_blocks(self):
+        events = full_events()
+        find(events, "judge_verdict").pop("verdict_artifact")
+        problems = validate(rechain(events))
+        self.assertTrue(any("judge_verdict is inline-only" in p
+                            for p in problems), problems)
+
+    def test_verdict_absent_from_file_blocks(self):
+        events = full_events()
+        find(events, "judge_verdict")["verdict_artifact"] = \
+            write_artifact("judge-verdict-empty.json",
+                           {"judge": "GuardSeat",
+                            "note": "looked at both"})
+        problems = validate(rechain(events))
+        self.assertTrue(any("absent from its verdict file" in p
+                            for p in problems), problems)
+
+    def test_verdict_file_hash_mismatch_blocks(self):
+        events = full_events()
+        verdict = find(events, "judge_verdict")
+        verdict["verdict_artifact"] = dict(
+            verdict["verdict_artifact"], sha256=SHA)
+        problems = validate(rechain(events))
+        self.assertTrue(any("judge_verdict verdict artifact" in p
+                            and "do not match" in p
+                            for p in problems), problems)
+
+    def test_inline_ranking_mismatch_with_file_blocks(self):
+        events = full_events()
+        find(events, "judge_verdict")["ranking"] = ["B", "A"]
+        problems = validate(rechain(events))
+        self.assertTrue(any("inline ranking" in p
+                            and "verdict file" in p
+                            for p in problems), problems)
+
+    def test_cold_read_inline_only_invented_pass_blocks(self):
+        events = full_events()
+        read = find(events, "type_fit_cold_read")
+        read.pop("verdict_artifact")
+        read["blind"] = False
+        problems = validate(rechain(events))
+        self.assertTrue(any("type_fit_cold_read is inline-only"
+                            in p for p in problems), problems)
+
+    def test_cold_read_file_without_reader_or_unprimed_blocks(self):
+        events = full_events()
+        find(events, "type_fit_cold_read")["verdict_artifact"] = \
+            write_artifact("cold-read-anon.json",
+                           {"result": "pass"})
+        problems = validate(rechain(events))
+        self.assertTrue(any("no reader identity" in p
+                            for p in problems), problems)
+        self.assertTrue(any("no reader context" in p
+                            for p in problems), problems)
+        self.assertTrue(any("no unprimed declaration" in p
+                            for p in problems), problems)
+
+    def test_cold_read_primed_reader_blocks(self):
+        events = full_events()
+        find(events, "type_fit_cold_read")["verdict_artifact"] = \
+            write_artifact("cold-read-primed.json", {
+                "reader": "ColdReader",
+                "context": "inherited_context",
+                "primed": True, "result": "pass"})
+        problems = validate(rechain(events))
+        self.assertTrue(any("reader was primed" in p
+                            for p in problems), problems)
+
+    def test_cold_read_outcome_absent_from_file_blocks(self):
+        events = full_events()
+        find(events, "type_fit_cold_read")["verdict_artifact"] = \
+            write_artifact("cold-read-no-outcome.json", {
+                "reader": "ColdReader",
+                "context": "fresh_context", "unprimed": True})
+        problems = validate(rechain(events))
+        self.assertTrue(any("outcome absent from its verdict "
+                            "file" in p for p in problems),
+                        problems)
+
+    def test_attestation_part_read_blocks(self):
+        events = full_events()
+        attestation = find(events, "spec_attestation")
+        attestation["spec_bytes_read"] = 9000
+        attestation["spec_total_bytes"] = 57800
+        problems = validate(rechain(events))
+        self.assertTrue(any("part-read" in p and "9000" in p
+                            and "57800" in p
+                            and "cannot attest as full read" in p
+                            for p in problems), problems)
+
+    def test_attestation_entry_part_read_blocks(self):
+        events = full_events()
+        entry = find(events, "spec_attestation")["modules"][0]
+        entry["bytes_read"] = 2000
+        problems = validate(rechain(events))
+        self.assertTrue(any("modules" in p and "part-read" in p
+                            for p in problems), problems)
+
+    def test_attestation_partial_provisional_blocks_kit_only(self):
+        events = full_events()
+        attestation = find(events, "spec_attestation")
+        attestation["spec_bytes_read"] = 9000
+        attestation["spec_total_bytes"] = 57800
+        attestation["spec_partial_read_provisional"] = True
+        attestation["spec_unread_sections"] = ["v0.15", "v0.16"]
+        for event in events:
+            if event["kind"] == "decision_picker":
+                event["provisional_visible"] = True
+        find(events, "disclosure")["provisional"] = True
+        problems = validate(rechain(events))
+        self.assertFalse(any("part-read:" in p
+                             for p in problems), problems)
+        self.assertTrue(any("kit packaging blocked: SPEC "
+                            "attestation is a partial read" in p
+                            for p in problems), problems)
+
+    def test_attestation_sections_missing_or_empty_blocks(self):
+        events = full_events()
+        attestation = find(events, "spec_attestation")
+        attestation.pop("spec_sections")
+        attestation["modules"][0]["sections"] = []
+        problems = validate(rechain(events))
+        self.assertTrue(any("SPEC SPEC.md sections missing" in p
+                            for p in problems), problems)
+        self.assertTrue(any("modules" in p
+                            and "sections missing or empty" in p
+                            for p in problems), problems)
+
+    def test_attestation_bytes_missing_blocks(self):
+        events = full_events()
+        find(events, "spec_attestation")["checkers_tools"][0].pop(
+            "bytes_read")
+        problems = validate(rechain(events))
+        self.assertTrue(any("without integer bytes_read" in p
+                            for p in problems), problems)
+
+    def test_attestation_path_file_hash_and_size_verified(self):
+        module = write_artifact("attested-module.md",
+                                "module text read fully")
+        size = len((FIXTURE / "attested-module.md").read_bytes())
+        events = full_events()
+        find(events, "spec_attestation")["modules"] = [{
+            "name": "attested-module.md", "path": module["path"],
+            "sha256": module["sha256"], "bytes_read": size,
+            "total_bytes": size, "sections": ["all"]}]
+        self.assertEqual(validate(rechain(events)), [])
+        find(events, "spec_attestation")["modules"][0][
+            "total_bytes"] = size + 5000
+        find(events, "spec_attestation")["modules"][0][
+            "bytes_read"] = size + 5000
+        problems = validate(rechain(events))
+        self.assertTrue(any("does not equal the opened file "
+                            "size" in p for p in problems),
+                        problems)
+
+    def test_batched_gates_one_invocation_despite_sleeps(self):
+        events = full_events()
+        for gate in ("G1", "G2", "G3"):
+            find(events, "gate", gate=gate)["invocation_id"] = \
+                "inv-one-command"
+        problems = validate(rechain(events))
+        self.assertTrue(any("batched in one invocation_id" in p
+                            and "slept" in p
+                            for p in problems), problems)
+
+    def test_missing_invocation_id_gate_and_query_blocks(self):
+        events = full_events()
+        events.insert(6, {"kind": "query",
+                          "query": "logo types chart"})
+        restamp(events)
+        find(events, "gate", gate="G2").pop("invocation_id")
+        find(events, "query").pop("invocation_id")
+        problems = validate(rechain(events))
+        missing = [p for p in problems
+                   if "without invocation_id" in p]
+        self.assertEqual(len(missing), 2, problems)
+
+    def test_ledger_queries_batched_one_invocation_blocks(self):
+        events = full_events()
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "disclosure")
+        for index in range(6):
+            events.insert(at + index, {
+                "kind": "query", "query": f"types {index}",
+                "invocation_id": "inv-one-command"})
+        problems = validate(restamp(events))
+        self.assertTrue(any("queries batched in one "
+                            "invocation_id" in p
+                            for p in problems), problems)
+
+    def test_round_log_query_missing_invocation_blocks(self):
+        entries = round_log_entries()
+        for entry in entries:
+            if entry["type"] == "query":
+                entry.pop("invocation_id")
+                break
+        problems = self._with_round_log(
+            "round-log-noinvocation.jsonl", entries)
+        self.assertTrue(any("queries without invocation_id" in p
+                            for p in problems), problems)
+
+    def test_computed_flags_mismatch_blocks(self):
+        events = full_events()
+        disclosure = find(events, "disclosure")
+        disclosure["picker_used"] = False
+        disclosure["native_picker"] = False
+        disclosure["diagnostic_status"] = "provisional"
+        disclosure["batch_written"] = True
+        disclosure["provisional"] = True
+        problems = validate(rechain(events))
+        for flag in ("picker_used", "native_picker",
+                     "diagnostic_status", "batch_written",
+                     "provisional"):
+            self.assertTrue(
+                any(f"claimed {flag}=" in p
+                    and "computed" in p for p in problems),
+                (flag, problems))
+
+    def test_provisional_visible_claim_computed(self):
+        events = full_events()
+        picker_event = find(events, "decision_picker",
+                            decision="direction")
+        picker_event["provisional_visible"] = True
+        problems = validate(rechain(events))
+        self.assertTrue(any("claimed provisional_visible=True" in p
+                            and "computed provisional_visible="
+                            "False" in p for p in problems),
+                        problems)
+
+    def test_blind_claim_computed_from_packet(self):
+        events = full_events()
+        find(events, "judge_packet")["blind"] = False
+        problems = validate(rechain(events))
+        self.assertTrue(any("claimed blind=False" in p
+                            and "computed blind=True" in p
+                            for p in problems), problems)
+
 
 
 if __name__ == "__main__":

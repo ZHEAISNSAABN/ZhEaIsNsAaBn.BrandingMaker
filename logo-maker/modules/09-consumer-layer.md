@@ -1,4 +1,4 @@
-# Module 09 - Consumer layer (v0.17)
+# Module 09 - Consumer layer (v0.18)
 
 For any host running this skill outside the foundry environment.
 
@@ -99,7 +99,7 @@ no longer pass. Ledger additions:
   recomputed pair below 3.0 block packaging. A dark separating
   line does not exempt a pair.
 - Gates are sequential: G0..G6 in order, strictly increasing
-  timestamps, never batched at one timestamp. After each gate run
+  timestamps, never batched in one invocation_id (v0.18). After each gate run
   `python3 tools/gate_validator.py --through Gx run-ledger.jsonl`
   and record `{"kind":"validator_run","through":"Gx","result":"pass"}`
   before the next gate.
@@ -207,7 +207,8 @@ Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
   hand-computed values but no tool/artifact/result blocks.
 - Append-only ledger: seq contiguous from 1 (a gap = a deleted
   event = blocked), ts strictly increasing from execution, gate
-  passes never batched in the same second. Correction:
+  passes never batched in one invocation_id (v0.18; sleeps do
+  not unbatch). Correction:
   `{"kind":"correction","supersedes_seq":12,"reason":"..."}` -
   the superseded event stays in the ledger; failed events are
   retained, delete/rewrite is forbidden.
@@ -252,8 +253,9 @@ Round-log shapes the validator recomputes (SearchUnsearchable
   execution evidence; missing either blocks (logged versus
   executed).
 - Page: `{"type":"page","url":"...","status":"opened|blocked|snippet"}`.
-  Batch timestamps block: more than 5 queries within 1 second, or
-  page events within 0.2 seconds.
+  Invocation batching blocks (v0.18): more than 5 queries
+  sharing one invocation_id, or a query without invocation_id,
+  whatever the timestamp spacing.
 - Computed depth from category/page/relation evidence (depth 2:
   2 categories + 2 opened pages; depth 3: 3 + 3 + 1 relation;
   depth 4: 4 + 4 + 2 relations). Asserted depth above computed
@@ -319,3 +321,55 @@ Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
   candidates/candidate_count, gates_passed/gate_count). Unknown
   count names and hand-typed mismatches block. Reports cite
   computed counts only.
+
+## v0.18 file-bound verdicts, byte attestation, invocation, flags
+
+Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
+
+- Verdict file (judge): `{"kind":"judge_verdict","judge":"...",
+  "packet_sha256":"...","verdict_artifact":{"path":"verdict.json",
+  "sha256":"..."},"ranking":["A","B"]}` - the verdict file
+  itself carries the outcome, for example
+  `{"judge":"...","verdict":"A","ranking":["A","B"]}` (JSON, or
+  text lines `verdict: A` / `ranking: A, B`). Inline-only
+  verdicts, hash mismatches, outcomes absent from the file, and
+  inline claims disagreeing with the file block.
+- Cold-read file: `{"kind":"type_fit_cold_read","reader":"...",
+  "sealing_level":"fresh_context","result":"pass",
+  "verdict_artifact":{"path":"cold-read.json","sha256":"..."}}`
+  with the file carrying `{"reader":"...","context":
+  "fresh_context","unprimed":true,"result":"pass"}`. Reader
+  identity, reader context, and the unprimed declaration live
+  in the file; a primed reader or a pass the reader never gave
+  blocks.
+- Byte-bound attestation before G0:
+  `{"kind":"spec_attestation","spec_version":"0.18",
+  "spec_sha256":"...","spec_bytes_read":57800,
+  "spec_total_bytes":57800,"spec_sections":["..."],
+  "modules":[{"name":"09-consumer-layer.md","sha256":"...",
+  "bytes_read":12000,"total_bytes":12000,"sections":["..."]}],
+  "knowledge_packs":[...],"checkers_tools":[...]}`. Add
+  `spec_path` / entry `path` where the file is on disk: the
+  validator opens it and verifies sha256 and total_bytes
+  against the real size. Part-read is honest or blocked:
+  `"spec_bytes_read":9000,"spec_total_bytes":57800,
+  "spec_partial_read_provisional":true,
+  "spec_unread_sections":["v0.15","v0.16"]` (entry form:
+  `partial_read_provisional` + `unread_sections`). Partial
+  attestation makes the run provisional and blocks kit
+  packaging. Sections missing/empty block.
+- Invocation batching: every gate/query ledger event and every
+  round-log query carries `"invocation_id":"<script-run step
+  id>"` - one id per execution step that produced the event.
+  More than one gate pass, or more than five queries, sharing
+  one invocation_id blocks as batched however long the command
+  slept between writes; missing invocation_id blocks. Fast
+  work with distinct invocations is fine; timestamps only
+  prove order.
+- Computed flags: never hand-type `blind`,
+  `provisional_visible`, `picker_used`, `native_picker`,
+  `diagnostic_status`, `batch_written`, or `provisional` - the
+  validator recomputes each from the packet/verdict files,
+  picker events, provisional state, and round_log, and a
+  claimed flag disagreeing with the computed value blocks.
+  Record the evidence; let the validator compute the flag.

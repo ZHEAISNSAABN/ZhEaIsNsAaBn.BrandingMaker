@@ -806,3 +806,68 @@ Visual picks show the marks first: sheet/images before the picker, options refer
   this package; coordinated with NameMaker before push, with an
   objection window noted on the pull request. No brand-naming
   paths in this slice.
+
+## v0.18 amendment - 0.1.5 fault fixes (2026-12-23)
+
+Born from the 0.1.5 consumer run (consumer-admitted faults): a
+false SPEC attestation after reading 9k of 57.8k bytes, batching
+dodged by 2-second sleeps inside one command recording G1-G3 and
+G4-G5, an invented type_fit_cold_read pass (the reader gave
+none and was primed), later gates and the final validator never
+run, construction own-checked, and hand-typed flags
+(picker_used and friends) trusted by claim.
+
+- File-bound verdicts: judge_verdict and type_fit_cold_read
+  reference a verdict artifact file (verdict_artifact
+  path+sha256, or artifact path+sha256) that the validator
+  opens and hash-verifies. The verdict/ranking (judge) or the
+  reader outcome (cold read) must exist inside that file -
+  parsed JSON or text - not only inline in the ledger.
+  Inline-only, hash mismatch, verdict absent from the file, or
+  an inline claim disagreeing with the file blocks. The
+  cold-read verdict file shows reader identity (matching the
+  ledger reader), reader context, and an unprimed declaration;
+  a primed reader, a missing outcome, or an anonymous file
+  blocks. A pass the reader never gave is invented and blocks.
+- Byte-bound attestation: spec_attestation records, for the
+  SPEC itself (spec_bytes_read/spec_total_bytes/spec_sections)
+  and for every modules/knowledge_packs/checkers_tools entry
+  (bytes_read/total_bytes/sections), the bytes actually read,
+  the file size, and the sections covered. Where a path is
+  given (spec_path or entry path) the validator opens the
+  file and verifies sha256 and that total_bytes equals the
+  real file size. Sections missing or empty block.
+  bytes_read below total_bytes blocks unless an explicit
+  partial-read provisional (partial_read_provisional) names
+  the unread sections (unread_sections); part-read never
+  attests as a full read, makes the run provisional (pickers
+  show it), and blocks kit packaging.
+- Invocation-bound batching: gate/query ledger events and
+  round-log query entries carry invocation_id, the single
+  script-run step that produced the event. More than one gate
+  transition sharing one invocation_id, or more than five
+  queries sharing one invocation_id (ledger or round log),
+  blocks as batched regardless of timestamp gaps or sleeps -
+  one command logging G1-G3 with pauses is still one command.
+  A gate/query event without invocation_id blocks. Timestamps
+  keep ordering duty only: seq strictly increasing and
+  contiguous, timestamps strictly increasing in the ledger,
+  round-log seq/at integrity, append-only corrections - all
+  unchanged. Pure time-gap batch detection (queries in 1
+  second, pages within 0.2 seconds, gates in the same second)
+  is removed: fast sequential execution with distinct
+  invocations is not a batch.
+- Computed flags: blind (from sealing level plus blind packet
+  or verdict file), provisional_visible (from the run's
+  provisional state, including partial-read attestation),
+  picker_used/native_picker (from decision_picker events and
+  their presentation), diagnostic_status and batch_written
+  (recomputed from the round_log), and provisional on
+  handoff/disclosure are computed by the validator from
+  artifacts/events. A claimed flag disagreeing with the
+  computed value blocks; hand-typed flags are never trusted.
+  This sits beside computed-only counts (v0.17), never
+  replaces them.
+- No root entrypoint change in this slice (logo-package
+  validator contract only, no shared sentence needed) and no
+  brand-naming paths.
