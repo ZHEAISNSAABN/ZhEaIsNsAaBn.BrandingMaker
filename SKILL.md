@@ -19,3 +19,4 @@ Rich picker contract: Approver picks label+trade-off+recommendation, host native
 
 SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod, verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked.
 Depth rule: start depth 4; if ideas weak/no good ideas, go deeper to depth 8 automatically; if still no good ideas, say plainly to consumer and ask permission before more depth beyond 8. Saturation stop applies.
+Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and candidates must match the design-type room choice at equal fidelity.

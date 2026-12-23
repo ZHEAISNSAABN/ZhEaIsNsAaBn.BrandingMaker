@@ -610,3 +610,38 @@ Depth rule: generation starts at depth 4; weak ideas escalate to depth 8; no goo
   above is the exact line proposed for the root entrypoint;
   root and naming adoption are coordinated with NameMaker, who
   owns those paths.
+
+## v0.14 amendment - clean-room evidence (2026-12-23)
+
+Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and candidates must match the design-type room choice at equal fidelity.
+
+- Search counts from round_log: search_diagnostic carries
+  "round_log": {"path": ..., "sha256": ...} pointing at the
+  SearchUnsearchable round log (JSONL entries, kind search /
+  page_opened / stuffed_query_rejected / provisional_claim). The
+  validator opens and hash-verifies it, computes searches,
+  pages_opened, stuffed_queries_rejected, provisional_claims from
+  the entries, and blocks when the diagnostic artifact or ledger
+  counts disagree, when round_log is missing/empty/unparseable, or
+  when computed searches/pages_opened are zero. Hand-filled counts
+  are claims, not evidence.
+- Blind judge packets: judging requires a judge_packet event
+  (named judge seat, never orchestrator/generator, blind=true,
+  artifact) whose JSON content the validator opens. Stripped fields
+  anywhere in the packet - rationale, preference, prior scores,
+  incumbent, verdict, recommendation, generator - block. Packet
+  candidates must equal the comparison candidates. judge_verdict
+  follows the packet, names the same judge, binds packet_sha256 to
+  the packet artifact, carries verdict/ranking, and precedes
+  selection. No packet = no blind judging claim.
+- Design-type fidelity gate: design_type_room event before G4 with
+  types_considered (>=3 taxonomy types, or fewer only with a
+  recorded Approver constraint), chosen_type from the taxonomy
+  (hybrid declares hybrid_method and hybrid_components), and a
+  homework artifact the validator opens. Every comparison candidate
+  declares design_type matching the chosen type (or a hybrid
+  component) at equal fidelity; mismatch blocks selection - the
+  room re-runs, the candidate is not quietly retyped.
+  type_fit_cold_read pass by a separate reader precedes selection.
+- Shared wording above is identical in the root entrypoint and this
+  package; coordinated with NameMaker before push.

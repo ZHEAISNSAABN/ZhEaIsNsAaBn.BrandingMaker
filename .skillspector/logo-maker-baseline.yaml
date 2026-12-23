@@ -4,11 +4,11 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:e0651d28dd6e09e01a19a5d3dea6d6c82ec4df04482276cfb1841ae6c8a7a6f9
+- hash: sha256:764e2a5724a489f6d25748de064b51a4b675e9e1cd4797aac5573e6e16249860
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:458e5024be9b1345fa229ef74a523613b7dc55d45a1c5058843db2e18de96c9d
+- hash: sha256:2b3f8c148a9c241360bc62ea14cee630f04a040cb43ab920dc687d47a903c2e5
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -16,7 +16,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:1cb3ca11ee410bfff31d7cfb4ca9f810095b2e58d9756e19bb383d1c9df8b0d9
+- hash: sha256:d1c564bf26e194f712b93c1bf456c84adc74d2fc27b0cf7135482a06e24bfa2f
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'
