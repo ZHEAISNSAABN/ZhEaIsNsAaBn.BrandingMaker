@@ -647,3 +647,72 @@ Clean-room evidence: search counts are computed from the round_log artifact, jud
   type_fit_cold_read pass by a separate reader precedes selection.
 - Shared wording above is identical in the root entrypoint and this
   package; coordinated with NameMaker before push.
+
+## v0.15 amendment - evidence gate (2026-12-23, Hassan approved)
+
+Born from consumer run defects at branding-maker 0.1.3: AI heroes
+with AI-rendered Latin/Arabic lettering presented as selection
+heroes; contrast/CVD and construction tools skipped with
+hand-computed pairs accepted; the ledger batched G0-G3 in one
+script and a failed ledger deleted and rewritten; equal fidelity
+weak, with no micro/one-colour proof before preference; Muse
+subagents inherit parent context, so sealing overstated blind;
+consumer runs presented choices as plain text, not the native
+rich picker.
+
+- AI lettering deterministic rebuild before comparison: every
+  comparison candidate declares lettering_source (none / typeset /
+  vector_redraw / ai_generated). A candidate with AI-generated
+  lettering, wordmark, or Arabic (lettering_source ai_generated or
+  an ai_lettering/ai_wordmark/ai_arabic flag) cannot enter
+  comparison or selection unless a deterministic rebuild artifact
+  is recorded before the comparison - typeset licensed font
+  (typeset_licensed_font) or vector redraw (vector_redraw),
+  path+sha256, opened and hash-verified by the validator, and not
+  the AI hero artifact itself. AI lettering is exploration only;
+  it is never a selection hero.
+- Checker-run evidence: contrast, CVD, and construction checker
+  runs are recorded before selection as checker events carrying
+  the tool that ran, an artifact path+sha256 the validator opens,
+  and result pass (construction also names the candidates it
+  covers, which must include every comparison candidate). The
+  alternative per tool is an explicit provisional checker_skip
+  naming the tool, the reason, provisional true, and the Approver
+  acceptance; a provisionally skipped checker lets concept work
+  proceed and blocks kit packaging. Hand-computed values alone -
+  a checker event with values but no tool, artifact, or result -
+  block.
+- Append-only ledger: seq is contiguous from 1, so a deleted event
+  leaves a gap and blocks; timestamps strictly increase and come
+  from execution; gate passes batched in the same second block
+  unless a correction event supersedes one of them. Corrections
+  are explicit correction events naming supersedes_seq (an earlier
+  retained event) and a reason. Delete/rewrite events block, and
+  failed events are retained in the ledger - a failed gate or
+  checker stays visible and is corrected, never erased.
+- Sealing level per room/judge: design_type_room, room events,
+  judge_packet, and type_fit_cold_read record sealing_level
+  fresh_context / inherited_context / same_context. Blind may be
+  claimed only with fresh_context plus a blind packet (stripped
+  fields, verdict bound to packet sha256). Inherited or same
+  context - including subagents that inherit parent context -
+  must record not_blind_disclosed true and never claim blind.
+- Equal-fidelity micro/one-colour proofs before preference: every
+  comparison candidate carries a micro proof artifact declared
+  16px and a one-colour proof artifact (on the candidate record,
+  or as micro_proof / one_colour_proof events), opened and
+  hash-verified, before judge verdict and selection. Proving only
+  the winner after preference is not equal fidelity.
+- Consumer rich picker mandatory: direction, brief sign-off,
+  provisional acceptance, beyond-depth-8 permission, and finalist
+  selection decisions are presented through the host native rich
+  picker when the host supports one (preflight native_picker),
+  recorded as a decision_picker presentation event before the
+  decision it presents: title, status line, exactly one
+  recommended option, trade-off subtitle per option, tap reply,
+  one decision per card, provisional state visible on the picker.
+  Plain text or a numbered list is only a named fallback with
+  fallback_reason recorded, and blocks outright when a native
+  picker is supported.
+- Shared wording with the root entrypoint, coordinated with
+  NameMaker before push; no brand-naming paths in this slice.
