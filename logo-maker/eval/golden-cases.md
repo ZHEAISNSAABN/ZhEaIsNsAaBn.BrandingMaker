@@ -80,3 +80,9 @@ omitted from decision = Measurement Validity kill of conclusion.
     even when every gate event is present.
 38. Final report without skipped-gates disclosure: validator blocks;
     disclosure present with degraded seats named: passes that check.
+39. Degraded note recorded for G5, no pass artifact: validator blocks;
+    stage listed is not stage done.
+40. All ledger timestamps identical / written at end: backfilled log
+    blocks packaging.
+41. No SPEC attestation, unnamed font licence, or 32px-only proof:
+    each blocks packaging independently.

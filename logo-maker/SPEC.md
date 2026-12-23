@@ -440,3 +440,27 @@ disclosure is not done, whatever it produced.
 ### Shared-path note
 Root entrypoint and combined name-to-logo protocol are shared paths,
 coordinated with NameMaker; this package owns only logo-maker paths.
+
+## v0.10 amendment - validator semantics (2026-12-23)
+
+Born from the post-fix consumer rerun: validators checked stage listed,
+not done; degraded notes counted as completed; both run logs were
+written at the end, defeating the async backbone; SPEC.md skipped again;
+fonts claimed open-licence but unnamed; preview stopped at 32px.
+
+- Gate validator checks artifacts, not stage names: a gate counts only
+  with status pass plus artifact path and sha256. Degraded/skipped
+  notes never satisfy a gate.
+- Log integrity: every ledger event carries ISO-8601 ts and strictly
+  increasing seq; timestamps non-decreasing and not all identical
+  (backfilled log blocks); kit packaging requires a verified sha256
+  hash chain over events.
+- SPEC attestation: before G0, record spec_attestation with spec
+  version and sha256 of the SPEC.md actually read. No attestation =
+  run has not started, validator blocks.
+- Font licence evidence: every font event names family, licence, and
+  source. Unnamed "open-licence" claims block packaging.
+- Size proof: rendered proof artifacts at 16px and 32px required
+  before packaging; 32px-only preview blocks.
+- Provisional rule, identical wording root and logo package:
+  Provisional handoff: concept exploration allowed, kit packaging blocked.
