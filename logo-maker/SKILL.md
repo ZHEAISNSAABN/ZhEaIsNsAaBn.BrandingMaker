@@ -1,3 +1,25 @@
+---
+name: logo-maker
+description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
+version: 0.9.0
+---
+
+## Consumer entrypoint (read first, v0.9)
+
+1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
+   A run that has not opened SPEC.md has not started.
+2. Run capability preflight (module 09) and record it in the run ledger
+   before any generation. Missing capability = degraded mode, never silent
+   solo-fill.
+3. Logo work requires the inbound handoff (approved name, meaning
+   hierarchy, knockout status, forbidden meanings) or an explicit
+   provisional label recorded in the ledger. Provisional name = provisional
+   logo, never an identity kit.
+4. Every stage writes ledger events; packaging is blocked until
+   `tools/gate_validator.py` passes on the ledger.
+5. Final report must include the skipped-gates disclosure (module 09).
+   No disclosure = run not done.
+
 # Logo / Identity Maker - v0.7 train stops
 
 One consumer package in the Branding Maker family. Spec: `SPEC.md` (accepted 2026-12-22).
@@ -61,3 +83,7 @@ append-only JSONL run log, counts from log, honest push limit, no silent
 mode unless consumer chooses; printed accepted ideas in chat text every
 run (name/type/mechanism/colours/refusals/defects/verdict) plus rejected
 families one line each with kill reason. See SPEC v0.8.
+
+v0.9: Consumer layer - frontmatter entrypoint, capability preflight,
+degraded modes, run-ledger gate validator blocking packaging, skipped-gates
+disclosure. See SPEC v0.9 and modules/09-consumer-layer.md.

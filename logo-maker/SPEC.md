@@ -393,3 +393,50 @@ adapted to train stops G0-G8. Authored house rule, provisional in gates: 0.
   judges idea text and proof separately.
 - Rejected families printed too, one line each with kill reason, so the
   refusal list is visible without opening run files.
+
+
+## v0.9 amendment - consumer layer (2026-12-23)
+
+Born from a consumer test where a host with no subagents, no AI hero
+generation, and no network silently solo-filled every seat, never opened
+this SPEC, and packaged a kit under the contrast minimum. Rules existed;
+nothing enforced them. This amendment adds enforcement, not more rules.
+
+### Capability preflight
+Before generation, record in the run ledger which capabilities the host
+actually has: subagent rooms/guards, SearchUnsearchable or web search,
+AI hero generation, network, deterministic tool execution, human Approver
+present. Each missing capability selects a degraded mode below; it is
+never silently filled by the generator model.
+
+### Degraded modes
+- No subagents: rooms/guards collapse to labelled single-model passes;
+  generator, guard, and approver must still be separate passes with
+  separate artifacts, and selection stays with the human Approver.
+  Output labelled provisional.
+- No AI hero generation: deterministic construction only, labelled
+  concept sketch, never identity kit (known tool-bottleneck path).
+- No search/network: competitor audit, knockout, and availability are
+  `unknown`; never report clear/available.
+- No human Approver: generation may proceed, selection may not.
+- Provisional inbound handoff (unapproved name): whole run provisional.
+
+### Run ledger and gate validator
+Every run keeps an append-only JSONL ledger (async backbone v0.8) with
+events: preflight, handoff, gate, artifact, checker, verdict, disclosure.
+`tools/gate_validator.py` validates the ledger before packaging and
+blocks (exit 1) when: preflight missing, handoff missing and not
+labelled provisional, any required gate G0-G6 missing, checker results
+missing or below threshold (contrast < 3.0 identity graphics, CVD pair
+< 3.0), disclosure missing, or kit packaging attempted in a degraded
+mode that forbids kits. Thresholds are read from ledger checker events,
+never re-typed by the model.
+
+### Skipped-gates disclosure
+Every final report ends with a disclosure listing each gate/seat as
+done, degraded (how), skipped (why), or unknown. A run without the
+disclosure is not done, whatever it produced.
+
+### Shared-path note
+Root entrypoint and combined name-to-logo protocol are shared paths,
+coordinated with NameMaker; this package owns only logo-maker paths.
