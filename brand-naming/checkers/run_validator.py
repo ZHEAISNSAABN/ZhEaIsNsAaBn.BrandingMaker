@@ -60,10 +60,14 @@ def validate(run):
     for acc in run.get("acceptances", []):
         if not acc.get("scope"):
             errors.append("acceptance missing exact scope")
-    if run.get("variants_searched", 0) < 10:
-        errors.append("searched variants below 10")
+    searched = run.get("searched_variants", [])
+    if len(searched) < 10:
+        errors.append("searched variants below 10 computed")
+    if run.get("variants_searched") is not None and run.get("variants_searched") != len(searched):
+        errors.append("hand-typed variants_searched mismatch")
     if run.get("log_backfilled"):
         errors.append("log backfilled not live")
-    if not run.get("judges_blind"):
-        errors.append("judges not blind")
+    packets = run.get("judge_packets", [])
+    if not packets or any(not x.get("packet_sha") for x in packets):
+        errors.append("judge packets missing sha")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
