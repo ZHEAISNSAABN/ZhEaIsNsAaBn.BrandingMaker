@@ -716,3 +716,49 @@ rich picker.
   picker is supported.
 - Shared wording with the root entrypoint, coordinated with
   NameMaker before push; no brand-naming paths in this slice.
+
+## v0.16 amendment - SearchUnsearchable 2.3.3 adoption (2026-12-23)
+
+Hassan: "Adopt it", on SearchUnsearchable 2.3.3 published Prod
+69aa4008 (store PR #18). References updated: that repo's
+its round-log-schema reference (canonical type query/page/event,
+kind subfield, seq/at/depth, results/executed_at, script and
+presentation fields), its diagnostic reference (compliance floors),
+and its depth reference (computed depth, saturation, async
+backbone). The fetch step pins Prod 2.3.3; a stale copy is reported
+before use, downloaded/part-read is not loaded.
+
+SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
+
+- Execution evidence floor: every round_log query event carries a
+  results count and executed_at; the validator reports logged
+  versus executed and blocks missing evidence. A log of intended
+  searches passes nothing.
+- Computed depth: asserted search depth (max depth field, or a
+  claimed asserted_depth) must be supported by computed depth from
+  category, page, and relation evidence - depth 2 needs 2
+  categories and 2 opened pages, depth 3 adds a third of each and
+  1 relation, depth 4 needs 4, 4, and 2 relations. Asserted above
+  computed is provisional and blocks. This is search depth; logo
+  generation depth keeps the v0.13 ladder (4, then 8, then
+  permission beyond 8).
+- Batch timestamp detection: seq strictly increasing, at
+  non-decreasing, depth from 1 on every event; more than 5 query
+  events within 1 second or page events within 0.2 seconds is
+  batch_written and blocks. Log as events happen, sequentially.
+- Required-scripts evidence: query_intake and round_log when
+  queries run, extract_page when pages open, phonetic_orbit for
+  orbit work, axis_pack_check for axis packs or full mode,
+  provisional_ledger for provisional claims - evidenced by script
+  events or named in missing_scripts, which blocks.
+- Presentation contract in the round log: decision events need
+  matching presentation events, presentation_mode native_picker or
+  plain_fallback with an explicit fallback_reason. This sits beside
+  the v0.15 decision_picker ledger contract, never replaces it.
+- Claimed diagnostic summary fields (logged_queries,
+  executed_queries, asserted_depth, computed_depth, batch_written,
+  missing_scripts, diagnostic_status) are recomputed from the
+  round_log; disagreement blocks as hand-typed.
+- Shared wording above is identical in the root entrypoint and this
+  package; coordinated with NameMaker before push. No brand-naming
+  paths in this slice.
