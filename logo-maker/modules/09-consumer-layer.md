@@ -80,3 +80,53 @@ All-pairs contrast: checker event carries every pair tested:
 `{"fg":"ink","bg":"ground","value":4.5},`
 `{"fg":"accent","bg":"ground","value":3.4}]}`
 Declared value = worst pair. Untested pairs = no pass claim.
+
+## v0.12 content-validating validator
+
+The validator opens artifacts and recomputes; hand-filled listings
+no longer pass. Ledger additions:
+
+- Palette artifact is a real file the validator opens and
+  hash-verifies: JSON `{"colours":[{"name":"ink","hex":"#111111"}]}`.
+  Every hex in referenced SVG artifacts joins the palette set.
+- One `checker` contrast event and one `checker` cvd event, each
+  listing EVERY unordered palette pair
+  `{"fg":"ink","bg":"ground","value":18.88}` with values the
+  validator recomputes from the artifacts. Omitted pairs, split
+  checker events, pair lists parked on other events
+  (light_shadow_pairs and the like), hand-filled values, and any
+  recomputed pair below 3.0 block packaging. A dark separating
+  line does not exempt a pair.
+- Gates are sequential: G0..G6 in order, strictly increasing
+  timestamps, never batched at one timestamp. After each gate run
+  `python3 tools/gate_validator.py --through Gx run-ledger.jsonl`
+  and record `{"kind":"validator_run","through":"Gx","result":"pass"}`
+  before the next gate.
+- Provisional acceptance is exact-scope:
+  `{"kind":"provisional_acceptance","accepted_by":"<Approver>",`
+  `"scope_tokens":["provisional_handoff","degraded:search"]}` -
+  one token per missing capability plus provisional_handoff when
+  the handoff is unapproved. Free-text scope alone blocks;
+  accepting the brief accepts only the brief.
+- Search evidence: `{"kind":"search_diagnostic","artifact":{...}}`
+  before G4, artifact JSON counts `searches`, `pages_opened`,
+  `stuffed_queries_rejected`, `provisional_claims` (searches and
+  pages_opened at least 1). Downloaded/part-read is not loaded;
+  web search is not a substitute; no diagnostic = provisional.
+- Equal-fidelity comparison before selection:
+  `{"kind":"comparison","candidates":[{"candidate":"A",`
+  `"treatment":{"redraw":true,"wordmark":true,"tier":"hero"},`
+  `"artifact":{...}}, ...]}` with identical treatment per
+  candidate, or the comparison is invalid and blocked.
+- Rich decision picker, then Approver selection:
+  `{"kind":"decision_picker","presentation":"host_picker",`
+  `"decision":"select-finalist","provisional_visible":true,`
+  `"options":[{"candidate":"A","label":"A - ribbon",`
+  `"tradeoff":"distinct, harder at 16px","recommended":true}, ...]}`
+  One decision per picker; label + trade-off + exactly one
+  recommendation; host picker when available, else
+  `"presentation":"numbered_list"` with the same fields;
+  provisional state visible on the picker itself.
+  `{"kind":"selection","candidate":"A","selected_by":"<Approver>",`
+  `"decision":"select-finalist"}` - the orchestrator never judges
+  its own shortlist.

@@ -1,10 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.11.0
+version: 0.12.0
+permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.11)
+## Consumer entrypoint (read first, v0.12)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -18,8 +19,17 @@ version: 0.11.0
    Approver before G3/generation, moodboard artifact before G4,
    palette artifact before G5, construction record per candidate
    before G6. Run `tools/gate_validator.py --through Gx` after every
-   gate and stop where it blocks. Packaging is blocked until the
-   full validator passes, including all-pairs contrast.
+   gate, record the validator_run pass, and stop where it blocks.
+   Gates are sequential, never batched at one timestamp. Packaging
+   is blocked until the full validator passes: it opens the palette
+   and SVG artifacts, recomputes every contrast/CVD pair itself
+   (omitted/separate pair lists and any pair below 3.0 block;
+   dark-line separation does not exempt), and checks the
+   SearchUnsearchable diagnostic artifact, equal-fidelity
+   comparison, exact approval scope_tokens, rich decision picker,
+   and Approver selection. Accepting the brief accepts only the
+   brief. Downloaded/part-read SearchUnsearchable is not loaded;
+   web search is not a substitute; no diagnostic = provisional.
 5. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
@@ -94,3 +104,10 @@ disclosure. See SPEC v0.9 and modules/09-consumer-layer.md.
 v0.10: Validator semantics - artifact+timestamp gate checks, SPEC
 attestation before G0, hash-chained ledger, named font licence,
 16px+32px size proofs. See SPEC v0.10.
+
+v0.12: Content-validating validator - recomputed all-pairs
+contrast/CVD from opened palette/SVG artifacts, sequential gates
+with recorded per-gate validator runs, equal-fidelity comparison
+gate, exact approval scope_tokens, SearchUnsearchable diagnostic
+artifact or provisional, rich-picker presentation contract. See
+SPEC v0.12 and modules/09-consumer-layer.md.
