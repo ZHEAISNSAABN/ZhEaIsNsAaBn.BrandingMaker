@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.0-dev
+version: 0.1.8
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
@@ -26,3 +26,5 @@ Search audience is declared: ai_consumer rounds return structured fields with no
 SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
 
 Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
+
+Dependency update: stale SearchUnsearchable dependency must be announced loudly and user asked approve update before continuing; refusal means named provisional or stop, never silent old version.
