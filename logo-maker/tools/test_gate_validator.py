@@ -44,24 +44,59 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable round_log format: type query/page/event,
-# kind is a subfield; a blocked page is not an opened page.
-ROUND_LOG = write_artifact("round-log.jsonl", "\n".join(
-    [json.dumps({"type": "query", "query": f"logo types {i}",
-                 "kind": "chart" if i % 2 else "text",
-                 "words": 3, "at": "2026-12-23T10:00:00+00:00"})
-     for i in range(12)]
-    + [json.dumps({"type": "page", "url": f"https://example.invalid/{i}",
-                   "status": "opened",
-                   "at": "2026-12-23T10:01:00+00:00"})
-       for i in range(9)]
-    + [json.dumps({"type": "page", "url": "https://example.invalid/x",
-                   "status": "blocked",
-                   "at": "2026-12-23T10:02:00+00:00"})]
-    + [json.dumps({"type": "event", "kind": "provisional",
-                   "message": f"claim {i}",
-                   "at": "2026-12-23T10:03:00+00:00"})
-       for i in range(3)]))
+# Real SearchUnsearchable 2.3.3 round_log format: type query/page/
+# event, kind is a subfield, every event seq/at/depth, queries carry
+# results + executed_at execution evidence, timestamps sequential
+# (not batch-written), script events evidence required scripts, and
+# a decision carries a native_picker presentation event. A blocked
+# page is not an opened page.
+def round_log_entries():
+    entries = []
+    second = [0]
+
+    def stamp():
+        second[0] += 2
+        return f"2026-12-23T10:{second[0] // 60:02d}:{second[0] % 60:02d}+00:00"
+
+    def add(entry):
+        entry["seq"] = len(entries) + 1
+        entry["at"] = stamp()
+        entry["depth"] = 1
+        entries.append(entry)
+        return entry
+
+    for name in ("query_intake", "round_log", "extract_page",
+                 "provisional_ledger"):
+        add({"type": "event", "kind": "script", "script": name,
+             "message": f"{name} ran"})
+    for i in range(12):
+        at = stamp()
+        add({"type": "query", "query": f"logo types {i}",
+             "kind": "chart" if i % 2 else "text", "words": 3,
+             "category": "letterform" if i % 2 else "emblem",
+             "results": 9, "executed_at": at})
+    for i in range(9):
+        add({"type": "page", "url": f"https://example.invalid/{i}",
+             "status": "opened"})
+    add({"type": "page", "url": "https://example.invalid/x",
+         "status": "blocked"})
+    for i in range(3):
+        add({"type": "event", "kind": "provisional",
+             "message": f"claim {i}"})
+    add({"type": "event", "kind": "decision",
+         "message": "direction choice"})
+    add({"type": "event", "kind": "presentation",
+         "presentation_mode": "native_picker",
+         "message": "direction choice presented"})
+    return entries
+
+
+def round_log_artifact(name, entries):
+    return write_artifact(
+        name, "\n".join(json.dumps(e) for e in entries))
+
+
+ROUND_LOG = round_log_artifact("round-log.jsonl", round_log_entries())
 SHORT_ROUND_LOG = write_artifact("round-log-short.jsonl", "\n".join(
     [json.dumps({"type": "query", "query": "logo types",
                  "kind": "text"}) for _ in range(3)]
@@ -914,6 +949,78 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("provisional acceptance recorded "
                             "without a preceding decision_picker" in p
                             for p in problems), problems)
+
+
+    def _with_round_log(self, name, entries):
+        events = full_events()
+        find(events, "search_diagnostic")["round_log"] = \
+            round_log_artifact(name, entries)
+        return validate(events)
+
+    def test_query_without_execution_evidence_blocks(self):
+        entries = round_log_entries()
+        for entry in entries:
+            if entry["type"] == "query":
+                entry.pop("results")
+                entry.pop("executed_at")
+                break
+        problems = self._with_round_log("round-log-unexecuted.jsonl",
+                                        entries)
+        self.assertTrue(any("execution evidence" in p
+                            for p in problems))
+
+    def test_asserted_depth_above_computed_blocks(self):
+        entries = round_log_entries()
+        for entry in entries:
+            entry["depth"] = 4
+        problems = self._with_round_log("round-log-depth4.jsonl",
+                                        entries)
+        self.assertTrue(any("computed depth" in p for p in problems))
+
+    def test_batch_written_queries_block(self):
+        entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for entry in queries[:6]:
+            entry["at"] = "2026-12-23T10:00:00+00:00"
+        problems = self._with_round_log("round-log-batched.jsonl",
+                                        entries)
+        self.assertTrue(any("batch_written" in p for p in problems))
+
+    def test_batch_written_pages_block(self):
+        entries = round_log_entries()
+        pages = [e for e in entries if e["type"] == "page"]
+        pages[1]["at"] = pages[0]["at"]
+        problems = self._with_round_log("round-log-pagebatch.jsonl",
+                                        entries)
+        self.assertTrue(any("batch_written" in p for p in problems))
+
+    def test_missing_required_scripts_block(self):
+        entries = [e for e in round_log_entries()
+                   if e.get("kind") != "script"]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log("round-log-noscripts.jsonl",
+                                        entries)
+        self.assertTrue(any("missing_scripts" in p for p in problems))
+
+    def test_plain_fallback_without_reason_blocks(self):
+        entries = round_log_entries()
+        for entry in entries:
+            if entry.get("kind") == "presentation":
+                entry["presentation_mode"] = "plain_fallback"
+        problems = self._with_round_log("round-log-plain.jsonl",
+                                        entries)
+        self.assertTrue(any("fallback_reason" in p for p in problems))
+
+    def test_decision_without_presentation_blocks(self):
+        entries = [e for e in round_log_entries()
+                   if e.get("kind") != "presentation"]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log("round-log-nopresent.jsonl",
+                                        entries)
+        self.assertTrue(any("presentation contract" in p
+                            for p in problems))
 
 
 if __name__ == "__main__":
