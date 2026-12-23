@@ -1,5 +1,22 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.14: clean-room evidence. Clean-room evidence: search counts are
+computed from the round_log artifact, judges verdict only from blind
+packets, and candidates must match the design-type room choice at
+equal fidelity. The search_diagnostic counts are recomputed by the
+validator from the opened SearchUnsearchable round_log artifact
+(JSONL entries); hand-filled diagnostic counts that disagree with
+the round_log, or a diagnostic with no round_log, block. Judging
+requires a blind judge_packet artifact the validator opens: stripped
+fields (rationale, preference, prior scores, incumbent, verdict,
+recommendation, generator) anywhere in the packet block, and the
+judge_verdict must bind to the packet sha256. Design-type fidelity:
+a design_type_room event (>=3 types considered or a recorded
+Approver constraint, chosen type, homework artifact) before G4,
+every comparison candidate carries the chosen design_type (or a
+declared hybrid component), and a type-fit cold-read pass by a
+reader who is not the orchestrator/generator.
+
 v0.13: depth rule (Hassan adopted). Depth rule: generation starts
 at depth 4; weak ideas escalate to depth 8; no good ideas after
 depth 8 means plain disclosure and ask the consumer/Approver for
@@ -713,6 +730,93 @@ def _check_diagnostic(events, diag_at, base_dir, problems):
         problems.append("search_diagnostic artifact is not JSON counts")
         return
     _diagnostic_counts(event, counts, problems)
+    _check_round_log(event, counts, base_dir, problems)
+
+
+ROUND_LOG_KINDS = {
+    "searches": {"search", "search_executed", "query", "query_executed"},
+    "pages_opened": {"page_opened", "page", "open", "page_read"},
+    "stuffed_queries_rejected": {"stuffed_query_rejected",
+                                 "stuffed_rejected", "intake_rejected"},
+    "provisional_claims": {"provisional_claim", "provisional"},
+}
+
+
+def _round_log_entries(data, problems):
+    text = data.decode("utf-8", errors="replace").strip()
+    if not text:
+        problems.append("round_log artifact is empty (no search "
+                        "evidence; counts cannot be computed)")
+        return []
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    if isinstance(parsed, list):
+        return [e for e in parsed if isinstance(e, dict)]
+    entries = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            problems.append("round_log artifact has a non-JSON line "
+                            "(round_log is JSONL; counts cannot be "
+                            "computed from prose)")
+            return []
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries
+
+
+def _computed_counts(entries):
+    computed = {field: 0 for field in DIAGNOSTIC_COUNTS}
+    for entry in entries:
+        kind = str(entry.get("kind") or entry.get("type")
+                   or entry.get("event") or "").strip().lower()
+        for field, kinds in ROUND_LOG_KINDS.items():
+            if kind in kinds:
+                computed[field] += 1
+    return computed
+
+
+def _check_round_log(event, counts, base_dir, problems):
+    round_log = event.get("round_log")
+    if not isinstance(round_log, dict) or not _artifact_ok(
+            {"artifact": round_log}):
+        problems.append(
+            "search_diagnostic without round_log artifact path+sha256 "
+            "(search counts are computed from the round_log artifact; "
+            "hand-filled diagnostic counts do not pass)")
+        return
+    data = _open_artifact({"artifact": round_log}, base_dir, problems,
+                          "round_log")
+    if data is None:
+        return
+    entries = _round_log_entries(data, problems)
+    if not entries:
+        if not any("round_log" in problem for problem in problems):
+            problems.append("round_log artifact has no entries "
+                            "(downloaded or part-read, never run)")
+        return
+    computed = _computed_counts(entries)
+    for field in DIAGNOSTIC_COUNTS:
+        if counts.get(field) != computed[field]:
+            problems.append(
+                f"search_diagnostic {field}={counts.get(field)!r} does "
+                f"not match round_log computed count {computed[field]} "
+                "(search counts are computed from the round_log "
+                "artifact, never hand-filled)")
+        if field in event and event[field] != computed[field]:
+            problems.append(
+                f"search_diagnostic ledger {field} does not match "
+                "round_log computed count")
+    if computed["searches"] < 1 or computed["pages_opened"] < 1:
+        problems.append(
+            "round_log shows zero searches/pages opened "
+            "(downloaded or part-read, never run: not loaded)")
 
 
 def _diagnostic_counts(event, counts, problems):
@@ -769,6 +873,220 @@ def _candidate_treatment(entry, problems):
             f"comparison candidate {entry.get('candidate')} "
             "without artifact path+sha256")
     return treatment
+
+
+FORBIDDEN_PACKET_KEYS = {
+    "rationale", "preference", "preferences", "prior_score",
+    "prior_scores", "score", "scores", "incumbent", "verdict",
+    "recommendation", "recommended", "selected", "selection",
+    "generator", "author", "orchestrator_verdict", "exposure",
+}
+DESIGN_TYPES = {"letterform", "monogram", "wordmark-led", "wordmark",
+                "abstract", "pictorial", "emblem", "seal",
+                "negative-space", "combination", "hybrid"}
+
+
+def _packet_forbidden_keys(node, found):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if str(key).strip().lower() in FORBIDDEN_PACKET_KEYS:
+                found.add(str(key).strip().lower())
+            _packet_forbidden_keys(value, found)
+    elif isinstance(node, list):
+        for item in node:
+            _packet_forbidden_keys(item, found)
+    return found
+
+
+def _check_blind_judges(events, problems, base_dir, comparison):
+    packets = [(i, e) for i, e in enumerate(events)
+               if e.get("kind") == "judge_packet"]
+    if not packets:
+        problems.append(
+            "judge_packet missing (judges verdict only from blind "
+            "packets; an unpacketed verdict is not blind judging)")
+        return
+    candidate_ids = {c.get("candidate") for c in
+                     (comparison or {}).get("candidates", [])}
+    for packet_at, packet in packets:
+        _check_one_packet(events, problems, base_dir, packet_at,
+                          packet, candidate_ids)
+
+
+def _check_one_packet(events, problems, base_dir, packet_at, packet,
+                      candidate_ids):
+    judge = str(packet.get("judge", "")).strip()
+    if not judge or judge.lower() in SELF_ACCEPTORS:
+        problems.append(
+            "judge_packet judge missing or is the orchestrator/"
+            "generator (blind judge must be a separate seat)")
+    if packet.get("blind") is not True:
+        problems.append(
+            "judge_packet not marked blind (blind judge packet "
+            "enforcement: blind=true with stripped fields)")
+    if not _artifact_ok(packet):
+        problems.append("judge_packet without artifact path+sha256")
+        return
+    data = _open_artifact(packet, base_dir, problems, "judge_packet")
+    if data is None:
+        return
+    try:
+        content = json.loads(data.decode("utf-8"))
+    except ValueError:
+        problems.append("judge_packet artifact is not JSON")
+        return
+    leaked = _packet_forbidden_keys(content, set())
+    if leaked:
+        problems.append(
+            f"judge_packet leaks stripped fields {sorted(leaked)} "
+            "(blind packet carries candidates and criteria only; "
+            "rationale/preference/prior scores/incumbent/verdict "
+            "never cross to the judge)")
+    packet_candidates = content.get("candidates") \
+        if isinstance(content, dict) else None
+    if candidate_ids:
+        ids = {c.get("candidate") if isinstance(c, dict) else c
+               for c in packet_candidates or []}
+        if ids != candidate_ids:
+            problems.append(
+                "judge_packet candidates do not match the comparison "
+                "candidates (judge verdicts the same shortlist that "
+                "is compared and selected from)")
+    _check_judge_verdict(events, problems, packet_at, packet, judge)
+
+
+def _check_judge_verdict(events, problems, packet_at, packet, judge):
+    verdict_at = _index(
+        events, lambda e: e.get("kind") == "judge_verdict"
+        and str(e.get("judge", "")).strip() == judge)
+    if verdict_at is None or verdict_at < packet_at:
+        problems.append(
+            "judge_verdict missing or recorded before its blind "
+            "judge_packet (verdict follows the packet, never precedes)")
+        return
+    verdict = events[verdict_at]
+    packet_sha = (packet.get("artifact") or {}).get("sha256")
+    if verdict.get("packet_sha256") != packet_sha:
+        problems.append(
+            "judge_verdict packet_sha256 does not bind to the blind "
+            "judge_packet artifact (verdict must name the packet it "
+            "judged)")
+    if not (verdict.get("verdict") or verdict.get("ranking")):
+        problems.append("judge_verdict carries no verdict/ranking")
+    select_at = _index(events, lambda e: e.get("kind") == "selection")
+    if select_at is not None and verdict_at > select_at:
+        problems.append(
+            "judge_verdict recorded after selection (blind judging "
+            "precedes Approver selection)")
+
+
+def _check_design_type(events, problems, base_dir, through_idx,
+                       comparison):
+    required = through_idx is None or through_idx >= 4
+    if not required:
+        return
+    room_at = _index(events, lambda e: e.get("kind")
+                     == "design_type_room")
+    if room_at is None:
+        problems.append(
+            "design_type_room missing (design-type fidelity gate: "
+            "search the design type before generating; >=3 types or "
+            "a recorded Approver constraint, chosen type, homework "
+            "artifact, before G4)")
+        return
+    room = events[room_at]
+    g4_at = _gate_index(events, "G4")
+    if g4_at is not None and room_at > g4_at:
+        problems.append(
+            "design_type_room after G4 (design-type homework feeds "
+            "convergence; it does not follow it)")
+    _check_design_room_fields(room, problems, base_dir)
+    if through_idx is None:
+        _check_candidate_design_types(room, comparison, problems)
+        _check_type_fit_cold_read(events, problems)
+
+
+def _check_design_room_fields(room, problems, base_dir):
+    types = room.get("types_considered")
+    distinct = {str(t).strip().lower() for t in types or []
+                if str(t).strip()}
+    unknown = distinct - DESIGN_TYPES
+    if unknown:
+        problems.append(
+            f"design_type_room types outside the taxonomy "
+            f"{sorted(unknown)} (letterform/monogram, wordmark-led, "
+            "abstract, pictorial, emblem/seal, negative-space, "
+            "combination, hybrid)")
+    if len(distinct) < 3 and not (
+            room.get("constraint")
+            and _approver_named(room, "constraint_by")):
+        problems.append(
+            "design_type_room considered fewer than 3 types without "
+            "a recorded Approver constraint (design-type fidelity: "
+            ">=3 types or Approver constraint)")
+    chosen = str(room.get("chosen_type", "")).strip().lower()
+    if chosen not in DESIGN_TYPES:
+        problems.append(
+            "design_type_room chosen_type missing or outside the "
+            "taxonomy")
+    if chosen == "hybrid" and not room.get("hybrid_method"):
+        problems.append(
+            "design_type_room hybrid without hybrid_method "
+            "(hybrid candidates declare how types combine)")
+    if distinct and chosen in DESIGN_TYPES and chosen not in distinct \
+            and chosen != "hybrid":
+        problems.append(
+            "design_type_room chosen_type was not among the types "
+            "considered (choice comes from the homework, not after)")
+    if not _artifact_ok(room):
+        problems.append(
+            "design_type_room without homework artifact path+sha256")
+    else:
+        _open_artifact(room, base_dir, problems, "design_type_room")
+
+
+def _check_candidate_design_types(room, comparison, problems):
+    chosen = str(room.get("chosen_type", "")).strip().lower()
+    components = {str(t).strip().lower()
+                  for t in room.get("hybrid_components") or []}
+    allowed = components | {chosen} if chosen == "hybrid" else {chosen}
+    for entry in (comparison or {}).get("candidates", []):
+        design_type = str(entry.get("design_type", "")).strip().lower()
+        if not design_type:
+            problems.append(
+                f"comparison candidate {entry.get('candidate')} "
+                "without design_type (design-type fidelity gate: "
+                "every candidate declares its type)")
+        elif design_type not in allowed:
+            problems.append(
+                f"comparison candidate {entry.get('candidate')} "
+                f"design_type {design_type!r} does not match the "
+                f"design-type room choice {chosen!r} (candidates "
+                "match the room choice at equal fidelity, or the "
+                "room re-runs)")
+
+
+def _check_type_fit_cold_read(events, problems):
+    read_at = _index(events, lambda e: e.get("kind")
+                     == "type_fit_cold_read")
+    if read_at is None:
+        problems.append(
+            "type_fit_cold_read missing (design-type fidelity gate: "
+            "cold reader confirms the mark reads as its chosen type "
+            "before selection)")
+        return
+    read = events[read_at]
+    if read.get("result") != "pass":
+        problems.append("type_fit_cold_read did not pass")
+    reader = str(read.get("reader", "")).strip()
+    if not reader or reader.lower() in SELF_ACCEPTORS:
+        problems.append(
+            "type_fit_cold_read reader missing or is the "
+            "orchestrator/generator (cold read is a separate seat)")
+    select_at = _index(events, lambda e: e.get("kind") == "selection")
+    if select_at is not None and read_at > select_at:
+        problems.append(
+            "type_fit_cold_read recorded after selection")
 
 
 def _check_picker_selection(events, problems, comparison, provisional):
@@ -1024,12 +1342,16 @@ def validate(events, through=None, base_dir="."):
     _check_artifact_gates(events, problems, through_idx)
     _check_depth(events, problems, through_idx)
     _check_search(events, problems, capabilities, base_dir, through_idx)
+    if through_idx is not None:
+        _check_design_type(events, problems, base_dir, through_idx, None)
     if through_idx is not None and through_idx >= 5:
         _artifact_colours(events, base_dir, problems)
     if through_idx is None:
         _check_checkers(events, base_dir, problems)
         provisional = bool(_required_scope_tokens(capabilities, handoff))
         comparison = _check_comparison(events, problems)
+        _check_design_type(events, problems, base_dir, None, comparison)
+        _check_blind_judges(events, problems, base_dir, comparison)
         _check_picker_selection(events, problems, comparison, provisional)
         _check_proofs(events, problems)
         _check_fonts(events, problems)

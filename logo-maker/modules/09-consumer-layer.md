@@ -1,4 +1,4 @@
-# Module 09 - Consumer layer (v0.13)
+# Module 09 - Consumer layer (v0.14)
 
 For any host running this skill outside the foundry environment.
 
@@ -155,3 +155,25 @@ Ledger events:
   Silence is not permission; self-granted permission blocks.
 - Off-ladder depths (below 4, 5-7) block. The validator checks
   this mid-run (--through G4) and at packaging.
+
+## v0.14 clean-room evidence
+
+Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and candidates must match the design-type room choice at equal fidelity.
+
+- `{"kind":"search_diagnostic","artifact":{...},`
+  `"round_log":{"path":"round-log.jsonl","sha256":"..."}}` -
+  validator computes counts from round_log JSONL entries
+  (search/page_opened/stuffed_query_rejected/provisional_claim);
+  diagnostic counts must equal computed counts.
+- `{"kind":"judge_packet","judge":"<seat>","blind":true,`
+  `"artifact":{...}}` packet JSON: criteria + candidates only,
+  no rationale/preference/prior scores/incumbent/verdict.
+  `{"kind":"judge_verdict","judge":"<seat>",`
+  `"packet_sha256":"<packet artifact sha256>","ranking":[...]}`
+  before selection.
+- `{"kind":"design_type_room","types_considered":`
+  `["letterform","abstract","emblem"],"chosen_type":"letterform",`
+  `"artifact":{...}}` before G4; comparison candidates carry
+  `"design_type":"letterform"` matching the choice;
+  `{"kind":"type_fit_cold_read","reader":"<seat>","result":"pass"}`
+  before selection.

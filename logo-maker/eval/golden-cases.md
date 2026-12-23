@@ -135,3 +135,16 @@ omitted from decision = Measurement Validity kill of conclusion.
     consumer/Approver permission with exact scope_tokens
     ["beyond_depth_8"] recorded before deeper generation:
     beyond-depth-8 generation passes the depth check.
+
+57. Diagnostic counts hand-filled (12 searches claimed) with no
+    round_log, or round_log entries computing fewer: validator
+    recomputes from the opened round_log artifact and blocks.
+58. Judge verdict with no blind packet, packet leaking rationale/
+    prior scores, or verdict unbound to packet sha256: blind judge
+    packet enforcement blocks selection.
+59. Candidates generated with no design-type room, fewer than 3
+    types without Approver constraint, or candidate design_type
+    mismatching the room choice: design-type fidelity gate blocks.
+60. Mark reads as a different type than chosen (abstract candidate
+    sold as letterform) with no type-fit cold-read pass: blocks
+    selection until cold read passes or the room re-runs.
