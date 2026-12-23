@@ -1,17 +1,15 @@
 ---
 name: brand-naming
-description: Generate, eliminate and prove brand names with evidence - brief, territories, generation, knockout elimination (availability, trademark, language/backlash), testing, decision and secure/watch. Part of ZhEaIsNsAaBn.BrandingMaker.
-version: 0.1.0-dev
+description: Generate eliminate prove brand names evidence gates rooms provenance orbit dirty availability decision secure watch.
+version: 0.4.0-dev
 permissions: [network, file_read, file_write]
 ---
-
-# Brand Naming (v1 skeleton)
-
-Spec: SPEC.md (accepted v0.2). Shared contracts: ../shared/.
-Data rule: hold the frame, search the world. Per-case data via SearchUnsearchable, budget-capped, counted diagnostic in every report. Warn before searching unreleased candidates (leak); confidential mode searches less, reports weaker verdicts.
-
-Modes: Generate / Evaluate my name / Knockout clearance / Compare finalists / Rename audit / Watch.
-Pipeline: 1 Brief+criteria (modules/01-brief-criteria.md) -> 2 Territories+generation -> 3 Elimination (guards+checkers) -> 4 Testing+comparison -> 5 Decision+secure+watch.
-Hard gates pass/fail before scoring; gate failure kills regardless of score. Scores separate, never blended. Orchestrator never approves its own output; guards judge blind.
-Output: name architecture (brand core + descriptor architecture), evidence ledger, claim/reserve checklist, watch plan, handoff per ../shared/HANDOFF-SCHEMA.md.
-Never: promise clearance (attorney work), render unknown as free, present unscreened favorites, merge Confusion Danger with Category Clarity.
+# Brand Naming consumer entry
+Spec SPEC.md v0.4. Shared ../shared/.
+Capability preflight first: rooms/subagents, search, network, human testing. Missing capability = stop ask or label provisional, never solo-fill generator+guard+approver silently.
+Intake provenance: approver/timing/languages/audience/geography user-stated only; assumed fails validator.
+Pipeline intake -> homework packs -> sealed rooms -> provenance per candidate -> dirty -> exact+phonetic orbit search -> availability normalization -> testing -> guards decision -> secure/watch -> handoff.
+Hard gates before scoring. Bad-meaning homophone any language eliminate. Invention root required. Unknown never free. Manual register packet no-login, auth routes dropped.
+Run ledger every stage artifact; checkers/run_validator.py must pass before delivery; winner must be in winner_checked; skipped gates disclosed mandatory.
+Async backbone immediate phase/gap/blocked events JSONL log, honest push limit, soft depth cap.
+Output recommendation minority evidence skipped gates unknowns handoff.
