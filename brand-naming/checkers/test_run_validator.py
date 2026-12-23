@@ -9,7 +9,7 @@ class TestRunValidator(unittest.TestCase):
 
     def test_assumed(self):
         stages = {
-            name: {}
+            name: {"artifact": "x", "timestamp": "2026-12-23"}
             for name in [
                 "homework",
                 "rooms",
@@ -21,7 +21,7 @@ class TestRunValidator(unittest.TestCase):
                 "skipped_gates_disclosure",
             ]
         }
-        stages["intake"] = {
+        stages["intake"] = {"artifact": "x", "timestamp": "2026-12-23",
             "approver": {"source": "assumed"},
             "timing": {"source": "user-stated"},
         }

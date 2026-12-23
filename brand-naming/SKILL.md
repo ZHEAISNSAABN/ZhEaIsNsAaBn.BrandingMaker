@@ -13,3 +13,5 @@ Hard gates before scoring. Bad-meaning homophone any language eliminate. Inventi
 Run ledger every stage artifact; checkers/run_validator.py must pass before delivery; winner must be in winner_checked; skipped gates disclosed mandatory.
 Async backbone immediate phase/gap/blocked events JSONL log, honest push limit, soft depth cap.
 Output recommendation minority evidence skipped gates unknowns handoff.
+
+SearchUnsearchable fetch: private org repo ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Dev branch, authorized access only; preflight verifies presence, absent = provisional. Intake.py invocation artifact required, SPEC attestation artifact required.

@@ -17,8 +17,15 @@ def validate(run):
     errors = []
     stages = run.get("stages", {})
     for stage in REQUIRED:
-        if stage not in stages:
+        entry = stages.get(stage)
+        if entry is None:
             errors.append(f"missing stage {stage}")
+        elif not isinstance(entry, dict) or not entry.get("artifact"):
+            errors.append(f"stage {stage} missing artifact")
+        elif not entry.get("timestamp"):
+            errors.append(f"stage {stage} missing timestamp")
+        elif entry.get("status") == "degraded" and run.get("label") != "provisional":
+            errors.append(f"degraded stage {stage} requires provisional")
     intake = stages.get("intake", {})
     for field in ("approver", "timing"):
         value = intake.get(field, {})
