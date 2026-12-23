@@ -17,11 +17,24 @@ def full_events():
             "network": True, "tools": True, "human_approver": True}},
         {"kind": "handoff", "approved": True},
     ]
-    raw += [{"kind": "gate", "gate": g, "status": "pass",
-             "artifact": {"path": f"artifacts/{g}.md", "sha256": SHA}}
-            for g in ["G0", "G1", "G2", "G3", "G4", "G5", "G6"]]
+    def gate(g):
+        return {"kind": "gate", "gate": g, "status": "pass",
+                "artifact": {"path": f"artifacts/{g}.md", "sha256": SHA}}
+
+    def artifact(kind, **extra):
+        return dict({"kind": kind,
+                     "artifact": {"path": f"artifacts/{kind}.md",
+                                  "sha256": SHA}}, **extra)
+
+    raw += [gate("G0"), gate("G1"), gate("G2"),
+            artifact("brief_signoff", signed_by="Hassan"),
+            gate("G3"), artifact("moodboard"), gate("G4"),
+            artifact("palette"), gate("G5"),
+            artifact("construction_record", candidate="A"), gate("G6")]
     raw += [
-        {"kind": "checker", "name": "contrast", "value": 4.5},
+        {"kind": "checker", "name": "contrast", "value": 3.4,
+         "pairs": [{"fg": "ink", "bg": "ground", "value": 4.5},
+                   {"fg": "accent", "bg": "ground", "value": 3.4}]},
         {"kind": "checker", "name": "cvd", "value": 3.4},
         {"kind": "size_proof", "px": 16,
          "artifact": {"path": "proof/16.png", "sha256": SHA}},
@@ -120,6 +133,80 @@ class GateValidatorTest(unittest.TestCase):
         events = full_events()
         events[3]["artifact"]["path"] = "artifacts/tampered.md"
         self.assertTrue(any("hash chain" in p for p in validate(events)))
+
+    def test_provisional_without_acceptance_blocks(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        problems = validate(rechain(events))
+        self.assertTrue(any("not permission" in p for p in problems))
+
+    def test_provisional_acceptance_by_approver_clears_stop(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "Hassan",
+                          "scope": "concept exploration only",
+                          "seq": 0, "ts": "2026-12-23T07:59:00+02:00"})
+        for i, e in enumerate(events):
+            e["seq"] = i + 1
+            e["ts"] = f"2026-12-23T08:{i:02d}:00+02:00"
+        problems = validate(rechain(events))
+        self.assertFalse(any("not permission" in p for p in problems))
+        self.assertTrue(any("kit packaging blocked" in p
+                            for p in problems))
+
+    def test_self_granted_provisional_blocks(self):
+        events = full_events()
+        events[1]["capabilities"]["search"] = False
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "consumer", "scope": "all",
+                          "seq": 0, "ts": "2026-12-23T07:59:00+02:00"})
+        for i, e in enumerate(events):
+            e["seq"] = i + 1
+            e["ts"] = f"2026-12-23T08:{i:02d}:00+02:00"
+        self.assertTrue(any("self-grant" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_brief_signoff_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "brief_signoff"]
+        self.assertTrue(any("brief sign-off" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_moodboard_palette_construction_block(self):
+        for kind in ("moodboard", "palette", "construction_record"):
+            events = [e for e in full_events() if e["kind"] != kind]
+            self.assertTrue(any(kind in p
+                                for p in validate(rechain(events))), kind)
+
+    def test_contrast_without_pairs_blocks(self):
+        events = full_events()
+        for e in events:
+            if e.get("name") == "contrast":
+                e.pop("pairs")
+        self.assertTrue(any("all-pairs" in p
+                            for p in validate(rechain(events))))
+
+    def test_contrast_false_pass_claim_blocks(self):
+        events = full_events()
+        for e in events:
+            if e.get("name") == "contrast":
+                e["value"] = 4.5
+                e["pairs"].append(
+                    {"fg": "red", "bg": "blue", "value": 1.8})
+        problems = validate(rechain(events))
+        self.assertTrue(any("false pass" in p for p in problems))
+        self.assertTrue(any("red on blue" in p for p in problems))
+
+    def test_mid_run_through_g2_passes_early(self):
+        events = full_events()[:6]
+        self.assertEqual(validate(rechain(events), through="G2"), [])
+
+    def test_mid_run_through_g3_without_signoff_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "brief_signoff"]
+        problems = validate(rechain(events), through="G3")
+        self.assertTrue(any("brief sign-off" in p for p in problems))
 
 
 if __name__ == "__main__":

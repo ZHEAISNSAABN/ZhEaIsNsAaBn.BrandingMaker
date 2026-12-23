@@ -464,3 +464,42 @@ fonts claimed open-licence but unnamed; preview stopped at 32px.
   before packaging; 32px-only preview blocks.
 - Provisional rule, identical wording root and logo package:
   Provisional handoff: concept exploration allowed, kit packaging blocked.
+
+## v0.11 amendment - provisional acceptance and mid-run gates (2026-12-23)
+
+Born from consumer run 3 (Clumslash): the consumer treated
+"provisional" as permission to continue when the skill says stop and
+ask; validators only blocked final delivery, so nothing stopped the
+run earlier. Brief was written without Approver sign-off, moodboard
+was one screenshot, no palette file or construction record, and a
+contrast pass claim covered only tested pairs (red on blue ~1.8
+untested). This amendment moves enforcement mid-run.
+
+- Provisional is a state, not permission: provisional/degraded work
+  requires explicit Approver acceptance recorded in the ledger before
+  proceeding; silence is not acceptance. Any provisional trigger
+  (unapproved handoff, missing capability, degraded mode) stops the
+  run at preflight until a provisional_acceptance event naming the
+  Approver and the accepted scope is recorded. The consumer cannot
+  self-grant provisional; acceptance after work started is a backfill
+  and blocks. Identical wording root and logo package:
+  Provisional is a state, not permission: provisional/degraded work
+  requires explicit Approver acceptance recorded in the ledger before
+  proceeding; silence is not acceptance. Provisional handoff: concept
+  exploration allowed, kit packaging blocked.
+- Brief sign-off stop: no divergence or generation before a
+  brief_signoff event by the named Approver with the signed brief
+  artifact (path + sha256), recorded before G3. A brief the consumer
+  wrote alone is unsigned however complete it looks.
+- Mid-run artifact gates, checked at the stage not at delivery:
+  moodboard artifact (specimens, take/avoid) before G4, palette
+  artifact (full palette system, not colour names) before G5,
+  construction_record per candidate before G6. Missing or late
+  artifacts block at that gate.
+- Validator runs at every gate: `gate_validator.py --through Gx`
+  after each gate; a block there stops the run there. Final-delivery
+  validation alone is a process breach.
+- All-pairs contrast: the contrast checker event lists every
+  foreground/background pair in the mark and lockup with its value;
+  the declared value is the worst pair. A pass claim over untested
+  pairs, or a declared value above the worst tested pair, blocks.

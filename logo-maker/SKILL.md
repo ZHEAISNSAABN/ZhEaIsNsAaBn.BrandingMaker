@@ -1,10 +1,10 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.10.0
+version: 0.11.0
 ---
 
-## Consumer entrypoint (read first, v0.9)
+## Consumer entrypoint (read first, v0.11)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -12,10 +12,14 @@ version: 0.10.0
    before any generation. Missing capability = degraded mode, never silent
    solo-fill.
 3. Logo work requires the inbound handoff (approved name, meaning
-   hierarchy, knockout status, forbidden meanings) or an explicit
-   provisional label recorded in the ledger. Provisional handoff: concept exploration allowed, kit packaging blocked.
-4. Every stage writes ledger events; packaging is blocked until
-   `tools/gate_validator.py` passes on the ledger.
+   hierarchy, knockout status, forbidden meanings). Provisional is a state, not permission: provisional/degraded work requires explicit Approver acceptance recorded in the ledger before proceeding; silence is not acceptance. Provisional handoff: concept exploration allowed, kit packaging blocked.
+   No acceptance recorded = stop and ask; do not generate.
+4. Stop points are mid-run, not delivery: brief sign-off by the
+   Approver before G3/generation, moodboard artifact before G4,
+   palette artifact before G5, construction record per candidate
+   before G6. Run `tools/gate_validator.py --through Gx` after every
+   gate and stop where it blocks. Packaging is blocked until the
+   full validator passes, including all-pairs contrast.
 5. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 

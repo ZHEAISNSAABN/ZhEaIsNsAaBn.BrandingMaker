@@ -1,4 +1,4 @@
-# Module 09 - Consumer layer (v0.9)
+# Module 09 - Consumer layer (v0.11)
 
 For any host running this skill outside the foundry environment.
 
@@ -50,3 +50,33 @@ Gate pass: `{"kind":"gate","gate":"G0","status":"pass","artifact":{"path":"...",
 Font: `{"kind":"font","family":"...","licence":"OFL-1.1","source":"..."}`.
 Size proofs: `{"kind":"size_proof","px":16,"artifact":{...}}` and px 32.
 Provisional handoff: concept exploration allowed, kit packaging blocked.
+
+## v0.11 provisional acceptance and mid-run gates
+
+Provisional is a state, not permission: provisional/degraded work
+requires explicit Approver acceptance recorded in the ledger before
+proceeding; silence is not acceptance. Provisional handoff: concept
+exploration allowed, kit packaging blocked.
+
+Stop-and-ask triggers: unapproved handoff, any missing capability,
+any degraded mode. Before any gate/generation event, record:
+`{"kind":"provisional_acceptance","accepted_by":"<Approver name>","scope":"<what was accepted>"}`
+Self-granted acceptance (consumer/model/agent) blocks. No acceptance
+= stop after preflight and ask; generation is not allowed.
+
+Mid-run stops, validator-enforced at the stage:
+- `{"kind":"brief_signoff","signed_by":"<Approver>","artifact":{...}}`
+  before G3 and before any generation/candidate event.
+- `{"kind":"moodboard","artifact":{...}}` before G4.
+- `{"kind":"palette","artifact":{...}}` before G5.
+- `{"kind":"construction_record","candidate":"A","artifact":{...}}`
+  before G6, one per candidate.
+Run `python3 tools/gate_validator.py --through Gx run-ledger.jsonl`
+after every gate; exit 1 there means stop there, not continue and
+disclose at delivery.
+
+All-pairs contrast: checker event carries every pair tested:
+`{"kind":"checker","name":"contrast","value":3.4,"pairs":[`
+`{"fg":"ink","bg":"ground","value":4.5},`
+`{"fg":"accent","bg":"ground","value":3.4}]}`
+Declared value = worst pair. Untested pairs = no pass claim.
