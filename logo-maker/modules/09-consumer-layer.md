@@ -1,4 +1,4 @@
-# Module 09 - Consumer layer (v0.18)
+# Module 09 - Consumer layer (v0.20)
 
 For any host running this skill outside the foundry environment.
 
@@ -373,3 +373,32 @@ Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
   picker events, provisional state, and round_log, and a
   claimed flag disagreeing with the computed value blocks.
   Record the evidence; let the validator compute the flag.
+
+## v0.19 SearchUnsearchable 2.3.4 adoption
+
+Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
+
+round_log shapes: {"type":"event","kind":"attestation",
+"skill_version":"2.3.4","expected_version":"2.3.4"},
+queries carry "intake_gate":"passed", and
+{"type":"event","kind":"sections_read","sections":[...core...]}.
+Validator recomputes all three floors and claimed summary fields;
+stale/missing attestation, missing intake, or unread core
+sections block as provisional. Fetch Prod 23b3c5fe.
+
+## v0.20 SearchUnsearchable 2.3.5 adoption
+
+Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
+
+round_log shapes: attestation carries
+"audience":"ai_consumer" for logo runs (structured fields, no
+picker/presentation event, no human_summary), or "human" plus
+{"type":"event","kind":"human_summary",
+"conclusions_status":"verified|supported|provisional",
+"next_step":"<step and owner>"}. sections_read includes
+phase_5. Validator recomputes the human_conclusion and
+presentation_contract floors and claimed summary fields
+audience, human_summary_present, conclusions_status,
+audience_problems; undeclared audience, an ai_consumer picker,
+or a human round without its summary blocks as provisional.
+Fetch Prod d1231012.
