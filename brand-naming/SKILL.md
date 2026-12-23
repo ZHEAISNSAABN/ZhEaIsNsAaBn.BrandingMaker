@@ -6,7 +6,7 @@ permissions: [network, file_read, file_write]
 ---
 # Brand Naming consumer entry
 Spec SPEC.md v0.4. Shared ../shared/.
-Capability preflight first: rooms/subagents, search, network, human testing. Missing capability = stop ask or label provisional, never solo-fill generator+guard+approver silently.
+Capability preflight first: rooms/subagents, search, network, human testing. Missing capability: STOP and ask Approver; provisional only after Approver explicit acceptance recorded, never self-granted, never solo-fill.
 Intake provenance: approver/timing/languages/audience/geography user-stated only; assumed fails validator.
 Pipeline intake -> homework packs -> sealed rooms -> provenance per candidate -> dirty -> exact+phonetic orbit search -> availability normalization -> testing -> guards decision -> secure/watch -> handoff.
 Hard gates before scoring. Bad-meaning homophone any language eliminate. Invention root required. Unknown never free. Manual register packet no-login, auth routes dropped.
