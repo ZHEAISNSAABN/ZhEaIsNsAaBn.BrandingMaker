@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.2.0-dev
+version: 0.1.0-dev
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
@@ -15,4 +15,6 @@ Async backbone events JSONL log honest push limit. Print accepted ideas in chat 
 
 Provisional is a state, not permission: provisional/degraded work requires explicit Approver acceptance recorded in the ledger before proceeding; silence is not acceptance. Provisional handoff: concept exploration allowed, kit packaging blocked.
 
-Decision picker (shared): one decision per picker; every option carries a label, its trade-off in one line, and the recommendation marked on exactly one option; use the host native picker when available, otherwise a numbered list with the same fields; provisional/degraded state is visible on the picker itself, never only in surrounding prose. Approval scope is exact: accepting the brief accepts only the brief; it is not acceptance of subagents-off, provisional work, or kit packaging, and each of those needs its own recorded acceptance naming that exact scope. Search claims require the SearchUnsearchable diagnostic artifact (searches, pages opened, stuffed queries rejected, provisional claims counts, with hash); downloaded or part-read is not loaded, web search is not a substitute, and without the diagnostic the run is labelled provisional. Claiming SearchUnsearchable loaded without the diagnostic is a hard disclosure failure.
+Rich picker contract: Approver picks label+trade-off+recommendation, host native picker else numbered list, provisional status above picker, one decision per picker, no host tool named. Approval scope exact recorded. SearchUnsearchable counted diagnostic artifact or provisional; false loaded claim hard disclosure failure.
+
+SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod, verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked.
