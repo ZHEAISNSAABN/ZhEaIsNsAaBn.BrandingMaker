@@ -39,3 +39,14 @@ passing validator run recorded in the ledger is a process breach.
 
 List every gate/seat: done / degraded (how) / skipped (why) / unknown.
 Name missing capabilities plainly. Never bury degradation in prose.
+
+## v0.10 ledger requirements
+
+Every event: `seq` strictly increasing, `ts` ISO-8601 non-decreasing,
+`hash` chain (see tools/gate_validator.py event_hash). Before G0:
+`{"kind":"spec_attestation","spec_version":"0.10","spec_sha256":"<sha256 of SPEC.md read>"}`.
+Gate pass: `{"kind":"gate","gate":"G0","status":"pass","artifact":{"path":"...","sha256":"..."}}`
+(degraded/skipped status never satisfies a gate).
+Font: `{"kind":"font","family":"...","licence":"OFL-1.1","source":"..."}`.
+Size proofs: `{"kind":"size_proof","px":16,"artifact":{...}}` and px 32.
+Provisional handoff: concept exploration allowed, kit packaging blocked.

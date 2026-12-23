@@ -1,7 +1,7 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.9.0
+version: 0.10.0
 ---
 
 ## Consumer entrypoint (read first, v0.9)
@@ -13,8 +13,7 @@ version: 0.9.0
    solo-fill.
 3. Logo work requires the inbound handoff (approved name, meaning
    hierarchy, knockout status, forbidden meanings) or an explicit
-   provisional label recorded in the ledger. Provisional name = provisional
-   logo, never an identity kit.
+   provisional label recorded in the ledger. Provisional handoff: concept exploration allowed, kit packaging blocked.
 4. Every stage writes ledger events; packaging is blocked until
    `tools/gate_validator.py` passes on the ledger.
 5. Final report must include the skipped-gates disclosure (module 09).
@@ -87,3 +86,7 @@ families one line each with kill reason. See SPEC v0.8.
 v0.9: Consumer layer - frontmatter entrypoint, capability preflight,
 degraded modes, run-ledger gate validator blocking packaging, skipped-gates
 disclosure. See SPEC v0.9 and modules/09-consumer-layer.md.
+
+v0.10: Validator semantics - artifact+timestamp gate checks, SPEC
+attestation before G0, hash-chained ledger, named font licence,
+16px+32px size proofs. See SPEC v0.10.
