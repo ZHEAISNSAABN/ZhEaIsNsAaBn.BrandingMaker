@@ -733,13 +733,34 @@ def _check_diagnostic(events, diag_at, base_dir, problems):
     _check_round_log(event, counts, base_dir, problems)
 
 
-ROUND_LOG_KINDS = {
-    "searches": {"search", "search_executed", "query", "query_executed"},
-    "pages_opened": {"page_opened", "page", "open", "page_read"},
-    "stuffed_queries_rejected": {"stuffed_query_rejected",
-                                 "stuffed_rejected", "intake_rejected"},
-    "provisional_claims": {"provisional_claim", "provisional"},
-}
+# Canonical SearchUnsearchable round_log schema: type is query, page,
+# or event; kind is a subfield (query: text/image/chart; event kinds
+# include provisional). Aliases mirror round_log.py normalize_event.
+ROUND_LOG_TYPE_ALIASES = {"text": "query", "search": "query",
+                          "open": "page"}
+ROUND_LOG_KIND_ALIASES = {"text": "query", "search": "query",
+                          "image": "query", "chart": "query",
+                          "page": "page", "open": "page"}
+ROUND_LOG_EVENT_KINDS = {"phase", "gap", "provisional", "blocked",
+                         "saturation", "depth_override"}
+STUFFED_REJECTED_KINDS = {"stuffed_query_rejected",
+                          "stuffed_rejected", "intake_rejected"}
+
+
+def _round_log_type(entry):
+    raw_type = str(entry.get("type", "")).strip().lower()
+    raw_kind = str(entry.get("kind", "")).strip().lower()
+    if raw_type in ("query", "page", "event"):
+        return raw_type, raw_kind
+    if raw_type in ROUND_LOG_TYPE_ALIASES:
+        return ROUND_LOG_TYPE_ALIASES[raw_type], raw_kind
+    if raw_type in ROUND_LOG_EVENT_KINDS:
+        return "event", raw_type
+    if raw_kind in ROUND_LOG_KIND_ALIASES:
+        return ROUND_LOG_KIND_ALIASES[raw_kind], raw_kind
+    if raw_kind in ROUND_LOG_EVENT_KINDS:
+        return "event", raw_kind
+    return raw_type, raw_kind
 
 
 def _round_log_entries(data, problems):
@@ -774,11 +795,17 @@ def _round_log_entries(data, problems):
 def _computed_counts(entries):
     computed = {field: 0 for field in DIAGNOSTIC_COUNTS}
     for entry in entries:
-        kind = str(entry.get("kind") or entry.get("type")
-                   or entry.get("event") or "").strip().lower()
-        for field, kinds in ROUND_LOG_KINDS.items():
-            if kind in kinds:
-                computed[field] += 1
+        entry_type, kind = _round_log_type(entry)
+        if entry_type == "query":
+            computed["searches"] += 1
+        elif entry_type == "page":
+            if str(entry.get("status") or "opened").strip().lower() \
+                    == "opened":
+                computed["pages_opened"] += 1
+        elif entry_type == "event" and kind == "provisional":
+            computed["provisional_claims"] += 1
+        if kind in STUFFED_REJECTED_KINDS:
+            computed["stuffed_queries_rejected"] += 1
     return computed
 
 
