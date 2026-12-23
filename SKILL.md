@@ -18,3 +18,4 @@ Provisional is a state, not permission: provisional/degraded work requires expli
 Rich picker contract: Approver picks label+trade-off+recommendation, host native picker else numbered list, provisional status above picker, one decision per picker, no host tool named. Approval scope exact recorded. SearchUnsearchable counted diagnostic artifact or provisional; false loaded claim hard disclosure failure.
 
 SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod, verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked.
+Depth rule: start depth 4; if ideas weak/no good ideas, go deeper to depth 8 automatically; if still no good ideas, say plainly to consumer and ask permission before more depth beyond 8. Saturation stop applies.
