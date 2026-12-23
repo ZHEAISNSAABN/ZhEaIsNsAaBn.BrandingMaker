@@ -72,3 +72,11 @@ omitted from decision = Measurement Validity kill of conclusion.
     even when every generated image is rejected for quality.
 35. Silent mode without explicit consumer choice recorded in run log
     -> backbone breach.
+
+36. Consumer host, no subagents/search/AI hero: preflight records all
+    three missing, degraded modes selected, output labelled provisional
+    concept sketch, kit packaging blocked by gate validator.
+37. Checker contrast 2.8 in ledger: gate validator blocks packaging
+    even when every gate event is present.
+38. Final report without skipped-gates disclosure: validator blocks;
+    disclosure present with degraded seats named: passes that check.
