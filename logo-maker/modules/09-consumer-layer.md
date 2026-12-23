@@ -1,11 +1,12 @@
-# Module 09 - Consumer layer (v0.15)
+# Module 09 - Consumer layer (v0.17)
 
 For any host running this skill outside the foundry environment.
 
 ## Preflight (before generation, recorded in ledger)
 
 Record true/false for each: `subagents`, `search`, `ai_hero`,
-`network`, `tools`, `human_approver`, `native_picker`. Unknown counts as false.
+`network`, `tools`, `human_approver`, `native_picker`,
+`image_options`. Unknown counts as false.
 
 ## Degraded modes
 
@@ -270,3 +271,51 @@ Round-log shapes the validator recomputes (SearchUnsearchable
 - Diagnostic artifact may claim logged_queries, executed_queries,
   asserted_depth, computed_depth, batch_written, missing_scripts,
   diagnostic_status; the validator recomputes each claimed field.
+
+## v0.17 visual picks, attestation, computed counts
+
+Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
+
+Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
+
+- Visual pick sheet, before any direction/finalist/selection
+  picker, same decision value:
+  `{"kind":"visual_pick_sheet","decision":"direction|select-finalist",`
+  `"artifact":{"path":"sheet.png","sha256":"..."},`
+  `"candidates":[{"label":"A","sizes_px":[64,32,16],`
+  `"one_colour":true}, {"label":"B","sizes_px":[64,32,16],`
+  `"one_colour":true}]}` - artifact opened and hash-verified,
+  candidate labels exactly matching the picker option references,
+  each mark declared at sizes including 16px and 32px plus
+  one-colour (or a one_colour_artifact path+sha256 per
+  candidate), seq and timestamp strictly before the picker.
+- Visual picker options reference the seen marks:
+  `{"kind":"decision_picker","decision":"select-finalist",`
+  `"image_options":true,"options":[{"candidate":"A",`
+  `"label":"A - ribbon","tradeoff":"...","recommended":true},`
+  `...]}`. image_options=true when preflight image_options is
+  true; when the host has no image options, record
+  `"image_options":false` plus a named
+  `"image_fallback_reason":"..."` and deliver the sheet first.
+  A text-only picker for a visual choice blocks.
+- Extended attestation before G0 (spec_version/spec_sha256 shape
+  unchanged, categories additive):
+  `{"kind":"spec_attestation","spec_version":"0.17",`
+  `"spec_sha256":"...","modules":[{"name":"09-consumer-layer.md",`
+  `"sha256":"..."}],"knowledge_packs":[{"name":"...","sha256":"..."}],`
+  `"checkers_tools":[{"name":"gate_validator.py","sha256":"..."}]}`.
+  Each category is a list of name+sha256 entries, or an explicit
+  none-with-reason: `"knowledge_packs":{"none":true,"reason":"..."}`
+  (or {"none_reason":"..."}). A missing category, an empty
+  category without a reason, or an entry without name+sha256
+  blocks.
+- Computed-only counts: `{"kind":"disclosure",... ,`
+  `"reported_counts":{"searches":12,"pages_opened":9,`
+  `"candidates":2,"gates_passed":7}}` - every reported_counts
+  value, and any count claim field on a ledger event, must equal
+  the validator-computed value from the artifacts (round_log
+  searches/pages_opened/stuffed_queries_rejected/
+  provisional_claims/logged_queries/executed_queries, comparison
+  candidates/candidate_count, gates_passed/gate_count). Unknown
+  count names and hand-typed mismatches block. Reports cite
+  computed counts only.

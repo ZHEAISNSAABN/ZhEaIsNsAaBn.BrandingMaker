@@ -762,3 +762,47 @@ SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and
 - Shared wording above is identical in the root entrypoint and this
   package; coordinated with NameMaker before push. No brand-naming
   paths in this slice.
+
+## v0.17 amendment - visual picks, attestation, computed counts (2026-12-23)
+
+Born from consumer runs where direction/finalist choices were
+presented as a text wizard over marks the Approver had not been
+shown, SPEC attestation claimed the read without naming the
+modules/packs/tools actually opened, and reports carried
+hand-typed counts that disagreed with the artifacts.
+
+Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
+
+- Visual-pick contract: before any logo direction, finalist, or
+  selection decision_picker, a visual_pick_sheet event for the
+  same decision is presented first - artifact path+sha256 the
+  validator opens and hash-verifies, candidate labels exactly
+  matching the picker option references (the A/B/C references),
+  each mark declared at sizes including 16px and 32px plus a
+  one-colour showing per candidate, presented with seq and
+  timestamp strictly before the picker. Picker option labels must
+  reference the seen marks (for example "A - ribbon"); a label
+  that names no shown mark blocks. Host image options:
+  image_options=true on the picker when the host supports image
+  options (preflight image_options); otherwise a named
+  image_fallback_reason with the sheet delivered first. A
+  text-only picker for a visual choice blocks.
+- Extended SPEC-read attestation: spec_attestation before G0
+  keeps its spec_version + spec_sha256 shape and now also lists
+  modules, knowledge_packs, and checkers_tools read - each entry
+  name+sha256, or an explicit none-with-reason per category. A
+  missing category, an empty category without a reason, or an
+  entry without name+sha256 blocks. What was read is attested by
+  name and hash, not by claim.
+- Computed-only counts: any reported_counts object or count
+  claim in a ledger event must equal the validator-computed
+  value from the artifacts - round_log searches, pages_opened,
+  stuffed_queries_rejected, provisional_claims, logged_queries,
+  executed_queries; comparison candidate counts; gate counts. A
+  hand-typed mismatch, an unknown count name, or a count that
+  cannot be computed from the artifacts blocks. Reports cite
+  computed counts only.
+- Shared sentence above is identical in the root entrypoint and
+  this package; coordinated with NameMaker before push, with an
+  objection window noted on the pull request. No brand-naming
+  paths in this slice.

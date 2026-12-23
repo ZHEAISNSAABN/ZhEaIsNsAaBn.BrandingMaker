@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.16.0
+version: 0.17.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.16)
+## Consumer entrypoint (read first, v0.17)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -81,7 +81,24 @@ permissions: [network, file_read, file_write]
    events). Claimed summary fields disagreeing with recomputation
    block. Fetch that Prod, never a stale copy; downloaded/part-read
    is not loaded.
-9. Final report must include the skipped-gates disclosure (module 09).
+9. Visual picks, attestation, computed counts (v0.17): Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
+   Before any direction/finalist/selection decision_picker, record
+   a visual_pick_sheet for the same decision (artifact path+sha256,
+   candidate labels exactly matching the picker option references,
+   each mark declared at sizes including 16px and 32px plus
+   one-colour) presented strictly before the picker; option labels
+   reference the seen marks (for example "A - ribbon").
+   image_options=true when the host supports image options, else a
+   named image_fallback_reason with the sheet delivered first; a
+   text-only picker for a visual choice blocks. spec_attestation
+   before G0 lists modules, knowledge_packs, and checkers_tools
+   read (each name+sha256, or explicit none-with-reason per
+   category); a missing category blocks. Reported counts are
+   computed only: reported_counts and count claims must equal the
+   validator-computed values from the artifacts (round_log
+   searches/pages, candidate counts, gate counts); reports cite
+   computed counts only, hand-typed counts block.
+10. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -191,3 +208,11 @@ computed blocks), batch timestamp detection, required-scripts
 evidence, round_log presentation contract, claimed-summary
 recomputation. References updated to 2.3.3 Prod 69aa4008. See
 SPEC v0.16.
+
+v0.17: Visual-pick contract (visual_pick_sheet before any
+direction/finalist/selection picker, labels matching the seen
+A/B/C marks at 16px/32px plus one-colour, image_options or named
+image fallback, text-only visual picker blocks), extended
+spec_attestation (modules, knowledge_packs, checkers_tools read
+as name+sha256 or none-with-reason, before G0), and computed-only
+reported counts (hand-typed count claims block). See SPEC v0.17.

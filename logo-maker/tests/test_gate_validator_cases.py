@@ -124,6 +124,20 @@ MICRO = {c: write_artifact(f"candidate-{c.lower()}-micro-16.svg",
 ONE_COLOUR = {c: write_artifact(f"candidate-{c.lower()}-one-colour.svg",
                                 "<svg><rect fill='#111111'/></svg>")
               for c in ("A", "B")}
+VISUAL_SHEET = write_artifact(
+    "visual-pick-sheet.md",
+    "A ribbon at 64px 32px 16px and one-colour; "
+    "B arch at 64px 32px 16px and one-colour")
+
+
+def visual_sheet(decision):
+    return {"kind": "visual_pick_sheet", "decision": decision,
+            "artifact": VISUAL_SHEET,
+            "candidates": [
+                {"label": "A", "sizes_px": [64, 32, 16],
+                 "one_colour": True},
+                {"label": "B", "sizes_px": [64, 32, 16],
+                 "one_colour": True}]}
 
 
 def checker_event(name, palette=PALETTE):
@@ -142,6 +156,7 @@ def picker(decision, options=None):
             "decision": decision, "title": decision,
             "status_line": "full run, not provisional",
             "provisional_visible": False, "tap_reply": True,
+            "image_options": True,
             "options": options or [
                 {"candidate": "A", "label": "A - ribbon",
                  "tradeoff": "distinct, harder at 16px",
@@ -153,12 +168,18 @@ def picker(decision, options=None):
 
 def full_events():
     raw = [
-        {"kind": "spec_attestation", "spec_version": "0.15",
-         "spec_sha256": SHA},
+        {"kind": "spec_attestation", "spec_version": "0.17",
+         "spec_sha256": SHA,
+         "modules": [{"name": "09-consumer-layer.md",
+                      "sha256": SHA}],
+         "knowledge_packs": [{"name": "packs/icon-rules.md",
+                              "sha256": SHA}],
+         "checkers_tools": [{"name": "gate_validator.py",
+                             "sha256": SHA}]},
         {"kind": "preflight", "capabilities": {
             "subagents": True, "search": True, "ai_hero": True,
             "network": True, "tools": True, "human_approver": True,
-            "native_picker": True}},
+            "native_picker": True, "image_options": True}},
         {"kind": "handoff", "approved": True},
     ]
 
@@ -189,6 +210,7 @@ def full_events():
             {"kind": "generation_depth", "depth": 4,
              "idea_quality": "good"},
             artifact("moodboard"),
+            visual_sheet("direction"),
             picker("direction"),
             {"kind": "design_type_room",
              "sealing_level": "fresh_context",
@@ -226,6 +248,7 @@ def full_events():
              "ranking": ["A", "B"]},
             {"kind": "type_fit_cold_read", "reader": "ColdReader",
              "sealing_level": "fresh_context", "result": "pass"},
+            visual_sheet("select-finalist"),
             picker("select-finalist"),
             {"kind": "selection", "candidate": "A",
              "selected_by": "Hassan", "decision": "select-finalist"},
@@ -235,7 +258,10 @@ def full_events():
              "artifact": {"path": "proof/32.png", "sha256": SHA}},
             {"kind": "font", "family": "Noto Sans", "licence": "OFL-1.1",
              "source": "fonts.google.com"},
-            {"kind": "disclosure", "skipped": [], "degraded": []},
+            {"kind": "disclosure", "skipped": [], "degraded": [],
+             "reported_counts": {"searches": 12, "pages_opened": 9,
+                                 "candidates": 2,
+                                 "gates_passed": 7}},
             {"kind": "package", "kit": True},
     ]
     return restamp(raw)
@@ -908,11 +934,15 @@ class GateValidatorTest(unittest.TestCase):
     def test_named_fallback_picker_passes_without_native(self):
         events = full_events()
         events[1]["capabilities"]["native_picker"] = False
+        events[1]["capabilities"]["image_options"] = False
         for event in events:
             if event["kind"] == "decision_picker":
                 event["presentation"] = "numbered_list"
                 event["fallback_reason"] = \
                     "host has no native picker"
+                event["image_options"] = False
+                event["image_fallback_reason"] = \
+                    "host picker has no image options; sheet first"
                 event["tap_reply"] = False
         self.assertEqual(validate(rechain(events)), [])
 
@@ -1021,6 +1051,151 @@ class GateValidatorTest(unittest.TestCase):
                                         entries)
         self.assertTrue(any("presentation contract" in p
                             for p in problems))
+
+    def test_missing_visual_pick_sheet_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "visual_pick_sheet"]
+        problems = validate(restamp(events))
+        self.assertTrue(any("visual_pick_sheet for direction missing"
+                            in p for p in problems), problems)
+        self.assertTrue(any("text wizard alone" in p
+                            for p in problems), problems)
+
+    def test_visual_sheet_after_picker_blocks(self):
+        events = full_events()
+        sheet_at = next(i for i, e in enumerate(events)
+                        if e["kind"] == "visual_pick_sheet"
+                        and e["decision"] == "direction")
+        sheet = events.pop(sheet_at)
+        picker_at = next(i for i, e in enumerate(events)
+                         if e["kind"] == "decision_picker"
+                         and e["decision"] == "direction")
+        events.insert(picker_at + 1, sheet)
+        problems = validate(restamp(events))
+        self.assertTrue(any("presented after the picker" in p
+                            for p in problems), problems)
+
+    def test_visual_sheet_labels_must_match_picker(self):
+        events = full_events()
+        sheet = find(events, "visual_pick_sheet",
+                     decision="select-finalist")
+        sheet["candidates"][1]["label"] = "C"
+        problems = validate(rechain(events))
+        self.assertTrue(any("do not exactly match picker" in p
+                            for p in problems), problems)
+
+    def test_visual_sheet_sizes_and_one_colour_required(self):
+        events = full_events()
+        sheet = find(events, "visual_pick_sheet", decision="direction")
+        sheet["candidates"][0]["sizes_px"] = [64]
+        sheet["candidates"][1].pop("one_colour")
+        problems = validate(rechain(events))
+        self.assertTrue(any("does not declare sizes" in p
+                            for p in problems), problems)
+        self.assertTrue(any("without a one-colour showing" in p
+                            for p in problems), problems)
+
+    def test_visual_sheet_artifact_hash_verified(self):
+        events = full_events()
+        sheet = find(events, "visual_pick_sheet", decision="direction")
+        sheet["artifact"] = dict(sheet["artifact"], sha256=SHA)
+        problems = validate(rechain(events))
+        self.assertTrue(any("visual_pick_sheet direction artifact"
+                            in p for p in problems), problems)
+
+    def test_picker_label_must_reference_seen_mark(self):
+        events = full_events()
+        picker_event = find(events, "decision_picker",
+                            decision="select-finalist")
+        picker_event["options"][0]["label"] = "ribbon (recommended)"
+        problems = validate(rechain(events))
+        self.assertTrue(any("does not reference a seen mark" in p
+                            for p in problems), problems)
+
+    def test_text_only_visual_picker_blocks(self):
+        events = full_events()
+        events[1]["capabilities"]["image_options"] = False
+        picker_event = find(events, "decision_picker",
+                            decision="direction")
+        picker_event["image_options"] = False
+        problems = validate(rechain(events))
+        self.assertTrue(any("text-only picker for a visual choice"
+                            in p for p in problems), problems)
+
+    def test_image_options_required_when_host_supports(self):
+        events = full_events()
+        picker_event = find(events, "decision_picker",
+                            decision="select-finalist")
+        picker_event["image_options"] = False
+        picker_event["image_fallback_reason"] = "typed instead"
+        problems = validate(rechain(events))
+        self.assertTrue(any("without image_options=true" in p
+                            for p in problems), problems)
+
+    def test_attestation_missing_category_blocks(self):
+        events = full_events()
+        find(events, "spec_attestation").pop("knowledge_packs")
+        problems = validate(rechain(events))
+        self.assertTrue(any("missing knowledge_packs category" in p
+                            for p in problems), problems)
+
+    def test_attestation_entry_without_hash_blocks(self):
+        events = full_events()
+        find(events, "spec_attestation")["modules"] = [
+            {"name": "09-consumer-layer.md"}]
+        problems = validate(rechain(events))
+        self.assertTrue(any("without name+sha256" in p
+                            for p in problems), problems)
+
+    def test_attestation_none_with_reason_passes(self):
+        events = full_events()
+        attestation = find(events, "spec_attestation")
+        attestation["knowledge_packs"] = {
+            "none": True,
+            "reason": "no pack applies to this refresh"}
+        attestation["checkers_tools"] = {
+            "none_reason": "no checker read before G0"}
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_attestation_empty_category_without_reason_blocks(self):
+        events = full_events()
+        find(events, "spec_attestation")["modules"] = []
+        problems = validate(rechain(events))
+        self.assertTrue(any("empty without a none-with-reason" in p
+                            for p in problems), problems)
+
+    def test_reported_counts_mismatch_blocks(self):
+        events = full_events()
+        find(events, "disclosure")["reported_counts"]["searches"] = 57
+        problems = validate(rechain(events))
+        self.assertTrue(any("does not equal validator-computed 12"
+                            in p for p in problems), problems)
+
+    def test_reported_candidate_and_gate_counts_computed(self):
+        events = full_events()
+        counts = find(events, "disclosure")["reported_counts"]
+        counts["candidates"] = 3
+        counts["gates_passed"] = 6
+        problems = validate(rechain(events))
+        self.assertTrue(any("reported candidates=3" in p
+                            for p in problems), problems)
+        self.assertTrue(any("reported gates_passed=6" in p
+                            for p in problems), problems)
+
+    def test_unknown_reported_count_blocks(self):
+        events = full_events()
+        find(events, "disclosure")["reported_counts"][
+            "ideas_generated"] = 40
+        problems = validate(rechain(events))
+        self.assertTrue(any("not a validator-computed count" in p
+                            for p in problems), problems)
+
+    def test_hand_typed_count_claim_on_event_blocks(self):
+        events = full_events()
+        find(events, "disclosure")["pages_opened"] = 53
+        problems = validate(rechain(events))
+        self.assertTrue(any("reported pages_opened=53" in p
+                            for p in problems), problems)
 
 
 if __name__ == "__main__":

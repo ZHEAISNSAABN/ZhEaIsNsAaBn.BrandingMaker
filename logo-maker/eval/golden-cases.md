@@ -195,3 +195,26 @@ omitted from decision = Measurement Validity kill of conclusion.
 72. Diagnostic summary hand-typed (executed_queries, computed_depth,
     diagnostic_status claimed against the round log): recomputation
     blocks the claimed summary.
+
+73. Direction/finalist choice presented in a picker with no
+    visual_pick_sheet shown first, or the sheet logged after the
+    picker: blocks; visual picks show the marks first, sheet
+    seq/timestamp strictly before the picker, and a text wizard
+    alone never decides a visual choice.
+74. Sheet labels do not match the picker options, a mark is shown
+    without 16px/32px sizes or without one-colour, or an option
+    label names no seen A/B/C mark: blocks; labels exactly match
+    the seen marks at micro sizes plus one-colour.
+75. Host supports image options but the visual picker is
+    text-only, or no image options and no named
+    image_fallback_reason with the sheet delivered first: blocks.
+76. spec_attestation names only the SPEC version/hash, with
+    modules, knowledge_packs, or checkers_tools missing, empty
+    without a none-with-reason, or entries without name+sha256:
+    blocks before G0.
+77. Report/disclosure counts hand-typed against the artifacts
+    (searches, pages, candidates, gates disagreeing with the
+    round_log, comparison, or gate events): computed-only counts
+    block the mismatch; reports cite computed counts only.
+78. Unknown count name in reported_counts, or a count claim that
+    cannot be computed from any artifact: blocks as hand-typed.

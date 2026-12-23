@@ -1,5 +1,27 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.17: visual-pick contract, extended SPEC attestation, computed-only
+counts. Visual picks show the marks first: sheet/images before the
+picker, options reference the seen A/B/C marks, and a text wizard
+alone never decides a visual choice. Before any direction/finalist/
+selection decision_picker, a visual_pick_sheet event for the same
+decision (artifact path+sha256 opened and hash-verified, candidate
+labels exactly matching the picker option references, each mark
+declared at sizes including 16px and 32px plus one-colour) must be
+presented with seq/timestamp strictly before the picker; picker
+option labels must reference the seen marks. Host image options:
+image_options=true when the host supports them, else a named
+image_fallback_reason with the sheet delivered first; a text-only
+picker for a visual choice blocks. spec_attestation (before G0)
+must list modules, knowledge_packs, and checkers_tools read, each
+entry name+sha256 or an explicit none-with-reason per category; a
+missing category blocks (spec_version/spec_sha256 shape unchanged).
+Reported counts are computed only: any reported_counts or count
+claim in a ledger event must equal the validator-computed value
+from the artifacts (round_log searches/pages, candidate counts,
+gate counts); a hand-typed mismatch blocks, and reports cite
+computed counts only.
+
 v0.16: SearchUnsearchable 2.3.3 adoption (Prod 69aa4008).
 SearchUnsearchable 2.3.3 evidence: a logged query is intention
 until results and executed_at prove execution; asserted search
@@ -155,6 +177,26 @@ AI_LETTERING_FLAGS = ("ai_lettering", "ai_wordmark", "ai_arabic",
                       "ai_generated_lettering")
 DIAGNOSTIC_COUNTS = ["searches", "pages_opened",
                      "stuffed_queries_rejected", "provisional_claims"]
+VISUAL_DECISIONS = {"direction", "direction-pick", "choose-direction",
+                    "logo-direction", "finalist", "finalist-selection",
+                    "select-finalist", "selection", "choose-finalist",
+                    "logo-selection"}
+ATTESTATION_CATEGORIES = (
+    ("modules", ("modules",)),
+    ("knowledge_packs", ("knowledge_packs", "knowledge", "packs")),
+    ("checkers_tools", ("checkers_tools", "checkers_and_tools",
+                        "checkers", "tools")),
+)
+COUNT_CLAIM_KEYS = {
+    "searches": "searches", "pages_opened": "pages_opened",
+    "stuffed_queries_rejected": "stuffed_queries_rejected",
+    "provisional_claims": "provisional_claims",
+    "logged_queries": "logged_queries",
+    "executed_queries": "executed_queries",
+    "candidates": "candidates", "candidate_count": "candidates",
+    "comparison_candidates": "candidates",
+    "gates_passed": "gates_passed", "gate_count": "gates_passed",
+}
 # Machado et al. (2009) severity-1.0 matrices, same values as checkers/.
 _CVD_MATRICES = {
     "protanopia": ((0.567, 0.433, 0.0), (0.558, 0.442, 0.0),
@@ -309,6 +351,59 @@ def _check_attestation(events, problems):
     gate0 = _gate_index(events, "G0")
     if gate0 is not None and events.index(attestation) > gate0:
         problems.append("SPEC attestation after G0 (SPEC read too late)")
+    for category, aliases in ATTESTATION_CATEGORIES:
+        _check_attestation_category(attestation, category, aliases,
+                                    problems)
+
+
+def _attestation_none_reason(value):
+    if isinstance(value, dict):
+        reason = value.get("none_reason") or (
+            value.get("reason") if value.get("none") is True else None)
+        if reason and str(reason).strip():
+            return str(reason).strip()
+    return None
+
+
+def _attestation_entries(value):
+    if isinstance(value, dict):
+        return value.get("items") or value.get("read")
+    return value
+
+
+def _attestation_entry_ok(entry):
+    if not isinstance(entry, dict):
+        return False
+    name = entry.get("name") or entry.get("path")
+    return bool(str(name or "").strip()) and bool(
+        SHA256_RE.match(str(entry.get("sha256") or "")))
+
+
+def _check_attestation_category(attestation, category, aliases,
+                                problems):
+    value = next((attestation[name] for name in aliases
+                  if name in attestation), None)
+    if value is None:
+        problems.append(
+            f"SPEC attestation missing {category} category (list "
+            f"the {category} read, each name+sha256, or an explicit "
+            "none-with-reason; a missing category blocks)")
+        return
+    if _attestation_none_reason(value):
+        return
+    entries = _attestation_entries(value)
+    if not isinstance(entries, list) or not entries:
+        problems.append(
+            f"SPEC attestation {category} is empty without a "
+            "none-with-reason (each category lists what was read "
+            "as name+sha256, or none with the reason)")
+        return
+    for entry in entries:
+        if not _attestation_entry_ok(entry):
+            problems.append(
+                f"SPEC attestation {category} entry {entry!r} "
+                "without name+sha256 (what was read is attested "
+                "by name and hash, not by claim)")
 
 
 def _artifact_ok(event):
@@ -1909,6 +2004,279 @@ def _check_direction_picker(events, problems, through_idx):
             "fallback)")
 
 
+def _is_visual_picker(event):
+    return event.get("kind") == "decision_picker" and (
+        str(event.get("decision", "")).strip().lower()
+        in VISUAL_DECISIONS or event.get("visual") is True)
+
+
+def _option_reference(option):
+    ref = str(option.get("candidate") or option.get("ref")
+              or "").strip()
+    if ref:
+        return ref
+    match = re.match(r"^\s*([A-Za-z0-9]+)\b",
+                     str(option.get("label", "")))
+    return match.group(1) if match else ""
+
+
+def _picker_references(picker, problems):
+    references = []
+    for option in picker.get("options") or []:
+        if not isinstance(option, dict):
+            continue
+        ref = _option_reference(option)
+        label = str(option.get("label", "")).strip()
+        references.append(ref)
+        if not ref or not (label == ref or (
+                label.startswith(ref)
+                and label[len(ref):len(ref) + 1] in " -:.)")):
+            problems.append(
+                f"decision_picker {picker.get('decision')} option "
+                f"label {label!r} does not reference a seen mark "
+                "(option labels reference the A/B/C marks shown "
+                "on the visual_pick_sheet, e.g. 'A - ribbon')")
+    return references
+
+
+def _sheet_entry_label(entry):
+    if isinstance(entry, dict):
+        return str(entry.get("label") or entry.get("candidate")
+                   or entry.get("ref") or "").strip()
+    return str(entry).strip()
+
+
+def _sheet_sizes(entry):
+    raw = entry.get("sizes_px") or entry.get("sizes") or [] \
+        if isinstance(entry, dict) else []
+    sizes = set()
+    for value in raw if isinstance(raw, list) else []:
+        match = re.search(r"\d+", str(value))
+        if match:
+            sizes.add(int(match.group()))
+    return sizes
+
+
+def _check_sheet_candidate(entry, base_dir, problems):
+    label = _sheet_entry_label(entry)
+    missing = [px for px in REQUIRED_SIZE_PROOFS
+               if px not in _sheet_sizes(entry)]
+    if missing:
+        problems.append(
+            f"visual_pick_sheet candidate {label} does not declare "
+            f"sizes {missing} (the sheet shows each mark at sizes "
+            "including 16px and 32px)")
+    one_colour = isinstance(entry, dict) and (
+        entry.get("one_colour") is True
+        or entry.get("one_color") is True
+        or isinstance(entry.get("one_colour_artifact"), dict)
+        or isinstance(entry.get("one_color_artifact"), dict))
+    if not one_colour:
+        problems.append(
+            f"visual_pick_sheet candidate {label} without a "
+            "one-colour showing (each mark is shown in one colour "
+            "on the sheet, before the pick)")
+        return
+    artifact = entry.get("one_colour_artifact") \
+        or entry.get("one_color_artifact")
+    if isinstance(artifact, dict):
+        _open_artifact_dict(artifact, base_dir, problems,
+                            f"visual_pick_sheet {label} one-colour")
+
+
+def _check_visual_sheet(sheet, picker, references, base_dir,
+                        problems):
+    decision = picker.get("decision")
+    if not _artifact_ok(sheet):
+        problems.append(
+            f"visual_pick_sheet for {decision} without artifact "
+            "path+sha256 (the sheet is a recorded artifact, "
+            "opened and hash-verified)")
+    else:
+        _open_artifact(sheet, base_dir, problems,
+                       f"visual_pick_sheet {decision}")
+    entries = sheet.get("candidates")
+    if not isinstance(entries, list) or not entries:
+        problems.append(
+            f"visual_pick_sheet for {decision} lists no candidates "
+            "(candidate labels exactly match the picker options)")
+        return
+    labels = [_sheet_entry_label(entry) for entry in entries]
+    if sorted(labels) != sorted(references) \
+            or len(set(labels)) != len(labels):
+        problems.append(
+            f"visual_pick_sheet candidate labels {labels} do not "
+            f"exactly match picker option references {references} "
+            "(the Approver picks among the marks they were shown, "
+            "by the same A/B/C references)")
+    for entry in entries:
+        _check_sheet_candidate(entry, base_dir, problems)
+
+
+def _check_visual_image_options(picker, capabilities, problems):
+    decision = picker.get("decision")
+    host_images = capabilities.get("image_options")
+    if host_images is None:
+        host_images = capabilities.get("host_image_options")
+    if picker.get("image_options") is True:
+        if host_images is False:
+            problems.append(
+                f"decision_picker {decision} claims image_options "
+                "but preflight says the host does not support "
+                "image options (record the named fallback instead)")
+        return
+    if host_images:
+        problems.append(
+            f"decision_picker {decision} without image_options=true "
+            "although the host supports image options (visual "
+            "picks show the marks in the picker when the host can)")
+    elif not str(picker.get("image_fallback_reason", "")).strip():
+        problems.append(
+            f"decision_picker {decision} is a text-only picker for "
+            "a visual choice (text-only blocks: image_options=true "
+            "when the host supports it, else a named "
+            "image_fallback_reason with the visual_pick_sheet "
+            "delivered first)")
+
+
+def _visual_sheets(events, decision):
+    return [(i, e) for i, e in enumerate(events)
+            if e.get("kind") == "visual_pick_sheet"
+            and str(e.get("decision", "")).strip().lower()
+            == decision]
+
+
+def _sheet_strictly_before(sheet, picker):
+    sheet_seq, picker_seq = sheet.get("seq"), picker.get("seq")
+    sheet_ts = _parse_ts(sheet.get("ts"))
+    picker_ts = _parse_ts(picker.get("ts"))
+    seq_ok = isinstance(sheet_seq, int) \
+        and isinstance(picker_seq, int) and sheet_seq < picker_seq
+    ts_ok = sheet_ts is not None and picker_ts is not None \
+        and sheet_ts < picker_ts
+    return seq_ok and ts_ok
+
+
+def _check_one_visual_picker(events, picker_at, capabilities,
+                             base_dir, problems):
+    picker = events[picker_at]
+    decision = str(picker.get("decision", "")).strip().lower()
+    references = _picker_references(picker, problems)
+    _check_visual_image_options(picker, capabilities, problems)
+    sheets = _visual_sheets(events, decision)
+    prior = [sheet for at, sheet in sheets if at < picker_at]
+    if not prior:
+        where = "presented after the picker" if sheets \
+            else "missing"
+        problems.append(
+            f"visual_pick_sheet for {decision} {where} (visual "
+            "picks show the marks first: sheet/images before the "
+            "picker, options reference the seen A/B/C marks, and "
+            "a text wizard alone never decides a visual choice)")
+        return
+    sheet = prior[-1]
+    if not _sheet_strictly_before(sheet, picker):
+        problems.append(
+            f"visual_pick_sheet for {decision} not presented "
+            "strictly before the picker (seq and timestamp of "
+            "the sheet precede the picker)")
+    _check_visual_sheet(sheet, picker, references, base_dir,
+                        problems)
+
+
+def _check_visual_picks(events, capabilities, base_dir, problems):
+    for picker_at, event in enumerate(events):
+        if _is_visual_picker(event):
+            _check_one_visual_picker(events, picker_at, capabilities,
+                                     base_dir, problems)
+
+
+def _silent_artifact_bytes(artifact, base_dir):
+    path = str((artifact or {}).get("path", ""))
+    if not path:
+        return None
+    full = path if os.path.isabs(path) else os.path.join(base_dir,
+                                                          path)
+    try:
+        with open(full, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        return None
+    if hashlib.sha256(data).hexdigest() != artifact.get("sha256"):
+        return None
+    return data
+
+
+def _computed_report_counts(events, base_dir):
+    """Counts the validator computes from artifacts, never claims."""
+    computed = {"gates_passed": len({
+        e.get("gate") for e in events
+        if e.get("kind") == "gate" and e.get("status") == "pass"})}
+    comparison = _first(events, "comparison")
+    if comparison is not None and isinstance(
+            comparison.get("candidates"), list):
+        computed["candidates"] = len(comparison["candidates"])
+    diagnostic = _first(events, "search_diagnostic")
+    round_log = (diagnostic or {}).get("round_log")
+    if isinstance(round_log, dict):
+        data = _silent_artifact_bytes(round_log, base_dir)
+        if data is not None:
+            entries = _round_log_entries(data, [])
+            computed.update(_computed_counts(entries))
+            logged, executed = _rl_execution(_rl_typed(entries), [])
+            computed["logged_queries"] = logged
+            computed["executed_queries"] = executed
+    return computed
+
+
+def _count_claim_problem(event, key, value, computed, problems):
+    canonical = COUNT_CLAIM_KEYS.get(key)
+    if canonical is None:
+        problems.append(
+            f"{event.get('kind')} reported_counts {key!r} is not a "
+            "validator-computed count (reports cite computed "
+            f"counts only: {sorted(COUNT_CLAIM_KEYS)})")
+        return
+    if not isinstance(value, int) or isinstance(value, bool):
+        problems.append(
+            f"{event.get('kind')} count claim {key}={value!r} is "
+            "not an integer count")
+        return
+    if canonical not in computed:
+        problems.append(
+            f"{event.get('kind')} count claim {key}={value} cannot "
+            "be computed from the artifacts (hand-typed counts "
+            "block; reports cite computed counts only)")
+    elif value != computed[canonical]:
+        problems.append(
+            f"{event.get('kind')} reported {key}={value} does not "
+            f"equal validator-computed {computed[canonical]} "
+            "(computed-only counts: hand-typed count claims "
+            "block; reports cite computed counts only)")
+
+
+def _check_reported_counts(events, base_dir, problems):
+    computed = _computed_report_counts(events, base_dir)
+    for event in events:
+        reported = event.get("reported_counts")
+        if reported is not None:
+            if not isinstance(reported, dict):
+                problems.append(
+                    f"{event.get('kind')} reported_counts is not "
+                    "an object of computed counts")
+            else:
+                for key, value in reported.items():
+                    _count_claim_problem(event, key, value, computed,
+                                         problems)
+        if event.get("kind") == "search_diagnostic":
+            continue
+        for key in COUNT_CLAIM_KEYS:
+            if key in event and isinstance(event[key], int) \
+                    and not isinstance(event[key], bool):
+                _count_claim_problem(event, key, event[key],
+                                     computed, problems)
+
+
 def _check_picker_selection(events, problems, comparison, provisional):
     select_at = _index(events, lambda e: e.get("kind") == "selection")
     limit = select_at if select_at is not None else len(events)
@@ -2172,6 +2540,8 @@ def validate(events, through=None, base_dir="."):
     _check_search(events, problems, capabilities, base_dir, through_idx)
     provisional = bool(_required_scope_tokens(capabilities, handoff))
     _check_all_pickers(events, capabilities, provisional, problems)
+    _check_visual_picks(events, capabilities, base_dir, problems)
+    _check_reported_counts(events, base_dir, problems)
     _check_decision_pickers(events, problems)
     _check_direction_picker(events, problems, through_idx)
     if through_idx is not None:
