@@ -40,22 +40,33 @@ SVG_A = svg_artifact("candidate-a.svg", PALETTE)
 SVG_B = svg_artifact("candidate-b.svg", PALETTE)
 DIAGNOSTIC = write_artifact("search-diagnostic.json", {
     "searches": 12, "pages_opened": 9,
-    "stuffed_queries_rejected": 2, "provisional_claims": 3})
+    "stuffed_queries_rejected": 0, "provisional_claims": 3})
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
+# Real SearchUnsearchable round_log format: type query/page/event,
+# kind is a subfield; a blocked page is not an opened page.
 ROUND_LOG = write_artifact("round-log.jsonl", "\n".join(
-    [json.dumps({"kind": "search", "query": f"q{i}"})
+    [json.dumps({"type": "query", "query": f"logo types {i}",
+                 "kind": "chart" if i % 2 else "text",
+                 "words": 3, "at": "2026-12-23T10:00:00+00:00"})
      for i in range(12)]
-    + [json.dumps({"kind": "page_opened", "url": f"u{i}"})
+    + [json.dumps({"type": "page", "url": f"https://example.invalid/{i}",
+                   "status": "opened",
+                   "at": "2026-12-23T10:01:00+00:00"})
        for i in range(9)]
-    + [json.dumps({"kind": "stuffed_query_rejected"})
-       for _ in range(2)]
-    + [json.dumps({"kind": "provisional_claim"})
-       for _ in range(3)]))
+    + [json.dumps({"type": "page", "url": "https://example.invalid/x",
+                   "status": "blocked",
+                   "at": "2026-12-23T10:02:00+00:00"})]
+    + [json.dumps({"type": "event", "kind": "provisional",
+                   "message": f"claim {i}",
+                   "at": "2026-12-23T10:03:00+00:00"})
+       for i in range(3)]))
 SHORT_ROUND_LOG = write_artifact("round-log-short.jsonl", "\n".join(
-    [json.dumps({"kind": "search"}) for _ in range(3)]
-    + [json.dumps({"kind": "page_opened"}) for _ in range(2)]))
+    [json.dumps({"type": "query", "query": "logo types",
+                 "kind": "text"}) for _ in range(3)]
+    + [json.dumps({"type": "page", "status": "opened"})
+       for _ in range(2)]))
 HOMEWORK = write_artifact("design-type-homework.md",
                           "letterform abstract emblem specimens")
 JUDGE_PACKET = write_artifact("judge-packet.json", {
@@ -105,7 +116,7 @@ def full_events():
             {"kind": "search_diagnostic", "artifact": DIAGNOSTIC,
              "round_log": ROUND_LOG,
              "searchunsearchable_used": True, "searches": 12,
-             "pages_opened": 9, "stuffed_queries_rejected": 2,
+             "pages_opened": 9, "stuffed_queries_rejected": 0,
              "provisional_claims": 3},
             gate("G1"), run("G1"), gate("G2"), run("G2"),
             artifact("brief_signoff", signed_by="Hassan",
@@ -626,12 +637,21 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("design_type_room" in p
                             for p in validate(restamp(events))))
 
-    def test_candidate_design_type_mismatch_blocks(self):
+    def test_cross_type_finalist_allowed(self):
         events = full_events()
         find(events, "comparison")["candidates"][1]["design_type"] = \
-            "emblem"
+            "abstract"
+        problems = validate(events, base_dir=str(FIXTURE))
+        self.assertFalse(any("design_type" in p for p in problems),
+                         problems)
+
+    def test_unconsidered_design_type_blocks(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][1]["design_type"] = \
+            "pictorial"
         self.assertTrue(any("design_type" in p
-                            for p in validate(rechain(events))))
+                            for p in validate(
+                                events, base_dir=str(FIXTURE))))
 
     def test_two_types_without_constraint_blocks(self):
         events = full_events()
