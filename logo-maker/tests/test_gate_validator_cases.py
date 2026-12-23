@@ -637,12 +637,21 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("design_type_room" in p
                             for p in validate(restamp(events))))
 
-    def test_candidate_design_type_mismatch_blocks(self):
+    def test_cross_type_finalist_allowed(self):
         events = full_events()
         find(events, "comparison")["candidates"][1]["design_type"] = \
-            "emblem"
+            "abstract"
+        problems = validate(events, base_dir=str(FIXTURE))
+        self.assertFalse(any("design_type" in p for p in problems),
+                         problems)
+
+    def test_unconsidered_design_type_blocks(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][1]["design_type"] = \
+            "pictorial"
         self.assertTrue(any("design_type" in p
-                            for p in validate(rechain(events))))
+                            for p in validate(
+                                events, base_dir=str(FIXTURE))))
 
     def test_two_types_without_constraint_blocks(self):
         events = full_events()

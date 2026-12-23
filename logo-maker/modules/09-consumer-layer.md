@@ -158,7 +158,7 @@ Ledger events:
 
 ## v0.14 clean-room evidence
 
-Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and candidates must match the design-type room choice at equal fidelity.
+Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and cross-type finalists are allowed at equal fidelity, each declaring a design type from the room homework.
 
 - `{"kind":"search_diagnostic","artifact":{...},`
   `"round_log":{"path":"round-log.jsonl","sha256":"..."}}` -
@@ -174,6 +174,7 @@ Clean-room evidence: search counts are computed from the round_log artifact, jud
 - `{"kind":"design_type_room","types_considered":`
   `["letterform","abstract","emblem"],"chosen_type":"letterform",`
   `"artifact":{...}}` before G4; comparison candidates carry
-  `"design_type":"letterform"` matching the choice;
+  `"design_type":"letterform"` from the types considered
+  (cross-type finalists allowed at equal fidelity);
   `{"kind":"type_fit_cold_read","reader":"<seat>","result":"pass"}`
   before selection.
