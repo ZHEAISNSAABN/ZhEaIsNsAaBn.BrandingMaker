@@ -61,6 +61,8 @@ def validate(run):
         if not acc.get("scope"):
             errors.append("acceptance missing exact scope")
     searched = run.get("searched_variants", [])
+    if len(set(searched)) < 10:
+        errors.append("searched variants not distinct")
     if len(searched) < 10:
         errors.append("searched variants below 10 computed")
     if run.get("variants_searched") is not None and run.get("variants_searched") != len(searched):
@@ -68,12 +70,14 @@ def validate(run):
     if run.get("log_backfilled"):
         errors.append("log backfilled not live")
     packets = run.get("judge_packets", [])
-    if not packets or any(not x.get("packet_sha") for x in packets):
+    if not packets or any(len(x.get("packet_sha", "")) != 64 for x in packets):
         errors.append("judge packets missing sha")
-    if not run.get("dialect_homophone_checked"):
-        errors.append("dialect homophone gate missing")
-    if not run.get("arabic_franco_orbit"):
-        errors.append("arabic franco orbit missing")
+    langs = " ".join(run.get("languages", [])).lower()
+    if any(x in langs for x in ("arab", "egypt")):
+        if not run.get("dialect_homophone_checked"):
+            errors.append("dialect homophone gate missing")
+        if not run.get("arabic_franco_orbit"):
+            errors.append("arabic franco orbit missing")
     if run.get("checkers_skipped") and not run.get("checker_skip_records"):
         errors.append("checker skips unrecorded")
     if run.get("sealing_level") != "fresh_context" and run.get("blind_claimed"):
