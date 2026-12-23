@@ -1,11 +1,11 @@
-# Module 09 - Consumer layer (v0.14)
+# Module 09 - Consumer layer (v0.15)
 
 For any host running this skill outside the foundry environment.
 
 ## Preflight (before generation, recorded in ledger)
 
 Record true/false for each: `subagents`, `search`, `ai_hero`,
-`network`, `tools`, `human_approver`. Unknown counts as false.
+`network`, `tools`, `human_approver`, `native_picker`. Unknown counts as false.
 
 ## Degraded modes
 
@@ -178,3 +178,60 @@ Clean-room evidence: search counts are computed from the round_log artifact, jud
   (cross-type finalists allowed at equal fidelity);
   `{"kind":"type_fit_cold_read","reader":"<seat>","result":"pass"}`
   before selection.
+
+## v0.15 evidence gate
+
+Ledger shapes (validator-enforced; every event keeps seq/ts/hash):
+
+- Candidate lettering: comparison candidates declare
+  `"lettering_source":"none|typeset|vector_redraw|ai_generated"`.
+  AI lettering (`ai_generated`, or `ai_lettering`/`ai_wordmark`/
+  `ai_arabic` true) requires, before the comparison, either on the
+  candidate `"deterministic_rebuild":{"path":"...","sha256":"..."}`
+  with `"rebuild_method":"typeset_licensed_font|vector_redraw"`,
+  or a prior event `{"kind":"deterministic_rebuild",`
+  `"candidate":"A","method":"typeset_licensed_font",`
+  `"artifact":{...}}`. The rebuild artifact is opened and
+  hash-verified and is never the AI hero artifact itself. AI
+  lettering without a rebuild is exploration only and blocks
+  comparison/selection.
+- Checker runs: `{"kind":"checker","name":"contrast|cvd|`
+  `construction","tool":"<tool that ran>","artifact":{...},`
+  `"result":"pass", ...}` recorded before selection; construction
+  also carries `"candidates":["A","B"]` covering every comparison
+  candidate. Or per skipped tool:
+  `{"kind":"checker_skip","tool":"cvd","reason":"...",`
+  `"provisional":true,"accepted_by":"<Approver>"}` - concept work
+  may proceed, kit packaging blocks. A checker event with
+  hand-computed values but no tool/artifact/result blocks.
+- Append-only ledger: seq contiguous from 1 (a gap = a deleted
+  event = blocked), ts strictly increasing from execution, gate
+  passes never batched in the same second. Correction:
+  `{"kind":"correction","supersedes_seq":12,"reason":"..."}` -
+  the superseded event stays in the ledger; failed events are
+  retained, delete/rewrite is forbidden.
+- Sealing: `design_type_room`, room events, `judge_packet`, and
+  `type_fit_cold_read` carry
+  `"sealing_level":"fresh_context|inherited_context|same_context"`.
+  `"blind":true` only with fresh_context plus a blind packet.
+  Inherited/same context carries `"not_blind_disclosed":true` and
+  never claims blind - subagents inheriting parent context are
+  not blind.
+- Micro/one-colour before preference: each comparison candidate
+  carries `"micro_artifact":{"path":"...","sha256":"...","px":16}`
+  and `"one_colour_artifact":{...}` (or prior `micro_proof` /
+  `one_colour_proof` events naming the candidate), before judge
+  verdict and selection. Every candidate, not only the winner.
+- Rich picker presentation events: direction (before G4), brief
+  sign-off, provisional acceptance, beyond-depth-8 permission,
+  and finalist selection each need a preceding
+  `{"kind":"decision_picker","presentation":"host_picker",`
+  `"decision":"direction|brief-signoff|provisional-acceptance|`
+  `beyond-depth-8|select-finalist","title":"...",`
+  `"status_line":"...","provisional_visible":true,`
+  `"tap_reply":true,"options":[{"label":"...",`
+  `"tradeoff":"...","recommended":true}, ...]}` with exactly one
+  recommended option and one decision per card. When preflight
+  `native_picker` is true, `numbered_list`/`plain_text` blocks;
+  otherwise a fallback presentation requires `fallback_reason`
+  recorded in the ledger.

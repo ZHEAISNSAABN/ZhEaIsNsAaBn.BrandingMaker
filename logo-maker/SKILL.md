@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.14.0
+version: 0.15.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.14)
+## Consumer entrypoint (read first, v0.15)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -48,7 +48,29 @@ permissions: [network, file_read, file_write]
    homework artifact) precedes G4; candidates declare design_type
    from the types considered (cross-type finalists allowed at
    equal fidelity); type_fit_cold_read passes before selection.
-7. Final report must include the skipped-gates disclosure (module 09).
+7. Evidence gate (v0.15): AI-generated lettering/wordmark/Arabic is
+   exploration only - a candidate carrying it enters comparison or
+   selection only with a deterministic rebuild artifact (typeset
+   licensed font or vector redraw, path+sha256) recorded first.
+   Contrast/CVD/construction checker runs are recorded artifacts
+   (tool + path+sha256 + result) before selection, or an explicit
+   provisional checker_skip naming tool, reason, and Approver
+   acceptance; hand-computed values alone block, and a skipped
+   checker blocks kit packaging. The ledger is append-only:
+   corrections supersede by seq with a reason, failed events are
+   retained, delete/rewrite is forbidden, timestamps come from
+   execution, and gates batched in one second block. Sealing level
+   is recorded per room/judge (fresh_context / inherited_context /
+   same_context); blind only if fresh_context plus a blind packet,
+   inherited context discloses not blind. Every comparison
+   candidate carries micro (16px) and one-colour proof artifacts
+   before judge verdict and selection. Direction, brief, provisional,
+   gate, and finalist decisions use the host native rich picker
+   when supported (title, status line, exactly one recommended,
+   trade-off subtitle, tap reply, one decision per card), recorded
+   as a decision_picker presentation event; plain text only as a
+   named fallback with the reason recorded.
+8. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -143,3 +165,10 @@ block), blind judge packet enforcement (packet opened, stripped
 fields block, verdict bound to packet sha256), design-type fidelity
 gate (room before G4, cross-type finalists at equal fidelity,
 type-fit cold-read pass). See SPEC v0.14.
+
+v0.15: Evidence gate - AI lettering deterministic rebuild before
+comparison, checker-run artifacts or named provisional skips,
+append-only ledger corrections with batched-gate detection,
+sealing level per room/judge (inherited context is not blind),
+micro/one-colour proofs per candidate before preference, native
+rich picker mandatory when supported. See SPEC v0.15.

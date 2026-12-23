@@ -77,6 +77,18 @@ LEAKY_PACKET = write_artifact("judge-packet-leaky.json", {
     "candidates": [{"candidate": "A", "rationale": "our favourite",
                     "prior_score": 9},
                    {"candidate": "B"}]})
+CHECKER_ARTIFACTS = {
+    name: write_artifact(f"checker-{name}.json",
+                         {"tool": "checkers.py", "result": "pass"})
+    for name in ("contrast", "cvd", "construction")}
+REBUILD_A = write_artifact("candidate-a-rebuild.svg",
+                           "<svg><text>typeset</text></svg>")
+MICRO = {c: write_artifact(f"candidate-{c.lower()}-micro-16.svg",
+                           "<svg><rect width='16'/></svg>")
+         for c in ("A", "B")}
+ONE_COLOUR = {c: write_artifact(f"candidate-{c.lower()}-one-colour.svg",
+                                "<svg><rect fill='#111111'/></svg>")
+              for c in ("A", "B")}
 
 
 def checker_event(name, palette=PALETTE):
@@ -84,18 +96,34 @@ def checker_event(name, palette=PALETTE):
     pairs = [{"fg": fg, "bg": bg,
               "value": round(ratio(palette[fg], palette[bg]), 2)}
              for fg, bg in itertools.combinations(palette, 2)]
-    return {"kind": "checker", "name": name,
+    return {"kind": "checker", "name": name, "tool": "checkers.py",
+            "artifact": CHECKER_ARTIFACTS[name], "result": "pass",
             "value": min(pair["value"] for pair in pairs),
             "pairs": pairs}
 
 
+def picker(decision, options=None):
+    return {"kind": "decision_picker", "presentation": "host_picker",
+            "decision": decision, "title": decision,
+            "status_line": "full run, not provisional",
+            "provisional_visible": False, "tap_reply": True,
+            "options": options or [
+                {"candidate": "A", "label": "A - ribbon",
+                 "tradeoff": "distinct, harder at 16px",
+                 "recommended": True},
+                {"candidate": "B", "label": "B - arch",
+                 "tradeoff": "safe, closer to field",
+                 "recommended": False}]}
+
+
 def full_events():
     raw = [
-        {"kind": "spec_attestation", "spec_version": "0.13",
+        {"kind": "spec_attestation", "spec_version": "0.15",
          "spec_sha256": SHA},
         {"kind": "preflight", "capabilities": {
             "subagents": True, "search": True, "ai_hero": True,
-            "network": True, "tools": True, "human_approver": True}},
+            "network": True, "tools": True, "human_approver": True,
+            "native_picker": True}},
         {"kind": "handoff", "approved": True},
     ]
 
@@ -119,13 +147,16 @@ def full_events():
              "pages_opened": 9, "stuffed_queries_rejected": 0,
              "provisional_claims": 3},
             gate("G1"), run("G1"), gate("G2"), run("G2"),
+            picker("brief-signoff"),
             artifact("brief_signoff", signed_by="Hassan",
                      scope_tokens=["brief"]),
             gate("G3"), run("G3"),
             {"kind": "generation_depth", "depth": 4,
              "idea_quality": "good"},
             artifact("moodboard"),
+            picker("direction"),
             {"kind": "design_type_room",
+             "sealing_level": "fresh_context",
              "types_considered": ["letterform", "abstract", "emblem"],
              "chosen_type": "letterform", "artifact": HOMEWORK},
             gate("G4"), run("G4"),
@@ -136,30 +167,33 @@ def full_events():
             {"kind": "construction_record", "candidate": "B",
              "artifact": SVG_B},
             gate("G6"), run("G6"),
+            checker_event("contrast"), checker_event("cvd"),
+            {"kind": "checker", "name": "construction",
+             "tool": "checkers.py",
+             "artifact": CHECKER_ARTIFACTS["construction"],
+             "result": "pass", "candidates": ["A", "B"]},
             {"kind": "comparison", "candidates": [
                 {"candidate": "A", "treatment": dict(treatment),
-                 "design_type": "letterform", "artifact": SVG_A},
+                 "design_type": "letterform", "artifact": SVG_A,
+                 "lettering_source": "typeset",
+                 "micro_artifact": dict(MICRO["A"], px=16),
+                 "one_colour_artifact": ONE_COLOUR["A"]},
                 {"candidate": "B", "treatment": dict(treatment),
-                 "design_type": "letterform", "artifact": SVG_B}]},
+                 "design_type": "letterform", "artifact": SVG_B,
+                 "lettering_source": "typeset",
+                 "micro_artifact": dict(MICRO["B"], px=16),
+                 "one_colour_artifact": ONE_COLOUR["B"]}]},
             {"kind": "judge_packet", "judge": "GuardSeat",
+             "sealing_level": "fresh_context",
              "blind": True, "artifact": JUDGE_PACKET},
             {"kind": "judge_verdict", "judge": "GuardSeat",
              "packet_sha256": JUDGE_PACKET["sha256"],
              "ranking": ["A", "B"]},
             {"kind": "type_fit_cold_read", "reader": "ColdReader",
-             "result": "pass"},
-            {"kind": "decision_picker", "presentation": "host_picker",
-             "decision": "select-finalist", "provisional_visible": False,
-             "options": [
-                 {"candidate": "A", "label": "A - ribbon",
-                  "tradeoff": "distinct, harder at 16px",
-                  "recommended": True},
-                 {"candidate": "B", "label": "B - arch",
-                  "tradeoff": "safe, closer to field",
-                  "recommended": False}]},
+             "sealing_level": "fresh_context", "result": "pass"},
+            picker("select-finalist"),
             {"kind": "selection", "candidate": "A",
              "selected_by": "Hassan", "decision": "select-finalist"},
-            checker_event("contrast"), checker_event("cvd"),
             {"kind": "size_proof", "px": 16,
              "artifact": {"path": "proof/16.png", "sha256": SHA}},
             {"kind": "size_proof", "px": 32,
@@ -575,6 +609,7 @@ class GateValidatorTest(unittest.TestCase):
             {"kind": "depth_disclosure", "depth": 8,
              "idea_quality": "none_good",
              "disclosed_to": "Hassan"},
+            picker("beyond-depth-8"),
             {"kind": "depth_permission", "granted_by": "consumer",
              "scope_tokens": ["beyond_depth_8"]},
             {"kind": "generation_depth", "depth": 12,
@@ -591,6 +626,7 @@ class GateValidatorTest(unittest.TestCase):
             {"kind": "depth_disclosure", "depth": 8,
              "idea_quality": "none_good",
              "disclosed_to": "Hassan"},
+            picker("beyond-depth-8"),
             {"kind": "depth_permission", "granted_by": "Hassan",
              "scope_tokens": ["beyond_depth_8"]},
             {"kind": "generation_depth", "depth": 12,
@@ -665,6 +701,220 @@ class GateValidatorTest(unittest.TestCase):
                   if e["kind"] != "type_fit_cold_read"]
         self.assertTrue(any("type_fit_cold_read" in p
                             for p in validate(restamp(events))))
+
+    # --- v0.15 evidence gate ---
+
+    def test_ai_lettering_without_rebuild_blocks(self):
+        events = full_events()
+        entry = find(events, "comparison")["candidates"][0]
+        entry["lettering_source"] = "ai_generated"
+        entry["ai_arabic"] = True
+        problems = validate(rechain(events))
+        self.assertTrue(any("AI-generated lettering" in p
+                            and "exploration only" in p
+                            for p in problems), problems)
+
+    def test_ai_lettering_with_deterministic_rebuild_passes(self):
+        events = full_events()
+        entry = find(events, "comparison")["candidates"][0]
+        entry["lettering_source"] = "ai_generated"
+        entry["deterministic_rebuild"] = REBUILD_A
+        entry["rebuild_method"] = "typeset_licensed_font"
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_undeclared_lettering_source_blocks(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][1].pop(
+            "lettering_source")
+        self.assertTrue(any("lettering_source" in p
+                            for p in validate(rechain(events))))
+
+    def test_hand_computed_checker_alone_blocks(self):
+        events = full_events()
+        checker = find(events, "checker", name="contrast")
+        for field in ("tool", "artifact", "result"):
+            checker.pop(field)
+        problems = validate(rechain(events))
+        self.assertTrue(any("hand-computed values alone block" in p
+                            for p in problems), problems)
+
+    def test_missing_construction_checker_blocks(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "checker"
+                          and e["name"] == "construction")]
+        self.assertTrue(any("checker construction missing" in p
+                            for p in validate(restamp(events))))
+
+    def test_provisional_checker_skip_blocks_kit_only(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "checker"
+                          and e["name"] == "construction")]
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "comparison")
+        events.insert(at, {"kind": "checker_skip",
+                           "tool": "construction",
+                           "reason": "construction tool unavailable",
+                           "provisional": True,
+                           "accepted_by": "Hassan"})
+        problems = validate(restamp(events))
+        self.assertFalse(any("checker construction missing" in p
+                             for p in problems), problems)
+        self.assertTrue(any("kit packaging blocked: checker "
+                            "construction skipped provisionally" in p
+                            for p in problems), problems)
+
+    def test_checker_skip_without_reason_or_approver_blocks(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "checker"
+                          and e["name"] == "cvd")]
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "comparison")
+        events.insert(at, {"kind": "checker_skip", "tool": "cvd",
+                           "provisional": True,
+                           "accepted_by": "consumer"})
+        problems = validate(restamp(events))
+        self.assertTrue(any("checker_skip cvd without a reason" in p
+                            for p in problems), problems)
+        self.assertTrue(any("without Approver acceptance" in p
+                            for p in problems), problems)
+
+    def test_correction_superseding_retained_failure_passes(self):
+        events = full_events()
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "gate" and e["gate"] == "G1")
+        events.insert(at, {"kind": "gate", "gate": "G1",
+                           "status": "fail"})
+        events.insert(at + 1, {"kind": "correction",
+                               "supersedes_seq": 0,
+                               "reason": "G1 failed on missing "
+                                         "artifact, then passed"})
+        restamp(events)
+        events[at + 1]["supersedes_seq"] = events[at]["seq"]
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_correction_of_missing_seq_blocks(self):
+        events = full_events()
+        events.append({"kind": "correction", "supersedes_seq": 999,
+                       "reason": "rewriting history"})
+        problems = validate(restamp(events))
+        self.assertTrue(any("supersedes_seq does not name" in p
+                            for p in problems), problems)
+
+    def test_deleted_event_seq_gap_blocks(self):
+        events = full_events()
+        del events[5]
+        problems = validate(rechain(events))
+        self.assertTrue(any("seq has a gap" in p
+                            and "append-only" in p
+                            for p in problems), problems)
+
+    def test_batched_gates_same_second_block(self):
+        events = full_events()
+        g4 = next(i for i, e in enumerate(events)
+                  if e["kind"] == "gate" and e["gate"] == "G4")
+        g5 = next(i for i, e in enumerate(events)
+                  if e["kind"] == "gate" and e["gate"] == "G5")
+        for offset, i in enumerate(range(g4, g5 + 1)):
+            events[i]["ts"] = \
+                f"2026-12-23T09:00:00.{100 + offset * 100:03d}+02:00"
+        problems = validate(rechain(events))
+        self.assertTrue(any("batched in the same second" in p
+                            for p in problems), problems)
+
+    def test_inherited_context_blind_claim_blocks(self):
+        events = full_events()
+        packet = find(events, "judge_packet")
+        packet["sealing_level"] = "inherited_context"
+        problems = validate(rechain(events))
+        self.assertTrue(any("claims blind" in p
+                            and "not blind" in p
+                            for p in problems), problems)
+
+    def test_inherited_context_disclosed_not_blind_passes(self):
+        events = full_events()
+        packet = find(events, "judge_packet")
+        packet["sealing_level"] = "inherited_context"
+        packet["blind"] = False
+        packet["not_blind_disclosed"] = True
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_missing_sealing_level_blocks(self):
+        events = full_events()
+        find(events, "design_type_room").pop("sealing_level")
+        self.assertTrue(any("without sealing_level" in p
+                            for p in validate(rechain(events))))
+
+    def test_missing_micro_proof_blocks_before_selection(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][1].pop(
+            "micro_artifact")
+        problems = validate(rechain(events))
+        self.assertTrue(any("candidate B without a micro" in p
+                            for p in problems), problems)
+
+    def test_missing_one_colour_proof_blocks(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][0].pop(
+            "one_colour_artifact")
+        problems = validate(rechain(events))
+        self.assertTrue(any("candidate A without a one-colour" in p
+                            for p in problems), problems)
+
+    def test_plain_text_picker_blocks_when_native_supported(self):
+        events = full_events()
+        finalist = find(events, "decision_picker",
+                        decision="select-finalist")
+        finalist["presentation"] = "plain_text"
+        finalist["fallback_reason"] = "typed in chat"
+        problems = validate(rechain(events))
+        self.assertTrue(any("rich picker is mandatory" in p
+                            for p in problems), problems)
+
+    def test_named_fallback_picker_passes_without_native(self):
+        events = full_events()
+        events[1]["capabilities"]["native_picker"] = False
+        for event in events:
+            if event["kind"] == "decision_picker":
+                event["presentation"] = "numbered_list"
+                event["fallback_reason"] = \
+                    "host has no native picker"
+                event["tap_reply"] = False
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_picker_without_title_status_or_tap_blocks(self):
+        events = full_events()
+        finalist = find(events, "decision_picker",
+                        decision="select-finalist")
+        finalist.pop("title")
+        finalist.pop("status_line")
+        finalist["tap_reply"] = False
+        problems = validate(rechain(events))
+        self.assertTrue(any("without a title" in p
+                            for p in problems), problems)
+        self.assertTrue(any("without a status_line" in p
+                            for p in problems), problems)
+        self.assertTrue(any("without tap reply" in p
+                            for p in problems), problems)
+
+    def test_missing_direction_picker_blocks(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "decision_picker"
+                          and e["decision"] == "direction")]
+        problems = validate(restamp(events))
+        self.assertTrue(any("direction decision_picker" in p
+                            for p in problems), problems)
+
+    def test_provisional_acceptance_without_picker_blocks(self):
+        events = full_events()
+        events[2] = dict(events[2], approved=False, provisional=True)
+        events.insert(3, {"kind": "provisional_acceptance",
+                          "accepted_by": "Hassan",
+                          "scope_tokens": ["provisional_handoff"]})
+        problems = validate(restamp(events))
+        self.assertTrue(any("provisional acceptance recorded "
+                            "without a preceding decision_picker" in p
+                            for p in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()

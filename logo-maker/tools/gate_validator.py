@@ -1,5 +1,35 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.15: evidence gate. AI-generated lettering/wordmark/Arabic is
+exploration only: a candidate carrying it cannot enter comparison
+or selection unless a deterministic rebuild artifact (typeset
+licensed font or vector redraw, path+sha256, opened and
+hash-verified) is recorded before the comparison. Contrast, CVD,
+and construction checker runs are recorded as checker-run evidence
+(tool, artifact path+sha256, result pass) before selection, or as
+an explicit provisional checker_skip naming the tool, the reason,
+and the Approver acceptance; hand-computed values alone block,
+and a provisionally skipped checker blocks kit packaging. The
+ledger is append-only: seq is contiguous from 1 (a gap means a
+deleted event), corrections are explicit correction events
+superseding an earlier seq with a reason, failed events are
+retained, timestamps strictly increase, and gate passes batched
+in the same second block unless a correction supersedes one of
+them. Sealing is recorded per room/judge as sealing_level
+fresh_context / inherited_context / same_context; blind may be
+claimed only for fresh_context with a blind packet, and inherited
+or same context must disclose not blind (subagents that inherit
+parent context are not blind). Equal fidelity includes proofs:
+every comparison candidate carries a micro (16px) artifact and a
+one-colour artifact before judge verdict and selection. Approver
+decisions (direction, brief sign-off, provisional acceptance,
+beyond-depth-8 permission, finalist selection) go through the
+host native rich picker when supported - title, status line,
+exactly one recommended option, trade-off subtitle, tap reply,
+one decision per card - recorded as a decision_picker presentation
+event; plain text or a numbered list is only a named fallback
+with the reason recorded.
+
 v0.14: clean-room evidence. Clean-room evidence: search counts are
 computed from the round_log artifact, judges verdict only from blind
 packets, and cross-type finalists are allowed at equal fidelity,
@@ -95,6 +125,15 @@ SELF_ACCEPTORS = {"consumer", "model", "self", "agent", "ai", "claude",
 ARTIFACT_GATES = [("moodboard", "G4"), ("palette", "G5"),
                   ("construction_record", "G6")]
 PAIR_TOLERANCE = 0.05
+SEALING_LEVELS = {"fresh_context", "inherited_context", "same_context"}
+SEALED_KINDS = {"judge_packet", "design_type_room", "room",
+                "territory_room", "design_room", "colour_room",
+                "color_room", "type_room", "type_fit_cold_read"}
+LETTERING_SOURCES = {"none", "typeset", "vector_redraw", "ai_generated"}
+REBUILD_METHODS = {"typeset_licensed_font", "vector_redraw"}
+CHECKER_RUN_TOOLS = ["contrast", "cvd", "construction"]
+AI_LETTERING_FLAGS = ("ai_lettering", "ai_wordmark", "ai_arabic",
+                      "ai_generated_lettering")
 DIAGNOSTIC_COUNTS = ["searches", "pages_opened",
                      "stuffed_queries_rejected", "provisional_claims"]
 # Machado et al. (2009) severity-1.0 matrices, same values as checkers/.
@@ -135,11 +174,52 @@ def _check_log_integrity(events, problems):
     stamps, seqs = _collect_order(events, problems)
     if stamps != sorted(stamps):
         problems.append("ledger timestamps out of order (backfilled log)")
+    elif len(stamps) != len(set(stamps)):
+        problems.append(
+            "ledger timestamps not strictly increasing "
+            "(timestamps come from execution; events batched at one "
+            "timestamp are a backfilled log)")
     if len(stamps) > 2 and len(set(stamps)) == 1:
         problems.append("all ledger timestamps identical (backfilled log)")
     if seqs != sorted(seqs) or len(set(seqs)) != len(seqs):
         problems.append("ledger seq not strictly increasing")
+    elif seqs and seqs != list(range(1, len(seqs) + 1)):
+        problems.append(
+            "ledger seq has a gap (append-only ledger: a missing seq "
+            "means a deleted event; delete/rewrite is forbidden, "
+            "correct with a correction event superseding the seq)")
     return _verify_chain(events, problems)
+
+
+def _check_corrections(events, problems):
+    """Append-only corrections: supersede by seq, never delete/rewrite."""
+    seen = {}
+    for event in events:
+        kind = event.get("kind")
+        if kind in ("ledger_delete", "delete_event", "ledger_rewrite",
+                    "rewrite_event"):
+            problems.append(
+                f"{kind} event in ledger (append-only: delete/rewrite "
+                "is forbidden; failed events are retained and "
+                "corrected by a correction event)")
+        if kind == "correction":
+            target = event.get("supersedes_seq")
+            if not isinstance(target, int) or target not in seen:
+                problems.append(
+                    "correction event supersedes_seq does not name an "
+                    "earlier retained event (corrections supersede by "
+                    "seq; the superseded event stays in the ledger)")
+            if not str(event.get("reason", "")).strip():
+                problems.append(
+                    "correction event without a reason (a correction "
+                    "names supersedes_seq and why)")
+        elif "supersedes_seq" in event:
+            problems.append(
+                f"{kind} event carries supersedes_seq (only an "
+                "explicit correction event supersedes; silent "
+                "rewrites block)")
+        if isinstance(event.get("seq"), int):
+            seen[event["seq"]] = event
 
 
 def _collect_order(events, problems):
@@ -220,7 +300,12 @@ def _artifact_ok(event):
 
 def _open_artifact(event, base_dir, problems, label):
     """Open the artifact file and verify its contents hash. None=blocked."""
-    artifact = event.get("artifact") or {}
+    return _open_artifact_dict(event.get("artifact") or {}, base_dir,
+                               problems, label)
+
+
+def _open_artifact_dict(artifact, base_dir, problems, label):
+    artifact = artifact or {}
     path = str(artifact.get("path", ""))
     if not path:
         problems.append(f"{label} artifact path missing")
@@ -260,19 +345,41 @@ def _check_gates(events, problems, through_idx):
 
 
 def _check_gate_sequence(events, problems):
-    gates = [(e.get("gate"), _parse_ts(e.get("ts")))
-             for e in events
+    gates = [(i, e.get("gate"), _parse_ts(e.get("ts")), e.get("seq"))
+             for i, e in enumerate(events)
              if e.get("kind") == "gate" and e.get("status") == "pass"]
-    order = [g for g, _ in gates]
+    order = [g for _, g, _, _ in gates]
     if order != REQUIRED_GATES[:len(order)]:
         problems.append(
             f"gate events out of sequence {order} "
             "(gates are sequential stops, not a batched log)")
-    for (gate_a, ts_a), (gate_b, ts_b) in zip(gates, gates[1:]):
-        if ts_a is not None and ts_b is not None and ts_b <= ts_a:
-            problems.append(
-                f"gate {gate_b} timestamp not after {gate_a} "
-                "(batched gate events logged together block)")
+    for first, second in zip(gates, gates[1:]):
+        _check_gate_pair(events, first, second, problems)
+
+
+def _check_gate_pair(events, first, second, problems):
+    at_a, gate_a, ts_a, seq_a = first
+    at_b, gate_b, ts_b, seq_b = second
+    if ts_a is None or ts_b is None:
+        return
+    if ts_b <= ts_a:
+        problems.append(
+            f"gate {gate_b} timestamp not after {gate_a} "
+            "(batched gate events logged together block)")
+        return
+    if ts_a.replace(microsecond=0) != ts_b.replace(microsecond=0):
+        return
+    corrected = any(
+        e.get("kind") == "correction"
+        and e.get("supersedes_seq") in (seq_a, seq_b)
+        for e in events[at_a:at_b + 1])
+    if not corrected:
+        problems.append(
+            f"gate {gate_a} and gate {gate_b} batched in the "
+            "same second (gates are sequential execution "
+            "stops with timestamps from execution, never one "
+            "script logging G0-G3 together; only a correction "
+            "event superseding one of them explains it)")
 
 
 def _check_validator_runs(events, problems, through_idx):
@@ -652,14 +759,130 @@ def _declared_worst(event, name, worst, problems):
             f"pair is {worst:.2f} (false pass claim)")
 
 
-def _check_checkers(events, base_dir, problems):
+def _valid_checker_skips(events, problems):
+    """Explicit provisional skips: tool + reason + Approver acceptance."""
+    skips = {}
+    for event in events:
+        if event.get("kind") != "checker_skip":
+            continue
+        tool = str(event.get("tool", "")).strip().lower()
+        if tool not in CHECKER_RUN_TOOLS:
+            problems.append(
+                f"checker_skip tool {tool!r} is not one of "
+                f"{CHECKER_RUN_TOOLS} (a skipped checker is named "
+                "exactly)")
+            continue
+        valid = True
+        if not str(event.get("reason", "")).strip():
+            problems.append(
+                f"checker_skip {tool} without a reason (a provisional "
+                "skip names the tool and why it was skipped)")
+            valid = False
+        if event.get("provisional") is not True:
+            problems.append(
+                f"checker_skip {tool} not marked provisional (skipping "
+                "a checker is provisional work, never a silent pass)")
+            valid = False
+        if not _approver_named(event, "accepted_by"):
+            problems.append(
+                f"checker_skip {tool} without Approver acceptance "
+                "(provisional is a state, not permission; the "
+                "consumer cannot self-grant a checker skip)")
+            valid = False
+        if valid:
+            skips[tool] = event
+    return skips
+
+
+def _check_checker_run_evidence(event, name, base_dir, problems):
+    """A checker pass is a recorded run, not hand-computed values."""
+    tool = str(event.get("tool", "")).strip()
+    if not tool or event.get("result") != "pass" \
+            or not _artifact_ok(event):
+        problems.append(
+            f"checker {name} hand-computed values alone block: "
+            "checker-run evidence requires the tool that ran, an "
+            "artifact path+sha256, and result pass (or an explicit "
+            "provisional checker_skip naming tool, reason, and "
+            "Approver acceptance)")
+        return
+    data = _open_artifact(event, base_dir, problems, f"checker {name}")
+    if data is None:
+        return
+    try:
+        content = json.loads(data.decode("utf-8"))
+    except ValueError:
+        return
+    if isinstance(content, dict):
+        if content.get("result") not in (None, "pass"):
+            problems.append(
+                f"checker {name} artifact result is not pass "
+                "(the recorded run did not pass)")
+        if content.get("tool") not in (None, tool):
+            problems.append(
+                f"checker {name} artifact tool does not match the "
+                "ledger tool (checker-run evidence names one run)")
+
+
+def _checker_before_selection(events, name, problems):
+    select_at = _index(events, lambda e: e.get("kind") == "selection")
+    checker_at = _index(events, lambda e: e.get("kind") == "checker"
+                        and e.get("name") == name)
+    if select_at is not None and checker_at is not None \
+            and checker_at > select_at:
+        problems.append(
+            f"checker {name} recorded after selection (checker-run "
+            "evidence precedes preference and selection)")
+
+
+def _check_construction_checker(events, base_dir, problems, skips,
+                                comparison):
+    matches = [e for e in events if e.get("kind") == "checker"
+               and e.get("name") == "construction"]
+    if not matches:
+        if "construction" not in skips:
+            problems.append(
+                "checker construction missing (construction checker "
+                "run recorded as tool + artifact path+sha256 + result "
+                "before selection, or an explicit provisional "
+                "checker_skip naming tool, reason, and Approver "
+                "acceptance; hand-computed values alone block)")
+        return
+    if len(matches) > 1:
+        problems.append(
+            "checker construction split across events (one recorded "
+            "construction checker run covers every candidate)")
+        return
+    event = matches[0]
+    _check_checker_run_evidence(event, "construction", base_dir,
+                                problems)
+    _checker_before_selection(events, "construction", problems)
+    covered = {str(c) for c in event.get("candidates") or []}
+    candidate_ids = {str(c.get("candidate")) for c in
+                     (comparison or {}).get("candidates", [])}
+    if candidate_ids and not candidate_ids <= covered:
+        problems.append(
+            "checker construction does not cover every comparison "
+            f"candidate (missing {sorted(candidate_ids - covered)}; "
+            "construction evidence is per candidate, before "
+            "selection)")
+
+
+def _check_checkers(events, base_dir, problems, comparison=None):
     _check_separate_pair_lists(events, problems)
+    skips = _valid_checker_skips(events, problems)
     colours = _artifact_colours(events, base_dir, problems)
     for name in CHECKER_THRESHOLDS:
         matches = [e for e in events if e.get("kind") == "checker"
                    and e.get("name") == name]
         if not matches:
-            problems.append(f"checker {name} missing")
+            if name not in skips:
+                problems.append(
+                    f"checker {name} missing (checker-run evidence: "
+                    "tool + artifact path+sha256 + result before "
+                    "selection, or an explicit provisional "
+                    "checker_skip naming tool, reason, and Approver "
+                    "acceptance)")
             continue
         if len(matches) > 1:
             problems.append(
@@ -667,8 +890,13 @@ def _check_checkers(events, base_dir, problems):
                 "(one checker event lists every pair; split lists "
                 "evade the floor)")
             continue
+        _check_checker_run_evidence(matches[0], name, base_dir, problems)
+        _checker_before_selection(events, name, problems)
         if len(set(colours.values())) >= 2:
             _recompute_checker(matches[0], name, colours, problems)
+    _check_construction_checker(events, base_dir, problems, skips,
+                                comparison)
+    return skips
 
 
 def _search_claimed(events, capabilities):
@@ -904,6 +1132,133 @@ def _candidate_treatment(entry, problems):
     return treatment
 
 
+def _candidate_proof(events, entry, field_names, event_kinds,
+                     deadline_at):
+    """Proof artifact from the candidate record or a prior proof event."""
+    for field in field_names:
+        artifact = entry.get(field)
+        if isinstance(artifact, dict) and artifact.get("path"):
+            return artifact, entry.get(field + "_px", artifact.get("px"))
+    for i, event in enumerate(events):
+        if deadline_at is not None and i >= deadline_at:
+            break
+        if event.get("kind") in event_kinds and \
+                str(event.get("candidate")) == str(entry.get("candidate")):
+            return event.get("artifact") or {}, event.get("px")
+    return None, None
+
+
+def _check_candidate_evidence(events, comparison, base_dir, problems):
+    """AI lettering rebuild + micro/one-colour proofs, per candidate."""
+    if not comparison:
+        return
+    comparison_at = events.index(comparison)
+    verdict_at = _index(events, lambda e: e.get("kind") == "judge_verdict")
+    select_at = _index(events, lambda e: e.get("kind") == "selection")
+    deadlines = [i for i in (verdict_at, select_at) if i is not None]
+    deadline_at = min(deadlines) if deadlines else None
+    if deadline_at is not None and comparison_at > deadline_at:
+        problems.append(
+            "comparison recorded after judge verdict/selection "
+            "(equal-fidelity comparison and its proofs precede "
+            "preference and selection)")
+    for entry in comparison.get("candidates") or []:
+        _check_lettering(events, entry, comparison_at, base_dir, problems)
+        _check_candidate_proofs(events, entry, deadline_at, base_dir,
+                                problems)
+
+
+def _rebuild_for(events, entry, comparison_at):
+    rebuild = entry.get("deterministic_rebuild")
+    method = entry.get("rebuild_method")
+    if isinstance(rebuild, dict):
+        return rebuild, method
+    for event in events[:comparison_at]:
+        if event.get("kind") == "deterministic_rebuild" and \
+                str(event.get("candidate")) == str(entry.get("candidate")):
+            return event.get("artifact") or {}, event.get("method")
+    return None, method
+
+
+def _check_lettering(events, entry, comparison_at, base_dir, problems):
+    candidate = entry.get("candidate")
+    source = str(entry.get("lettering_source", "")).strip().lower()
+    if source not in LETTERING_SOURCES:
+        problems.append(
+            f"comparison candidate {candidate} without a declared "
+            "lettering_source (none/typeset/vector_redraw/"
+            "ai_generated; undeclared lettering cannot enter "
+            "comparison)")
+        return
+    ai_lettering = source == "ai_generated" or any(
+        entry.get(flag) for flag in AI_LETTERING_FLAGS)
+    if not ai_lettering:
+        return
+    rebuild, method = _rebuild_for(events, entry, comparison_at)
+    if not isinstance(rebuild, dict) or not _artifact_ok(
+            {"artifact": rebuild}):
+        problems.append(
+            f"comparison candidate {candidate} carries AI-generated "
+            "lettering/wordmark/Arabic with no deterministic rebuild "
+            "artifact (AI lettering is exploration only; a typeset "
+            "licensed-font or vector-redraw rebuild with path+sha256 "
+            "is required before comparison/selection)")
+        return
+    _check_rebuild_artifact(entry, rebuild, method, base_dir, problems)
+
+
+def _check_rebuild_artifact(entry, rebuild, method, base_dir, problems):
+    candidate = entry.get("candidate")
+    if str(method or rebuild.get("method", "")).strip().lower() \
+            not in REBUILD_METHODS:
+        problems.append(
+            f"comparison candidate {candidate} deterministic rebuild "
+            "method must be typeset_licensed_font or vector_redraw "
+            "(re-rendering AI lettering is not a rebuild)")
+    if rebuild.get("path") == (entry.get("artifact") or {}).get("path"):
+        problems.append(
+            f"comparison candidate {candidate} deterministic rebuild "
+            "is the AI hero artifact itself (the rebuild is a new "
+            "deterministic artifact, not the AI lettering)")
+    _open_artifact_dict(rebuild, base_dir, problems,
+                        f"candidate {candidate} deterministic rebuild")
+
+
+def _check_candidate_proofs(events, entry, deadline_at, base_dir,
+                            problems):
+    candidate = entry.get("candidate")
+    micro, micro_px = _candidate_proof(
+        events, entry, ("micro_artifact",), ("micro_proof",),
+        deadline_at)
+    if not micro or not _artifact_ok({"artifact": micro}):
+        problems.append(
+            f"comparison candidate {candidate} without a micro "
+            "(16px) proof artifact before judge verdict/selection "
+            "(equal fidelity: every candidate is proven at micro "
+            "size before preference, not only the winner after)")
+    else:
+        if micro_px != 16:
+            problems.append(
+                f"comparison candidate {candidate} micro proof is "
+                f"not declared 16px (px={micro_px!r}; the micro "
+                "proof is the 16px derivation)")
+        _open_artifact_dict(micro, base_dir, problems,
+                            f"candidate {candidate} micro proof")
+    one_colour, _ = _candidate_proof(
+        events, entry,
+        ("one_colour_artifact", "one_color_artifact"),
+        ("one_colour_proof", "one_color_proof"), deadline_at)
+    if not one_colour or not _artifact_ok({"artifact": one_colour}):
+        problems.append(
+            f"comparison candidate {candidate} without a one-colour "
+            "proof artifact before judge verdict/selection (equal "
+            "fidelity: every candidate is proven in one colour "
+            "before preference, not only the winner after)")
+    else:
+        _open_artifact_dict(one_colour, base_dir, problems,
+                            f"candidate {candidate} one-colour proof")
+
+
 FORBIDDEN_PACKET_KEYS = {
     "rationale", "preference", "preferences", "prior_score",
     "prior_scores", "score", "scores", "incumbent", "verdict",
@@ -925,6 +1280,43 @@ def _packet_forbidden_keys(node, found):
         for item in node:
             _packet_forbidden_keys(item, found)
     return found
+
+
+def _check_sealing(events, problems):
+    """Sealing level per room/judge; blind only when truly fresh."""
+    for event in events:
+        _check_event_sealing(event, problems)
+
+
+def _check_event_sealing(event, problems):
+    kind = event.get("kind")
+    level = event.get("sealing_level")
+    if level is not None and level not in SEALING_LEVELS:
+        problems.append(
+            f"{kind} sealing_level {level!r} is not "
+            "fresh_context/inherited_context/same_context "
+            "(sealing level is recorded honestly per room/judge)")
+        return
+    if kind in SEALED_KINDS and level is None:
+        problems.append(
+            f"{kind} without sealing_level (record "
+            "fresh_context, inherited_context, or same_context; "
+            "a room/judge that inherits parent context is not "
+            "blind and must not be sealed by claim)")
+        return
+    if event.get("blind") is True and level != "fresh_context":
+        problems.append(
+            f"{kind} claims blind with sealing_level "
+            f"{level!r} (blind only if fresh_context plus a "
+            "blind packet; inherited_context and same_context "
+            "must disclose not blind)")
+    if level in ("inherited_context", "same_context") and \
+            kind in SEALED_KINDS and \
+            event.get("not_blind_disclosed") is not True:
+        problems.append(
+            f"{kind} sealing_level {level} without "
+            "not_blind_disclosed (inherited/same context is not "
+            "blind; disclose it on the event itself)")
 
 
 def _check_blind_judges(events, problems, base_dir, comparison):
@@ -949,21 +1341,34 @@ def _check_one_packet(events, problems, base_dir, packet_at, packet,
         problems.append(
             "judge_packet judge missing or is the orchestrator/"
             "generator (blind judge must be a separate seat)")
-    if packet.get("blind") is not True:
+    if packet.get("sealing_level") == "fresh_context" \
+            and packet.get("blind") is not True:
         problems.append(
             "judge_packet not marked blind (blind judge packet "
-            "enforcement: blind=true with stripped fields)")
+            "enforcement: fresh_context sealing with blind=true and "
+            "stripped fields)")
+    content = _packet_content(packet, base_dir, problems)
+    if content is None:
+        return
+    _check_packet_contents(content, candidate_ids, problems)
+    _check_judge_verdict(events, problems, packet_at, packet, judge)
+
+
+def _packet_content(packet, base_dir, problems):
     if not _artifact_ok(packet):
         problems.append("judge_packet without artifact path+sha256")
-        return
+        return None
     data = _open_artifact(packet, base_dir, problems, "judge_packet")
     if data is None:
-        return
+        return None
     try:
-        content = json.loads(data.decode("utf-8"))
+        return json.loads(data.decode("utf-8"))
     except ValueError:
         problems.append("judge_packet artifact is not JSON")
-        return
+        return None
+
+
+def _check_packet_contents(content, candidate_ids, problems):
     leaked = _packet_forbidden_keys(content, set())
     if leaked:
         problems.append(
@@ -971,17 +1376,17 @@ def _check_one_packet(events, problems, base_dir, packet_at, packet,
             "(blind packet carries candidates and criteria only; "
             "rationale/preference/prior scores/incumbent/verdict "
             "never cross to the judge)")
+    if not candidate_ids:
+        return
     packet_candidates = content.get("candidates") \
         if isinstance(content, dict) else None
-    if candidate_ids:
-        ids = {c.get("candidate") if isinstance(c, dict) else c
-               for c in packet_candidates or []}
-        if ids != candidate_ids:
-            problems.append(
-                "judge_packet candidates do not match the comparison "
-                "candidates (judge verdicts the same shortlist that "
-                "is compared and selected from)")
-    _check_judge_verdict(events, problems, packet_at, packet, judge)
+    ids = {c.get("candidate") if isinstance(c, dict) else c
+           for c in packet_candidates or []}
+    if ids != candidate_ids:
+        problems.append(
+            "judge_packet candidates do not match the comparison "
+            "candidates (judge verdicts the same shortlist that "
+            "is compared and selected from)")
 
 
 def _check_judge_verdict(events, problems, packet_at, packet, judge):
@@ -1128,28 +1533,148 @@ def _check_type_fit_cold_read(events, problems):
             "type_fit_cold_read recorded after selection")
 
 
-def _check_picker_selection(events, problems, comparison, provisional):
-    picker_at = _index(events, lambda e: e.get("kind") == "decision_picker")
-    if picker_at is None:
+def _validate_picker(picker, capabilities, provisional, problems):
+    """One presentation event: native rich picker or named fallback."""
+    decision = str(picker.get("decision", "")).strip()
+    label = f"decision_picker {decision or '(unnamed)'}"
+    _validate_picker_presentation(picker, capabilities, label, problems)
+    _validate_picker_fields(picker, provisional, label, decision,
+                            problems)
+    _picker_options(picker, problems)
+
+
+def _validate_picker_presentation(picker, capabilities, label, problems):
+    presentation = picker.get("presentation")
+    if presentation not in ("host_picker", "numbered_list",
+                            "plain_text"):
         problems.append(
-            "decision_picker event missing (rich-picker contract: "
-            "label + trade-off + recommendation per option)")
-        return
-    picker = events[picker_at]
-    if picker.get("presentation") not in ("host_picker", "numbered_list"):
+            f"{label} presentation must be host_picker, or "
+            "numbered_list/plain_text only as a named fallback with "
+            "the reason recorded (rich-picker contract)")
+    native_supported = bool(capabilities.get("native_picker")
+                            or capabilities.get("rich_picker"))
+    if native_supported and presentation != "host_picker":
         problems.append(
-            "decision_picker presentation must be host_picker or "
-            "numbered_list (host picker when available, else numbered "
-            "list with the same fields)")
-    if not str(picker.get("decision", "")).strip():
+            f"{label} presented as {presentation!r} although the "
+            "host supports a native picker (consumer rich picker is "
+            "mandatory when supported; plain text is only a named "
+            "fallback when the host cannot present one)")
+    if presentation in ("numbered_list", "plain_text") and \
+            not str(picker.get("fallback_reason", "")).strip():
+        problems.append(
+            f"{label} fallback presentation without fallback_reason "
+            "(plain text only as a named fallback with the reason "
+            "recorded in the ledger)")
+    if presentation == "host_picker" and not (
+            picker.get("tap_reply") is True
+            or picker.get("reply_mode") == "tap"):
+        problems.append(
+            f"{label} host picker without tap reply (tap_reply "
+            "true: the Approver taps one option, one decision per "
+            "card)")
+
+
+def _validate_picker_fields(picker, provisional, label, decision,
+                            problems):
+    if not str(picker.get("title", "")).strip():
+        problems.append(f"{label} without a title (rich picker: "
+                        "title, status line, one recommended option)")
+    if not str(picker.get("status_line")
+               or picker.get("status") or "").strip():
+        problems.append(
+            f"{label} without a status_line (the picker itself "
+            "shows run status, including provisional state)")
+    if not decision:
         problems.append("decision_picker missing its one decision")
+    decisions = picker.get("decisions")
+    if isinstance(decisions, list) and len(decisions) != 1:
+        problems.append(
+            f"{label} carries {len(decisions)} decisions (one "
+            "decision per picker/card)")
     if provisional and picker.get("provisional_visible") is not True:
         problems.append(
-            "decision_picker does not show provisional state on the "
+            f"{label} does not show provisional state on the "
             "picker itself (provisional must be visible, not only in "
             "surrounding prose)")
-    _picker_options(picker, problems)
-    _check_selection(events, problems, comparison, picker, picker_at)
+
+
+def _check_all_pickers(events, capabilities, provisional, problems):
+    for event in events:
+        if event.get("kind") == "decision_picker":
+            _validate_picker(event, capabilities, provisional, problems)
+
+
+DECISION_PICKERS = (
+    ("brief_signoff", {"brief-signoff", "brief"},
+     "brief sign-off"),
+    ("provisional_acceptance",
+     {"provisional-acceptance", "provisional"},
+     "provisional acceptance"),
+    ("depth_permission", {"beyond-depth-8", "depth-permission"},
+     "beyond-depth-8 permission"),
+)
+
+
+def _check_decision_pickers(events, problems):
+    """Gate/provisional decisions are presented, not just recorded."""
+    for kind, decisions, label in DECISION_PICKERS:
+        at = _index(events, lambda e, k=kind: e.get("kind") == k)
+        if at is None:
+            continue
+        presented = any(
+            e.get("kind") == "decision_picker"
+            and str(e.get("decision", "")).strip().lower() in decisions
+            for e in events[:at])
+        if not presented:
+            problems.append(
+                f"{label} recorded without a preceding "
+                f"decision_picker presentation event (decision "
+                f"{sorted(decisions)[0]}; direction/finalist/"
+                "provisional/gate decisions use the host native "
+                "rich picker when supported, plain text only as a "
+                "named recorded fallback)")
+
+
+def _check_direction_picker(events, problems, through_idx):
+    if through_idx is not None and through_idx < 4:
+        return
+    g4_at = _gate_index(events, "G4")
+    limit = g4_at if g4_at is not None else len(events)
+    presented = any(
+        e.get("kind") == "decision_picker"
+        and str(e.get("decision", "")).strip().lower()
+        in ("direction", "direction-pick", "choose-direction")
+        for e in events[:limit])
+    if not presented:
+        problems.append(
+            "direction decision_picker presentation event missing "
+            "before G4 (the direction choice is presented in the "
+            "host native rich picker when supported - title, status "
+            "line, exactly one recommended, trade-off subtitle, tap "
+            "reply - or plain text only as a named recorded "
+            "fallback)")
+
+
+def _check_picker_selection(events, problems, comparison, provisional):
+    select_at = _index(events, lambda e: e.get("kind") == "selection")
+    limit = select_at if select_at is not None else len(events)
+    picker_at = None
+    for i in range(limit - 1, -1, -1):
+        event = events[i]
+        if event.get("kind") == "decision_picker" and str(
+                event.get("decision", "")).strip().lower() in (
+                "select-finalist", "finalist", "selection"):
+            picker_at = i
+            break
+    if picker_at is None:
+        problems.append(
+            "decision_picker event missing for finalist selection "
+            "(rich-picker contract: label + trade-off + "
+            "recommendation per option, presentation recorded in "
+            "the ledger)")
+        return
+    _check_selection(events, problems, comparison,
+                     events[picker_at], picker_at)
 
 
 def _picker_options(picker, problems):
@@ -1159,9 +1684,11 @@ def _picker_options(picker, problems):
         return
     recommended = 0
     for option in options:
-        if not option.get("label") or not option.get("tradeoff"):
+        if not option.get("label") or not (
+                option.get("tradeoff") or option.get("subtitle")):
             problems.append(
-                "decision_picker option missing label or trade-off")
+                "decision_picker option missing label or trade-off "
+                "subtitle")
         if option.get("recommended"):
             recommended += 1
     if recommended != 1:
@@ -1341,7 +1868,8 @@ def _check_fonts(events, problems):
                 problems.append(f"font event missing {field}")
 
 
-def _check_kit(events, problems, capabilities, handoff, chain_ok):
+def _check_kit(events, problems, capabilities, handoff, chain_ok,
+               checker_skips=None):
     if not any(e.get("kind") == "package" and e.get("kit")
                for e in events):
         return
@@ -1354,6 +1882,11 @@ def _check_kit(events, problems, capabilities, handoff, chain_ok):
                 f"kit packaging blocked: capability {capability} missing")
     if handoff is not None and not handoff.get("approved"):
         problems.append("kit packaging blocked: handoff not approved")
+    for tool in sorted(checker_skips or {}):
+        problems.append(
+            f"kit packaging blocked: checker {tool} skipped "
+            "provisionally (a named provisional skip lets concept "
+            "work proceed; it never packages a kit)")
 
 
 def validate(events, through=None, base_dir="."):
@@ -1371,6 +1904,8 @@ def validate(events, through=None, base_dir="."):
         through_idx = REQUIRED_GATES.index(through)
     problems = []
     chain_ok = _check_log_integrity(events, problems)
+    _check_corrections(events, problems)
+    _check_sealing(events, problems)
     capabilities, handoff = _check_preflight_handoff(events, problems)
     _check_attestation(events, problems)
     _check_provisional_acceptance(events, problems, capabilities, handoff)
@@ -1381,23 +1916,48 @@ def validate(events, through=None, base_dir="."):
     _check_artifact_gates(events, problems, through_idx)
     _check_depth(events, problems, through_idx)
     _check_search(events, problems, capabilities, base_dir, through_idx)
+    provisional = bool(_required_scope_tokens(capabilities, handoff))
+    _check_all_pickers(events, capabilities, provisional, problems)
+    _check_decision_pickers(events, problems)
+    _check_direction_picker(events, problems, through_idx)
     if through_idx is not None:
         _check_design_type(events, problems, base_dir, through_idx, None)
-    if through_idx is not None and through_idx >= 5:
-        _artifact_colours(events, base_dir, problems)
     if through_idx is None:
-        _check_checkers(events, base_dir, problems)
-        provisional = bool(_required_scope_tokens(capabilities, handoff))
-        comparison = _check_comparison(events, problems)
-        _check_design_type(events, problems, base_dir, None, comparison)
-        _check_blind_judges(events, problems, base_dir, comparison)
-        _check_picker_selection(events, problems, comparison, provisional)
-        _check_proofs(events, problems)
-        _check_fonts(events, problems)
-        if not any(e.get("kind") == "disclosure" for e in events):
-            problems.append("skipped-gates disclosure missing")
-        _check_kit(events, problems, capabilities, handoff, chain_ok)
+        _validate_packaging(events, base_dir, problems, capabilities,
+                            handoff, chain_ok, provisional)
+    else:
+        _validate_mid_run(events, base_dir, problems, through_idx)
     return problems
+
+
+def _validate_mid_run(events, base_dir, problems, through_idx):
+    if through_idx >= 5:
+        _artifact_colours(events, base_dir, problems)
+    if through_idx >= 6:
+        _check_construction_checker(
+            events, base_dir, problems,
+            _valid_checker_skips(events, problems), None)
+    comparison = _first(events, "comparison")
+    if comparison is not None:
+        _check_candidate_evidence(events, comparison, base_dir,
+                                  problems)
+
+
+def _validate_packaging(events, base_dir, problems, capabilities,
+                        handoff, chain_ok, provisional):
+    comparison = _check_comparison(events, problems)
+    checker_skips = _check_checkers(events, base_dir, problems,
+                                    comparison)
+    _check_candidate_evidence(events, comparison, base_dir, problems)
+    _check_design_type(events, problems, base_dir, None, comparison)
+    _check_blind_judges(events, problems, base_dir, comparison)
+    _check_picker_selection(events, problems, comparison, provisional)
+    _check_proofs(events, problems)
+    _check_fonts(events, problems)
+    if not any(e.get("kind") == "disclosure" for e in events):
+        problems.append("skipped-gates disclosure missing")
+    _check_kit(events, problems, capabilities, handoff, chain_ok,
+               checker_skips)
 
 
 def main(argv):
