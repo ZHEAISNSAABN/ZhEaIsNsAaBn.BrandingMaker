@@ -15,3 +15,5 @@ Async backbone immediate phase/gap/blocked events JSONL log, honest push limit, 
 Output recommendation minority evidence skipped gates unknowns handoff.
 
 SearchUnsearchable fetch: private org repo ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Dev branch, authorized access only; preflight verifies presence, absent = provisional. Intake.py invocation artifact required, SPEC attestation artifact required.
+
+Provisional is a state, not permission: provisional/degraded work requires explicit Approver acceptance recorded in the ledger before proceeding; silence is not acceptance. Provisional handoff: concept exploration allowed, kit packaging blocked.

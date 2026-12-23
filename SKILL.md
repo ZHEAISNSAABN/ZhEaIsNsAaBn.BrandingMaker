@@ -12,3 +12,5 @@ Given repo URL as skill: do not improvise sequencing.
 4 Logo: read logo-maker/SKILL.md run full pipeline, validator pass.
 Done = naming evidence + approved handoff + logo kit passing thresholds + skipped gates disclosure. Provisional any stage = whole delivery provisional.
 Async backbone events JSONL log honest push limit. Print accepted ideas in chat text every run.
+
+Provisional is a state, not permission: provisional/degraded work requires explicit Approver acceptance recorded in the ledger before proceeding; silence is not acceptance. Provisional handoff: concept exploration allowed, kit packaging blocked.
