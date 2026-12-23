@@ -120,3 +120,18 @@ omitted from decision = Measurement Validity kill of conclusion.
     prose: picker contract blocks selection.
 52. Hand-filled checker values that disagree with recomputation
     from the opened palette/SVG contents: blocks as false claim.
+
+53. Generation starts below depth 4, straight at depth 8, or at an
+    off-ladder depth (5-7): validator blocks; generation starts
+    at depth 4.
+54. Weak ideas at depth 4 presented at G4 without escalation to
+    depth 8: validator blocks mid-run; weak ideas escalate to
+    depth 8 before convergence.
+55. No good ideas after depth 8 and generation continues beyond
+    depth 8 without plain disclosure and recorded
+    consumer/Approver permission: validator blocks; silence and
+    self-granted permission are not permission.
+56. No good ideas after depth 8, plain disclosure recorded,
+    consumer/Approver permission with exact scope_tokens
+    ["beyond_depth_8"] recorded before deeper generation:
+    beyond-depth-8 generation passes the depth check.

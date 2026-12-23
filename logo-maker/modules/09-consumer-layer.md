@@ -1,4 +1,4 @@
-# Module 09 - Consumer layer (v0.11)
+# Module 09 - Consumer layer (v0.13)
 
 For any host running this skill outside the foundry environment.
 
@@ -130,3 +130,28 @@ no longer pass. Ledger additions:
   `{"kind":"selection","candidate":"A","selected_by":"<Approver>",`
   `"decision":"select-finalist"}` - the orchestrator never judges
   its own shortlist.
+
+## v0.13 depth rule
+
+Depth rule: generation starts at depth 4; weak ideas escalate to depth 8; no good ideas after depth 8 means plain disclosure and ask the consumer/Approver for permission before going beyond depth 8.
+
+Ledger events:
+- `{"kind":"generation_depth","depth":4,"idea_quality":"good"}`
+  first generation event, always depth 4. idea_quality is
+  good / weak / none_good, judged by guards/critics, never the
+  generator itself.
+- Weak or none_good at depth 4: escalate, record
+  `{"kind":"generation_depth","depth":8,"idea_quality":"..."}`
+  before G4/convergence. Weak depth-4 ideas presented without
+  the depth-8 escalation block.
+- Weak or none_good at depth 8 (no good ideas after depth 8):
+  plain disclosure first -
+  `{"kind":"depth_disclosure","depth":8,"idea_quality":"none_good",`
+  `"disclosed_to":"<consumer/Approver>"}` - then ask permission.
+  Only with permission recorded before generating deeper:
+  `{"kind":"depth_permission","granted_by":"<consumer/Approver>",`
+  `"scope_tokens":["beyond_depth_8"]}`, then
+  `{"kind":"generation_depth","depth":12,...}` (any depth > 8).
+  Silence is not permission; self-granted permission blocks.
+- Off-ladder depths (below 4, 5-7) block. The validator checks
+  this mid-run (--through G4) and at packaging.

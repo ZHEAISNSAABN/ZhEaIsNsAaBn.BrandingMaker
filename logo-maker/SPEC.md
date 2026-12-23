@@ -577,3 +577,36 @@ listings.
   Approver, a candidate from the equal-fidelity comparison, and
   the same decision as the picker. Shared wording with the root
   entrypoint; coordinated with NameMaker before push.
+
+## v0.13 amendment - depth rule (2026-12-23, Hassan adopted)
+
+Depth rule: generation starts at depth 4; weak ideas escalate to depth 8; no good ideas after depth 8 means plain disclosure and ask the consumer/Approver for permission before going beyond depth 8.
+
+- Applies to logo generation (divergence/rooms/whole-logo
+  generators), not to evidence search depth, which keeps its own
+  SearchUnsearchable budget rules.
+- Start depth is 4, not lower and not straight to 8: the first
+  generation_depth ledger event records depth 4 with an
+  idea_quality verdict (good / weak / none_good) from the
+  guards/critics, never the generator judging its own output.
+- Weak (or none_good) ideas at depth 4 escalate to depth 8 before
+  convergence/selection; presenting weak depth-4 ideas at G4
+  without the depth-8 escalation blocks.
+- Good ideas at depth 4 proceed; escalation is earned by weak
+  ideas, not spent by default.
+- No good ideas after depth 8 (weak or none_good at depth 8):
+  plain disclosure to the consumer/Approver - say plainly that
+  depth 8 produced no good ideas, print the accepted/rejected
+  ideas as usual - and ask permission before going beyond
+  depth 8. Silence is not permission; the consumer cannot
+  self-grant it. Record depth_disclosure, then depth_permission
+  naming the consumer/Approver with exact scope_tokens
+  ["beyond_depth_8"], before any generation beyond depth 8.
+- Depths off the ladder (below 4, or 5-7) block: the ladder is
+  4, then 8, then beyond 8 only with recorded permission.
+- Validator: gate_validator.py enforces the ladder from
+  generation_depth / depth_disclosure / depth_permission ledger
+  events, mid-run (--through G4) and at packaging. Shared wording
+  above is the exact line proposed for the root entrypoint;
+  root and naming adoption are coordinated with NameMaker, who
+  owns those paths.

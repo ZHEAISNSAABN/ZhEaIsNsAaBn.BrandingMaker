@@ -1,5 +1,16 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.13: depth rule (Hassan adopted). Depth rule: generation starts
+at depth 4; weak ideas escalate to depth 8; no good ideas after
+depth 8 means plain disclosure and ask the consumer/Approver for
+permission before going beyond depth 8. Enforced from
+generation_depth (depth + idea_quality good/weak/none_good),
+depth_disclosure, and depth_permission (named consumer/Approver,
+exact scope_tokens ["beyond_depth_8"]) ledger events. Off-ladder
+depths block; weak at depth 4 without depth-8 escalation blocks
+at G4; beyond depth 8 without prior disclosure + permission
+blocks. Silence is not permission.
+
 v0.12: validators check contents, not listings. Contrast and CVD pairs
 are recomputed from the opened palette and SVG artifacts (file contents
 opened, sha256 verified); every unordered pair of palette colours must
@@ -828,6 +839,133 @@ def _check_selection(events, problems, comparison, picker, picker_at):
             "(one decision per picker; scope is exact)")
 
 
+DEPTH_START = 4
+DEPTH_ESCALATION = 8
+IDEA_QUALITIES = {"good", "weak", "none_good"}
+
+
+def _depth_records(events):
+    return [(i, e) for i, e in enumerate(events)
+            if e.get("kind") == "generation_depth"]
+
+
+def _check_depth(events, problems, through_idx):
+    records = _depth_records(events)
+    required = through_idx is None or through_idx >= 4
+    if not records:
+        if required:
+            problems.append(
+                "generation_depth missing (depth rule: generation "
+                "starts at depth 4; record depth + idea_quality)")
+        return
+    _check_depth_ladder(records, problems)
+    _check_depth_escalation(events, records, problems, required)
+    _check_depth_beyond(events, records, problems)
+
+
+def _check_depth_ladder(records, problems):
+    first_depth = records[0][1].get("depth")
+    if first_depth != DEPTH_START:
+        problems.append(
+            f"generation starts at depth {first_depth!r}, not depth "
+            "4 (depth rule: generation starts at depth 4)")
+    previous = None
+    for _, event in records:
+        depth = event.get("depth")
+        if not isinstance(depth, int) or isinstance(depth, bool):
+            problems.append("generation_depth depth must be an integer")
+            continue
+        if depth < DEPTH_START or DEPTH_START < depth < DEPTH_ESCALATION:
+            problems.append(
+                f"generation depth {depth} is off the ladder "
+                "(depths are 4, then 8, then beyond 8 only with "
+                "recorded consumer/Approver permission)")
+        if previous is not None and depth < previous:
+            problems.append("generation depth goes backwards")
+        previous = depth
+        if event.get("idea_quality") not in IDEA_QUALITIES:
+            problems.append(
+                "generation_depth idea_quality must be good, weak, "
+                "or none_good")
+
+
+def _weak_at(records, depth):
+    return any(e.get("depth") == depth
+               and e.get("idea_quality") in ("weak", "none_good")
+               for _, e in records)
+
+
+def _check_depth_escalation(events, records, problems, required):
+    if not required:
+        return
+    depths = [e.get("depth") for _, e in records
+              if isinstance(e.get("depth"), int)]
+    if _weak_at(records, DEPTH_START) and not any(
+            d >= DEPTH_ESCALATION for d in depths):
+        problems.append(
+            "weak ideas at depth 4 without escalation to depth 8 "
+            "(depth rule: weak ideas escalate to depth 8 before "
+            "convergence)")
+    if _weak_at(records, DEPTH_ESCALATION):
+        _check_depth_disclosure(events, records, problems)
+
+
+def _check_depth_disclosure(events, records, problems):
+    weak8_at = next(i for i, e in records
+                    if e.get("depth") == DEPTH_ESCALATION
+                    and e.get("idea_quality") in ("weak", "none_good"))
+    disclosed = _index(events, lambda e: e.get("kind")
+                       == "depth_disclosure")
+    if disclosed is None or disclosed < weak8_at:
+        problems.append(
+            "no good ideas after depth 8 without plain disclosure "
+            "(record depth_disclosure to the consumer/Approver "
+            "before selecting, packaging, or going deeper)")
+
+
+def _check_depth_beyond(events, records, problems):
+    beyond = [(i, e) for i, e in records
+              if isinstance(e.get("depth"), int)
+              and e["depth"] > DEPTH_ESCALATION]
+    if not beyond:
+        return
+    first_beyond_at = beyond[0][0]
+    if not _weak_at(records, DEPTH_ESCALATION):
+        problems.append(
+            "generation beyond depth 8 without a depth-8 verdict "
+            "(escalate to depth 8 first; beyond 8 is only for no "
+            "good ideas after depth 8)")
+    disclosed = _index(events, lambda e: e.get("kind")
+                       == "depth_disclosure")
+    if disclosed is None or disclosed > first_beyond_at:
+        problems.append(
+            "generation beyond depth 8 without plain disclosure "
+            "recorded before it (disclose no good ideas after "
+            "depth 8, then ask permission)")
+    _check_depth_permission(events, first_beyond_at, problems)
+
+
+def _check_depth_permission(events, first_beyond_at, problems):
+    permit_at = _index(events, lambda e: e.get("kind")
+                       == "depth_permission")
+    if permit_at is None or permit_at > first_beyond_at:
+        problems.append(
+            "generation beyond depth 8 without consumer/Approver "
+            "permission recorded before it (ask permission before "
+            "going beyond depth 8; silence is not permission)")
+        return
+    event = events[permit_at]
+    if not _approver_named(event, "granted_by"):
+        problems.append(
+            "depth permission not granted by a named "
+            "consumer/Approver (consumer cannot self-grant "
+            "beyond-depth-8 permission)")
+    if event.get("scope_tokens") != ["beyond_depth_8"]:
+        problems.append(
+            "depth permission scope_tokens must be exactly "
+            "['beyond_depth_8'] (approval scope is exact)")
+
+
 def _check_proofs(events, problems):
     proofs = {e.get("px") for e in events if e.get("kind") == "size_proof"
               and (e.get("artifact") or {}).get("path")}
@@ -884,6 +1022,7 @@ def validate(events, through=None, base_dir="."):
     _check_validator_runs(events, problems, through_idx)
     _check_brief_signoff(events, problems, through_idx)
     _check_artifact_gates(events, problems, through_idx)
+    _check_depth(events, problems, through_idx)
     _check_search(events, problems, capabilities, base_dir, through_idx)
     if through_idx is not None and through_idx >= 5:
         _artifact_colours(events, base_dir, problems)

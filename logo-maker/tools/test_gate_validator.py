@@ -58,7 +58,7 @@ def checker_event(name, palette=PALETTE):
 
 def full_events():
     raw = [
-        {"kind": "spec_attestation", "spec_version": "0.12",
+        {"kind": "spec_attestation", "spec_version": "0.13",
          "spec_sha256": SHA},
         {"kind": "preflight", "capabilities": {
             "subagents": True, "search": True, "ai_hero": True,
@@ -87,7 +87,10 @@ def full_events():
             gate("G1"), run("G1"), gate("G2"), run("G2"),
             artifact("brief_signoff", signed_by="Hassan",
                      scope_tokens=["brief"]),
-            gate("G3"), run("G3"), artifact("moodboard"),
+            gate("G3"), run("G3"),
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "good"},
+            artifact("moodboard"),
             gate("G4"), run("G4"),
             {"kind": "palette", "artifact": PALETTE_ARTIFACT},
             gate("G5"), run("G5"),
@@ -458,6 +461,97 @@ class GateValidatorTest(unittest.TestCase):
                   if e["kind"] != "brief_signoff"]
         problems = validate(restamp(events), through="G3")
         self.assertTrue(any("brief sign-off" in p for p in problems))
+
+
+    def _with_depth(self, depth_events):
+        events = [e for e in full_events()
+                  if e["kind"] != "generation_depth"]
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "moodboard")
+        return restamp(events[:at] + depth_events + events[at:])
+
+    def test_generation_must_start_at_depth_4(self):
+        for depth in (2, 6, 8):
+            events = self._with_depth([
+                {"kind": "generation_depth", "depth": depth,
+                 "idea_quality": "good"}])
+            self.assertTrue(
+                any("depth" in p for p in validate(events)), depth)
+
+    def test_missing_generation_depth_blocks(self):
+        events = self._with_depth([])
+        self.assertTrue(any("generation_depth" in p
+                            for p in validate(events)))
+
+    def test_weak_at_depth_4_without_escalation_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"}])
+        self.assertTrue(any("escalat" in p for p in validate(events)))
+        self.assertTrue(any("escalat" in p
+                            for p in validate(events, through="G4")))
+
+    def test_weak_at_depth_4_escalating_to_8_passes(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "good"}])
+        self.assertEqual(validate(events), [])
+
+    def test_no_good_after_8_without_disclosure_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"}])
+        self.assertTrue(any("disclosure" in p
+                            for p in validate(events)))
+
+    def test_beyond_8_without_permission_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"},
+            {"kind": "depth_disclosure", "depth": 8,
+             "idea_quality": "none_good",
+             "disclosed_to": "Hassan"},
+            {"kind": "generation_depth", "depth": 12,
+             "idea_quality": "good"}])
+        self.assertTrue(any("permission" in p
+                            for p in validate(events)))
+
+    def test_beyond_8_self_granted_permission_blocks(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"},
+            {"kind": "depth_disclosure", "depth": 8,
+             "idea_quality": "none_good",
+             "disclosed_to": "Hassan"},
+            {"kind": "depth_permission", "granted_by": "consumer",
+             "scope_tokens": ["beyond_depth_8"]},
+            {"kind": "generation_depth", "depth": 12,
+             "idea_quality": "good"}])
+        self.assertTrue(any("self-grant" in p
+                            for p in validate(events)))
+
+    def test_beyond_8_with_disclosure_and_permission_passes(self):
+        events = self._with_depth([
+            {"kind": "generation_depth", "depth": 4,
+             "idea_quality": "weak"},
+            {"kind": "generation_depth", "depth": 8,
+             "idea_quality": "none_good"},
+            {"kind": "depth_disclosure", "depth": 8,
+             "idea_quality": "none_good",
+             "disclosed_to": "Hassan"},
+            {"kind": "depth_permission", "granted_by": "Hassan",
+             "scope_tokens": ["beyond_depth_8"]},
+            {"kind": "generation_depth", "depth": 12,
+             "idea_quality": "good"}])
+        self.assertEqual(validate(events), [])
 
 
 if __name__ == "__main__":
