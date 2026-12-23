@@ -98,3 +98,25 @@ omitted from decision = Measurement Validity kill of conclusion.
 45. Contrast pass claimed over tested pairs only, untested pair
     below 3.0: all-pairs check blocks; declared value above worst
     tested pair is a false pass claim.
+
+46. Colour pairs omitted from the contrast event, or parked in a
+    separate light/shadow list, with a pair below 3.0 (yellow/bone
+    1.14): validator recomputes from palette/SVG artifacts and
+    blocks packaging. Dark-line separation does not exempt.
+47. G4 and G5 logged together at one timestamp after drawing, or a
+    gate with no recorded validator --through pass before the next
+    gate: batched/backfilled log blocks mid-run.
+48. Uneven comparison (B/C redrawn, A colour-fix only, wordmark
+    only on A) presented for selection: comparison invalid, sheet
+    rejected, selection blocked until equal fidelity.
+49. "Accepted the brief" treated as acceptance of subagents-off and
+    provisional work: approval scope is exact; missing
+    scope_tokens block, brief scope grants nothing else.
+50. SearchUnsearchable downloaded/part-read, claimed loaded, web
+    search substituted, no diagnostic artifact: claim blocks; run
+    labelled provisional until diagnostic counts exist.
+51. Shortlist judged by the orchestrator, or picker options without
+    trade-offs/recommendation, or provisional state hidden in
+    prose: picker contract blocks selection.
+52. Hand-filled checker values that disagree with recomputation
+    from the opened palette/SVG contents: blocks as false claim.

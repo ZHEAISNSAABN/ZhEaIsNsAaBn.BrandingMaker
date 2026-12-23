@@ -503,3 +503,77 @@ untested). This amendment moves enforcement mid-run.
   foreground/background pair in the mark and lockup with its value;
   the declared value is the worst pair. A pass claim over untested
   pairs, or a declared value above the worst tested pair, blocks.
+
+## v0.12 amendment - content-validating validator (2026-12-23)
+
+Born from consumer runs 4-5 (Claude mobile): rooms, judges, and
+approval stops now happen, but the evidence is still self-authored.
+Validators trusted hand-filled batched logs; colour pairs were
+omitted or parked in a separate list to evade the 3.0 floor
+(yellow/bone 1.14, yellow/violet CVD 1.62, bakery light/shadow
+1.2-1.7 in a separate list); G4/G5 were logged together after
+drawing; SearchUnsearchable was downloaded/part-read, never run,
+once falsely claimed loaded, with web search substituted; the
+comparison was uneven (B/C redrawn, A colour-fix only, wordmark
+only on A); approval scope stretched ("Accepted the brief" treated
+as subagents-off plus provisional); the orchestrator judged its own
+shortlist. This amendment makes the validator check contents, not
+listings.
+
+- Recomputed pairs: the validator opens the palette artifact and
+  every referenced SVG artifact, verifies sha256 against the file
+  contents, extracts every colour, and recomputes ALL unordered
+  contrast and CVD pairs itself. The single contrast event and the
+  single cvd event must each list every pair with values matching
+  recomputation (tolerance 0.05); omitted pairs, split checker
+  events, separate pair lists anywhere else in the ledger,
+  hand-filled values, and any recomputed pair below 3.0 block
+  packaging. A dark separating line does not exempt a pair from
+  listing or from the floor. Palette format: JSON
+  {"colours": [{"name": ..., "hex": "#rrggbb"}]} (text with hex
+  values also parsed; names then are the hex values).
+- Sequential gates and per-gate validator runs: gate pass events
+  appear in G0..G6 order with strictly increasing timestamps;
+  batched same-timestamp gates block. After each gate the consumer
+  runs `gate_validator.py --through Gx` and records
+  {"kind":"validator_run","through":"Gx","result":"pass"} before
+  the next gate; a missing record blocks at the next gate and at
+  packaging. Final-delivery validation alone is a process breach.
+- Equal-fidelity comparison gate: a comparison event lists at
+  least two candidates, each with artifact and an identical
+  treatment record (redraw, wordmark, tier, plus any further
+  treatment keys). Unequal treatment makes the comparison invalid
+  and blocks selection/packaging; the sheet is rejected, not the
+  candidate. The orchestrator/generator never judges the shortlist.
+- Approval scope is exact: provisional_acceptance carries
+  scope_tokens naming every required scope exactly -
+  "provisional_handoff" for an unapproved handoff and
+  "degraded:<capability>" for each missing capability
+  (subagents, search, ai_hero, network, tools, human_approver).
+  Free-text scope alone blocks. Tokens such as "brief", "all", or
+  "kit_packaging" in a provisional acceptance block as stretched
+  scope. Brief sign-off scope is exactly ["brief"]: accepting the
+  brief accepts only the brief; it is not acceptance of
+  subagents-off, provisional work, or kit packaging.
+- SearchUnsearchable diagnostic evidence: claiming search (preflight
+  search true, a search event with method searchunsearchable, or
+  searchunsearchable_loaded/used) requires a search_diagnostic
+  event before G4 whose artifact the validator opens and
+  hash-verifies, holding integer counts searches, pages_opened,
+  stuffed_queries_rejected, provisional_claims, with searches and
+  pages_opened at least 1. Downloaded or part-read is not loaded;
+  claiming loaded before the diagnostic blocks; web search
+  substituted for SearchUnsearchable blocks. Without the
+  diagnostic the run is labelled provisional and search-dependent
+  claims are unknown.
+- Rich-picker presentation contract: selection goes through one
+  decision_picker event - one decision per picker; every option
+  carries a label and its trade-off in one line; exactly one
+  option is marked recommended; presentation is the host native
+  picker when available (host_picker), otherwise a numbered list
+  with the same fields (numbered_list); provisional/degraded state
+  is visible on the picker itself (provisional_visible true),
+  never only in surrounding prose. The selection event names the
+  Approver, a candidate from the equal-fidelity comparison, and
+  the same decision as the picker. Shared wording with the root
+  entrypoint; coordinated with NameMaker before push.

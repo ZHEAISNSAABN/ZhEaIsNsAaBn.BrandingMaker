@@ -1,31 +1,49 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.12: validators check contents, not listings. Contrast and CVD pairs
+are recomputed from the opened palette and SVG artifacts (file contents
+opened, sha256 verified); every unordered pair of palette colours must
+be listed in the single contrast event and the single cvd event, a
+separate pair list anywhere else blocks, and a dark separating line
+does not exempt a pair from listing or from the 3.0 floor. Gate pass
+events must be sequential (G0..G6 in order, strictly increasing
+timestamps; batched same-timestamp gates block) and each gate needs a
+recorded validator_run pass (--through Gx) before the next gate.
+Comparison must be equal-fidelity (identical redraw/wordmark/tier
+treatment per candidate) or it is invalid. Approval scope is exact:
+provisional acceptance carries scope_tokens naming each degraded
+capability and the provisional handoff; accepting the brief accepts
+only the brief. Search claims require a SearchUnsearchable diagnostic
+artifact with counts; downloaded/part-read is not loaded and web
+search is not a substitute. Selection needs a rich decision picker
+(label + trade-off + one recommendation per option, host picker or
+numbered list, provisional state visible, one decision) and a named
+Approver; the orchestrator never judges its own shortlist.
+
 v0.11: mid-run enforcement, not only final delivery. Provisional is a
 state, not permission: provisional/degraded work requires an explicit
-Approver provisional_acceptance event (accepted_by + scope) recorded
-before the first gate/generation event; the consumer cannot self-grant
-it and silence is not acceptance. Brief sign-off (brief_signoff by the
-Approver, with artifact) must precede G3 and any generation. Moodboard
-artifact before G4, palette artifact before G5, construction_record
-(per candidate, with artifact) before G6. Contrast checker must list
-every foreground/background pair tested; a pass claim over untested
-pairs blocks. Run with --through Gx at each gate to stop mid-run.
+Approver provisional_acceptance event recorded before the first
+gate/generation event; the consumer cannot self-grant it and silence
+is not acceptance. Brief sign-off must precede G3 and any generation.
+Moodboard artifact before G4, palette artifact before G5,
+construction_record (per candidate, with artifact) before G6.
 
-v0.10: validates artifacts and timestamps, not stage names. Every event
-needs an ISO-8601 `ts` and increasing `seq`; timestamps must be
-non-decreasing and not all identical (backfilled log). Gate events count
-only with status "pass" plus an artifact {path, sha256}; degraded or
-skipped notes never satisfy a gate. A spec_attestation event (spec
-version + sha256 of SPEC.md read) must precede G0. Font events must name
-family, licence, and source. Size proofs at 16px and 32px are required.
-Hash chain: each event may carry `hash` = sha256(prev_hash + canonical
+v0.10: validates artifacts and timestamps, not stage names. Every
+event needs an ISO-8601 `ts` and increasing `seq`. Gate events count
+only with status "pass" plus an artifact {path, sha256}. A
+spec_attestation event must precede G0. Font events must name family,
+licence, and source. Size proofs at 16px and 32px are required. Hash
+chain: each event may carry `hash` = sha256(prev_hash + canonical
 JSON without hash); kit packaging requires a verified chain.
 
-Usage: python3 gate_validator.py <run-ledger.jsonl>
-Exit 0 = packaging allowed. Exit 1 = blocked, reasons on stdout.
+Usage: python3 gate_validator.py [--through Gx] <run-ledger.jsonl>
+Artifact paths resolve relative to the ledger file. Exit 0 = allowed.
+Exit 1 = blocked, reasons on stdout.
 """
 import hashlib
+import itertools
 import json
+import os
 import re
 import sys
 from datetime import datetime
@@ -35,15 +53,29 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+HEX_RE = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b")
 PROVISIONAL_WORDING = (
     "Provisional is a state, not permission: provisional/degraded work "
     "requires explicit Approver acceptance recorded in the ledger before "
     "proceeding; silence is not acceptance. Provisional handoff: concept "
     "exploration allowed, kit packaging blocked."
 )
-SELF_ACCEPTORS = {"consumer", "model", "self", "agent", "ai", "claude"}
+SELF_ACCEPTORS = {"consumer", "model", "self", "agent", "ai", "claude",
+                  "orchestrator", "generator"}
 ARTIFACT_GATES = [("moodboard", "G4"), ("palette", "G5"),
                   ("construction_record", "G6")]
+PAIR_TOLERANCE = 0.05
+DIAGNOSTIC_COUNTS = ["searches", "pages_opened",
+                     "stuffed_queries_rejected", "provisional_claims"]
+# Machado et al. (2009) severity-1.0 matrices, same values as checkers/.
+_CVD_MATRICES = {
+    "protanopia": ((0.567, 0.433, 0.0), (0.558, 0.442, 0.0),
+                   (0.0, 0.242, 0.758)),
+    "deuteranopia": ((0.625, 0.375, 0.0), (0.7, 0.3, 0.0),
+                     (0.0, 0.3, 0.7)),
+    "tritanopia": ((0.95, 0.05, 0.0), (0.0, 0.433, 0.567),
+                   (0.0, 0.475, 0.525)),
+}
 
 
 def event_hash(event, prev_hash):
@@ -112,6 +144,15 @@ def _first(events, kind):
     return next((e for e in events if e.get("kind") == kind), None)
 
 
+def _index(events, predicate):
+    return next((i for i, e in enumerate(events) if predicate(e)), None)
+
+
+def _gate_index(events, gate):
+    return _index(events, lambda e: e.get("kind") == "gate"
+                  and e.get("gate") == gate and e.get("status") == "pass")
+
+
 def _check_preflight_handoff(events, problems):
     preflight = _first(events, "preflight")
     if preflight is None:
@@ -136,10 +177,8 @@ def _check_attestation(events, problems):
         problems.append("SPEC attestation missing spec_version")
     if not SHA256_RE.match(str(attestation.get("spec_sha256", ""))):
         problems.append("SPEC attestation missing valid spec_sha256")
-    gate0 = next((e for e in events
-                  if e.get("kind") == "gate" and e.get("gate") == "G0"),
-                 None)
-    if gate0 is not None and events.index(attestation) > events.index(gate0):
+    gate0 = _gate_index(events, "G0")
+    if gate0 is not None and events.index(attestation) > gate0:
         problems.append("SPEC attestation after G0 (SPEC read too late)")
 
 
@@ -147,6 +186,30 @@ def _artifact_ok(event):
     artifact = event.get("artifact") or {}
     return bool(artifact.get("path")) and bool(
         SHA256_RE.match(str(artifact.get("sha256", ""))))
+
+
+def _open_artifact(event, base_dir, problems, label):
+    """Open the artifact file and verify its contents hash. None=blocked."""
+    artifact = event.get("artifact") or {}
+    path = str(artifact.get("path", ""))
+    if not path:
+        problems.append(f"{label} artifact path missing")
+        return None
+    full = path if os.path.isabs(path) else os.path.join(base_dir, path)
+    try:
+        with open(full, "rb") as handle:
+            data = handle.read()
+    except OSError:
+        problems.append(
+            f"{label} artifact {path} cannot be opened "
+            "(validator checks contents, not listings)")
+        return None
+    if hashlib.sha256(data).hexdigest() != artifact.get("sha256"):
+        problems.append(
+            f"{label} artifact {path} contents do not match recorded "
+            "sha256 (artifact changed or hash hand-filled)")
+        return None
+    return data
 
 
 def _check_gates(events, problems, through_idx):
@@ -166,14 +229,45 @@ def _check_gates(events, problems, through_idx):
             problems.append(f"gate {gate} missing pass with artifact")
 
 
+def _check_gate_sequence(events, problems):
+    gates = [(e.get("gate"), _parse_ts(e.get("ts")))
+             for e in events
+             if e.get("kind") == "gate" and e.get("status") == "pass"]
+    order = [g for g, _ in gates]
+    if order != REQUIRED_GATES[:len(order)]:
+        problems.append(
+            f"gate events out of sequence {order} "
+            "(gates are sequential stops, not a batched log)")
+    for (gate_a, ts_a), (gate_b, ts_b) in zip(gates, gates[1:]):
+        if ts_a is not None and ts_b is not None and ts_b <= ts_a:
+            problems.append(
+                f"gate {gate_b} timestamp not after {gate_a} "
+                "(batched gate events logged together block)")
 
-def _index(events, predicate):
-    return next((i for i, e in enumerate(events) if predicate(e)), None)
 
-
-def _gate_index(events, gate):
-    return _index(events, lambda e: e.get("kind") == "gate"
-                  and e.get("gate") == gate and e.get("status") == "pass")
+def _check_validator_runs(events, problems, through_idx):
+    if through_idx is None:
+        required = REQUIRED_GATES
+    else:
+        required = REQUIRED_GATES[:through_idx]
+    for gate in required:
+        gate_at = _gate_index(events, gate)
+        if gate_at is None:
+            continue
+        next_gate = min(
+            (i for i, e in enumerate(events)
+             if i > gate_at and e.get("kind") == "gate"
+             and e.get("status") == "pass"),
+            default=len(events))
+        recorded = any(
+            e.get("kind") == "validator_run"
+            and e.get("through") == gate and e.get("result") == "pass"
+            for e in events[gate_at + 1:next_gate])
+        if not recorded:
+            problems.append(
+                f"validator --through {gate} pass not recorded before "
+                "the next gate (per-gate validator execution required, "
+                "not a final-delivery run)")
 
 
 def _approver_named(event, field):
@@ -181,11 +275,19 @@ def _approver_named(event, field):
     return bool(name) and name.lower() not in SELF_ACCEPTORS
 
 
+def _required_scope_tokens(capabilities, handoff):
+    tokens = set()
+    if handoff is not None and not handoff.get("approved"):
+        tokens.add("provisional_handoff")
+    for capability in KIT_BLOCKING_MISSING + ["network", "tools"]:
+        if capabilities and not capabilities.get(capability):
+            tokens.add(f"degraded:{capability}")
+    return tokens
+
+
 def _check_provisional_acceptance(events, problems, capabilities, handoff):
-    degraded = [c for c in KIT_BLOCKING_MISSING + ["network", "tools"]
-                if capabilities and not capabilities.get(c)]
-    provisional = bool(handoff and not handoff.get("approved"))
-    if not degraded and not provisional:
+    required = _required_scope_tokens(capabilities, handoff)
+    if not required:
         return
     accept_at = _index(events,
                        lambda e: e.get("kind") == "provisional_acceptance")
@@ -193,19 +295,37 @@ def _check_provisional_acceptance(events, problems, capabilities, handoff):
         problems.append(
             "provisional/degraded work without explicit Approver "
             "acceptance (provisional is a state, not permission; "
-            "stop and ask)")
+            f"stop and ask; required scope_tokens {sorted(required)})")
         return
-    _check_acceptance_event(events, accept_at, problems)
+    _check_acceptance_event(events, accept_at, required, problems)
 
 
-def _check_acceptance_event(events, accept_at, problems):
+def _check_acceptance_event(events, accept_at, required, problems):
     event = events[accept_at]
     if not _approver_named(event, "accepted_by"):
         problems.append(
             "provisional acceptance not by a named Approver "
             "(consumer cannot self-grant provisional)")
-    if not str(event.get("scope", "")).strip():
-        problems.append("provisional acceptance missing scope")
+    tokens = event.get("scope_tokens")
+    if not isinstance(tokens, list) or not tokens:
+        problems.append(
+            "provisional acceptance missing exact scope_tokens "
+            "(free-text scope such as 'accepted the brief' does not "
+            "cover subagents-off, provisional work, or kit packaging; "
+            "approval scope is exact)")
+        tokens = []
+    allowed = required | {"concept_exploration"}
+    for token in tokens:
+        if token not in allowed:
+            problems.append(
+                f"provisional acceptance scope_token {token!r} is not "
+                "an exact degraded/provisional scope (scope stretched; "
+                "brief, kit, and 'all' are never granted here)")
+    missing = required - set(tokens)
+    if missing:
+        problems.append(
+            f"provisional acceptance scope_tokens missing "
+            f"{sorted(missing)} (acceptance covers only what it names)")
     first_work = _index(events, lambda e: e.get("kind") in
                         ("gate", "generation", "candidate"))
     if first_work is not None and accept_at > first_work:
@@ -223,11 +343,7 @@ def _check_brief_signoff(events, problems, through_idx):
             "brief sign-off missing (stop: no divergence/generation "
             "before Approver signs the brief)")
         return
-    event = events[sign_at]
-    if not _approver_named(event, "signed_by"):
-        problems.append("brief sign-off not by a named Approver")
-    if not _artifact_ok(event):
-        problems.append("brief sign-off without artifact path+sha256")
+    _brief_signoff_fields(events[sign_at], problems)
     g3_at = _gate_index(events, "G3")
     if g3_at is not None and sign_at > g3_at:
         problems.append("brief sign-off after G3 (sign-off is a stop, "
@@ -236,6 +352,18 @@ def _check_brief_signoff(events, problems, through_idx):
                     ("generation", "candidate"))
     if gen_at is not None and sign_at > gen_at:
         problems.append("generation before brief sign-off")
+
+
+def _brief_signoff_fields(event, problems):
+    if not _approver_named(event, "signed_by"):
+        problems.append("brief sign-off not by a named Approver")
+    if not _artifact_ok(event):
+        problems.append("brief sign-off without artifact path+sha256")
+    tokens = event.get("scope_tokens")
+    if tokens is not None and tokens != ["brief"]:
+        problems.append(
+            "brief sign-off scope_tokens must be exactly ['brief'] "
+            "(accepting the brief accepts only the brief)")
 
 
 def _check_artifact_gates(events, problems, through_idx):
@@ -257,53 +385,447 @@ def _check_artifact_gates(events, problems, through_idx):
             problems.append(f"{kind} artifact after {gate} "
                             "(artifact gate is a stop, not a backfill)")
 
-def _pair_values(pairs, name, threshold, problems):
-    values = []
-    for pair in pairs:
-        if not pair.get("fg") or not pair.get("bg") \
-                or not isinstance(pair.get("value"), (int, float)):
-            problems.append(f"checker {name} pair missing fg/bg/value")
+
+def _norm_hex(value):
+    text = str(value).strip().lower()
+    if re.fullmatch(r"#[0-9a-f]{3}", text):
+        text = "#" + "".join(ch * 2 for ch in text[1:])
+    return text if re.fullmatch(r"#[0-9a-f]{6}", text) else None
+
+
+def _parse_hex(hex_value):
+    text = _norm_hex(hex_value).lstrip("#")
+    return tuple(int(text[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _linear(channel):
+    s = channel / 255.0
+    return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
+
+
+def _luminance(rgb):
+    r, g, b = (_linear(c) for c in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_ratio(fg_hex, bg_hex):
+    """WCAG contrast ratio recomputed by the validator, no rounding."""
+    lum_fg = _luminance(_parse_hex(fg_hex))
+    lum_bg = _luminance(_parse_hex(bg_hex))
+    hi, lo = max(lum_fg, lum_bg), min(lum_fg, lum_bg)
+    return (hi + 0.05) / (lo + 0.05)
+
+
+def _simulate_cvd(hex_value, kind):
+    rgb = _parse_hex(hex_value)
+    out = []
+    for row in _CVD_MATRICES[kind]:
+        value = sum(row[i] * rgb[i] for i in range(3))
+        out.append(max(0, min(255, round(value))))
+    return "#{:02x}{:02x}{:02x}".format(*out)
+
+
+def cvd_ratio(fg_hex, bg_hex):
+    """Worst simulated contrast across protan/deutan/tritan screening."""
+    return min(contrast_ratio(_simulate_cvd(fg_hex, kind),
+                              _simulate_cvd(bg_hex, kind))
+               for kind in _CVD_MATRICES)
+
+
+def _palette_entries(parsed):
+    if isinstance(parsed, list):
+        return parsed
+    if not isinstance(parsed, dict):
+        return []
+    for key in ("colours", "colors", "palette"):
+        if isinstance(parsed.get(key), list):
+            return parsed[key]
+    return [{"name": k, "hex": v} for k, v in parsed.items()
+            if _norm_hex(v)]
+
+
+def _entry_colour(entry):
+    if isinstance(entry, dict):
+        hex_value = _norm_hex(entry.get("hex") or entry.get("value")
+                              or "")
+        if hex_value:
+            return str(entry.get("name") or hex_value), hex_value
+    elif _norm_hex(entry):
+        return _norm_hex(entry), _norm_hex(entry)
+    return None
+
+
+def _palette_from_bytes(data):
+    """name -> hex map from a palette artifact (JSON or text)."""
+    text = data.decode("utf-8", errors="replace")
+    try:
+        parsed = json.loads(text)
+    except ValueError:
+        parsed = None
+    colours = {}
+    for entry in _palette_entries(parsed):
+        found = _entry_colour(entry)
+        if found:
+            colours[found[0]] = found[1]
+    if not colours:
+        for match in HEX_RE.findall(text):
+            colours[_norm_hex(match)] = _norm_hex(match)
+    return colours
+
+
+def _svg_colours(events, base_dir, problems, colours):
+    known = set(colours.values())
+    for event in events:
+        artifact = event.get("artifact") or {}
+        path = str(artifact.get("path", ""))
+        if not path.lower().endswith(".svg") or not _artifact_ok(event):
             continue
-        values.append(pair["value"])
-        if pair["value"] < threshold:
-            problems.append(
-                f"checker {name} pair {pair['fg']} on {pair['bg']} "
-                f"{pair['value']} below {threshold}")
-    return values
+        data = _open_artifact(event, base_dir, problems,
+                              f"{event.get('kind')} SVG")
+        if data is None:
+            continue
+        for match in HEX_RE.findall(data.decode("utf-8", "replace")):
+            hex_value = _norm_hex(match)
+            if hex_value not in known:
+                colours[hex_value] = hex_value
+                known.add(hex_value)
+    return colours
 
 
-def _check_pairs(event, name, threshold, problems, required):
-    pairs = event.get("pairs")
-    if not pairs:
-        if required:
+def _artifact_colours(events, base_dir, problems):
+    """Palette colours plus every hex inside opened SVG artifacts."""
+    palette = _first(events, "palette")
+    colours = {}
+    if palette is not None and _artifact_ok(palette):
+        data = _open_artifact(palette, base_dir, problems, "palette")
+        if data is not None:
+            colours = _palette_from_bytes(data)
+            if len(set(colours.values())) < 2:
+                problems.append(
+                    "palette artifact holds fewer than two colours "
+                    "(contents checked, colour names alone block)")
+    return _svg_colours(events, base_dir, problems, colours)
+
+
+def _check_separate_pair_lists(events, problems):
+    for event in events:
+        is_checker = event.get("kind") == "checker" \
+            and event.get("name") in CHECKER_THRESHOLDS
+        for key in event:
+            if "pairs" not in key:
+                continue
+            if is_checker and key == "pairs":
+                continue
             problems.append(
-                f"checker {name} missing all-pairs list "
-                "(pass claim over untested pairs blocks)")
-        return
-    values = _pair_values(pairs, name, threshold, problems)
-    declared = event.get("value")
-    if values and isinstance(declared, (int, float)) \
-            and declared > min(values) + 0.001:
+                f"separate pair list {key!r} on {event.get('kind')} "
+                "event (pairs parked outside the checker event evade "
+                "the floor and block; list every pair in the checker)")
+
+
+def _resolve_pair(pair, name, colours, problems):
+    if not isinstance(pair, dict):
+        problems.append(f"checker {name} pair is not an object")
+        return None
+    fg = colours.get(str(pair.get("fg"))) or _norm_hex(pair.get("fg"))
+    bg = colours.get(str(pair.get("bg"))) or _norm_hex(pair.get("bg"))
+    if fg is None or bg is None or fg == bg:
         problems.append(
-            f"checker {name} claimed {declared} above worst tested "
-            f"pair {min(values)} (false pass claim)")
+            f"checker {name} pair {pair.get('fg')} on "
+            f"{pair.get('bg')} is not two palette colours "
+            "(pair names must resolve in the palette artifact)")
+        return None
+    return frozenset((fg, bg))
 
 
-def _check_checkers(events, problems):
-    checkers = {e.get("name"): e
-                for e in events if e.get("kind") == "checker"}
-    for name, threshold in CHECKER_THRESHOLDS.items():
-        event = checkers.get(name)
-        if event is None:
+def _listed_pairs(event, name, colours, problems):
+    listed = {}
+    pairs = event.get("pairs")
+    if not isinstance(pairs, list) or not pairs:
+        problems.append(
+            f"checker {name} missing all-pairs list "
+            "(pass claim over untested pairs blocks)")
+        return listed
+    for pair in pairs:
+        key = _resolve_pair(pair, name, colours, problems)
+        if key is None:
+            continue
+        if key in listed:
+            fg, bg = sorted(key)
+            problems.append(f"checker {name} pair {fg} on {bg} listed "
+                            "twice")
+        listed[key] = pair
+    return listed
+
+
+def _label(colours, hex_value):
+    names = [n for n, h in colours.items()
+             if h == hex_value and n != hex_value]
+    return f"{names[0]} ({hex_value})" if names else hex_value
+
+
+def _recompute_checker(event, name, colours, problems):
+    ratio = contrast_ratio if name == "contrast" else cvd_ratio
+    listed = _listed_pairs(event, name, colours, problems)
+    required = {frozenset(pair) for pair in
+                itertools.combinations(sorted(set(colours.values())), 2)}
+    for key in sorted(required - set(listed), key=sorted):
+        fg, bg = sorted(key)
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} omitted "
+            f"(recomputed {ratio(fg, bg):.2f}; every palette/SVG pair "
+            "must be listed, dark-line separation does not exempt)")
+    for key in sorted(set(listed) - required, key=sorted):
+        fg, bg = sorted(key)
+        problems.append(
+            f"checker {name} pair {fg} on {bg} not in palette/SVG "
+            "artifacts (hand-filled pair list)")
+    worst = None
+    for key, pair in listed.items():
+        recomputed = _pair_problems(pair, key, name, colours, ratio,
+                                    problems)
+        worst = recomputed if worst is None else min(worst, recomputed)
+    _declared_worst(event, name, worst, problems)
+
+
+def _pair_problems(pair, key, name, colours, ratio, problems):
+    fg, bg = sorted(key)
+    recomputed = ratio(fg, bg)
+    declared = pair.get("value")
+    if not isinstance(declared, (int, float)):
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} missing value "
+            "(exemption notes do not replace a value)")
+    elif abs(declared - recomputed) > PAIR_TOLERANCE:
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} declared {declared} "
+            f"but recomputed {recomputed:.2f} from artifacts "
+            "(hand-filled checker values block)")
+    if recomputed < CHECKER_THRESHOLDS[name]:
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} recomputed "
+            f"{recomputed:.2f} below {CHECKER_THRESHOLDS[name]} "
+            "(any pair below the floor blocks packaging)")
+    return recomputed
+
+
+def _declared_worst(event, name, worst, problems):
+    declared = event.get("value")
+    if not isinstance(declared, (int, float)):
+        problems.append(f"checker {name} missing value")
+    elif worst is not None and abs(declared - worst) > PAIR_TOLERANCE:
+        problems.append(
+            f"checker {name} claimed {declared} but worst recomputed "
+            f"pair is {worst:.2f} (false pass claim)")
+
+
+def _check_checkers(events, base_dir, problems):
+    _check_separate_pair_lists(events, problems)
+    colours = _artifact_colours(events, base_dir, problems)
+    for name in CHECKER_THRESHOLDS:
+        matches = [e for e in events if e.get("kind") == "checker"
+                   and e.get("name") == name]
+        if not matches:
             problems.append(f"checker {name} missing")
             continue
-        value = event.get("value")
-        if value is None:
-            problems.append(f"checker {name} missing value")
-        elif value < threshold:
-            problems.append(f"checker {name} {value} below {threshold}")
-        _check_pairs(event, name, threshold, problems,
-                     required=(name == "contrast"))
+        if len(matches) > 1:
+            problems.append(
+                f"checker {name} split across {len(matches)} events "
+                "(one checker event lists every pair; split lists "
+                "evade the floor)")
+            continue
+        if len(set(colours.values())) >= 2:
+            _recompute_checker(matches[0], name, colours, problems)
+
+
+def _search_claimed(events, capabilities):
+    if capabilities and capabilities.get("search"):
+        return True
+    for event in events:
+        if event.get("searchunsearchable_loaded") \
+                or event.get("searchunsearchable_used"):
+            return True
+        if event.get("kind") == "search" \
+                and event.get("method") == "searchunsearchable":
+            return True
+    return False
+
+
+def _check_search(events, problems, capabilities, base_dir, through_idx):
+    claimed = _search_claimed(events, capabilities)
+    substituted = [e for e in events if e.get("kind") == "search"
+                   and e.get("method") in ("web_search", "web")]
+    if claimed and substituted:
+        problems.append(
+            "web search substituted for SearchUnsearchable "
+            "(web search is not a substitute; label provisional or "
+            "run SearchUnsearchable and record its diagnostic)")
+    if not claimed:
+        return
+    if through_idx is not None and through_idx < 4:
+        return
+    diag_at = _index(events, lambda e: e.get("kind") == "search_diagnostic")
+    if diag_at is None:
+        problems.append(
+            "SearchUnsearchable claimed but no search_diagnostic "
+            "artifact recorded (downloaded/part-read is not loaded; "
+            "without the diagnostic the run is provisional)")
+        return
+    _check_diagnostic(events, diag_at, base_dir, problems)
+
+
+def _check_diagnostic(events, diag_at, base_dir, problems):
+    event = events[diag_at]
+    g4_at = _gate_index(events, "G4")
+    if g4_at is not None and diag_at > g4_at:
+        problems.append("search_diagnostic after G4 (search evidence "
+                        "must precede divergence exit)")
+    claim_at = _index(events, lambda e:
+                      e.get("searchunsearchable_loaded")
+                      or e.get("searchunsearchable_used"))
+    if claim_at is not None and claim_at < diag_at:
+        problems.append(
+            "SearchUnsearchable claimed loaded before its diagnostic "
+            "artifact (claiming loaded without diagnostic blocks)")
+    if not _artifact_ok(event):
+        problems.append("search_diagnostic without artifact path+sha256")
+        return
+    data = _open_artifact(event, base_dir, problems, "search_diagnostic")
+    if data is None:
+        return
+    try:
+        counts = json.loads(data.decode("utf-8"))
+    except ValueError:
+        problems.append("search_diagnostic artifact is not JSON counts")
+        return
+    _diagnostic_counts(event, counts, problems)
+
+
+def _diagnostic_counts(event, counts, problems):
+    for field in DIAGNOSTIC_COUNTS:
+        value = counts.get(field)
+        if not isinstance(value, int) or value < 0:
+            problems.append(
+                f"search_diagnostic artifact missing count {field}")
+        elif field in event and event[field] != value:
+            problems.append(
+                f"search_diagnostic {field} in ledger does not match "
+                "artifact counts")
+    if counts.get("searches", 0) < 1 or counts.get("pages_opened", 0) < 1:
+        problems.append(
+            "search_diagnostic shows zero searches/pages opened "
+            "(downloaded or part-read, never run: not loaded)")
+
+
+def _check_comparison(events, problems):
+    comparison = _first(events, "comparison")
+    if comparison is None:
+        problems.append(
+            "comparison event missing (equal-fidelity comparison "
+            "required before selection/packaging)")
+        return None
+    if str(comparison.get("judged_by", "")).strip().lower() \
+            in SELF_ACCEPTORS:
+        problems.append(
+            "comparison judged by the orchestrator/generator "
+            "(orchestrator never judges its own shortlist)")
+    candidates = comparison.get("candidates")
+    if not isinstance(candidates, list) or len(candidates) < 2:
+        problems.append("comparison needs at least two candidates")
+        return comparison
+    treatments = [_candidate_treatment(entry, problems)
+                  for entry in candidates]
+    if any(t != treatments[0] for t in treatments[1:]):
+        problems.append(
+            "comparison invalid: unequal fidelity treatment across "
+            f"candidates {treatments} (same redraw/wordmark/tier for "
+            "every candidate or the comparison is blocked)")
+    return comparison
+
+
+def _candidate_treatment(entry, problems):
+    treatment = entry.get("treatment") or {}
+    for field in ("redraw", "wordmark", "tier"):
+        if field not in treatment:
+            problems.append(
+                f"comparison candidate {entry.get('candidate')} "
+                f"treatment missing {field}")
+    if not _artifact_ok(entry):
+        problems.append(
+            f"comparison candidate {entry.get('candidate')} "
+            "without artifact path+sha256")
+    return treatment
+
+
+def _check_picker_selection(events, problems, comparison, provisional):
+    picker_at = _index(events, lambda e: e.get("kind") == "decision_picker")
+    if picker_at is None:
+        problems.append(
+            "decision_picker event missing (rich-picker contract: "
+            "label + trade-off + recommendation per option)")
+        return
+    picker = events[picker_at]
+    if picker.get("presentation") not in ("host_picker", "numbered_list"):
+        problems.append(
+            "decision_picker presentation must be host_picker or "
+            "numbered_list (host picker when available, else numbered "
+            "list with the same fields)")
+    if not str(picker.get("decision", "")).strip():
+        problems.append("decision_picker missing its one decision")
+    if provisional and picker.get("provisional_visible") is not True:
+        problems.append(
+            "decision_picker does not show provisional state on the "
+            "picker itself (provisional must be visible, not only in "
+            "surrounding prose)")
+    _picker_options(picker, problems)
+    _check_selection(events, problems, comparison, picker, picker_at)
+
+
+def _picker_options(picker, problems):
+    options = picker.get("options")
+    if not isinstance(options, list) or len(options) < 2:
+        problems.append("decision_picker needs at least two options")
+        return
+    recommended = 0
+    for option in options:
+        if not option.get("label") or not option.get("tradeoff"):
+            problems.append(
+                "decision_picker option missing label or trade-off")
+        if option.get("recommended"):
+            recommended += 1
+    if recommended != 1:
+        problems.append(
+            "decision_picker must mark exactly one recommended option")
+
+
+def _check_selection(events, problems, comparison, picker, picker_at):
+    select_at = _index(events, lambda e: e.get("kind") == "selection")
+    if select_at is None:
+        problems.append(
+            "selection event missing (human Approver selects; no "
+            "selection, no packaging claim)")
+        return
+    selection = events[select_at]
+    if select_at < picker_at:
+        problems.append("selection recorded before decision picker")
+    if not _approver_named(selection, "selected_by"):
+        problems.append(
+            "selection not by a named Approver (orchestrator never "
+            "judges its own shortlist)")
+    candidate_ids = {c.get("candidate") for c in
+                     (comparison or {}).get("candidates", [])}
+    if candidate_ids and selection.get("candidate") not in candidate_ids:
+        problems.append(
+            "selection candidate was not in the equal-fidelity "
+            "comparison")
+    if picker.get("decision") and selection.get("decision") \
+            and selection["decision"] != picker["decision"]:
+        problems.append(
+            "selection decision does not match the picker decision "
+            "(one decision per picker; scope is exact)")
 
 
 def _check_proofs(events, problems):
@@ -339,12 +861,13 @@ def _check_kit(events, problems, capabilities, handoff, chain_ok):
         problems.append("kit packaging blocked: handoff not approved")
 
 
-def validate(events, through=None):
+def validate(events, through=None, base_dir="."):
     """Full validation, or mid-run stop check with through="Gx".
 
     Mid-run mode checks only what must already be true at that gate, so
-    the consumer runs the validator at every gate and stops there
-    instead of discovering blocks at final delivery.
+    the consumer runs the validator at every gate, records the
+    validator_run pass, and stops where it blocks. Artifact paths
+    resolve relative to base_dir (the ledger directory from the CLI).
     """
     through_idx = None
     if through is not None:
@@ -357,10 +880,18 @@ def validate(events, through=None):
     _check_attestation(events, problems)
     _check_provisional_acceptance(events, problems, capabilities, handoff)
     _check_gates(events, problems, through_idx)
+    _check_gate_sequence(events, problems)
+    _check_validator_runs(events, problems, through_idx)
     _check_brief_signoff(events, problems, through_idx)
     _check_artifact_gates(events, problems, through_idx)
+    _check_search(events, problems, capabilities, base_dir, through_idx)
+    if through_idx is not None and through_idx >= 5:
+        _artifact_colours(events, base_dir, problems)
     if through_idx is None:
-        _check_checkers(events, problems)
+        _check_checkers(events, base_dir, problems)
+        provisional = bool(_required_scope_tokens(capabilities, handoff))
+        comparison = _check_comparison(events, problems)
+        _check_picker_selection(events, problems, comparison, provisional)
         _check_proofs(events, problems)
         _check_fonts(events, problems)
         if not any(e.get("kind") == "disclosure" for e in events):
@@ -382,7 +913,9 @@ def main(argv):
     if len(args) != 1:
         print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
         return 2
-    problems = validate(load_events(args[0]), through=through)
+    base_dir = os.path.dirname(os.path.abspath(args[0]))
+    problems = validate(load_events(args[0]), through=through,
+                        base_dir=base_dir)
     if problems:
         for problem in problems:
             print(f"BLOCKED: {problem}")
