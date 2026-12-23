@@ -1,4 +1,4 @@
-# Logo / Identity Maker - v0.5 train stops
+# Logo / Identity Maker - v0.7 train stops
 
 One consumer package in the Branding Maker family. Spec: `SPEC.md` (accepted 2026-12-22).
 Hero-first (v0.5 AI-hero): AI generates hero form from full signed brief,
@@ -17,7 +17,8 @@ G0 Router -> evidence block -> G1 -> Strategy -> G2 -> signed brief/criteria -> 
 -> convergence -> portfolio 2-3 -> G5 -> construction/mini-system -> G6 proof
 -> human selection -> G7 freeze/clearance -> kit -> G8 rollout -> 30/90 review.
 Modules: `00-router-brief.md` (G0-G3), `01-intake-meaning.md`, `02-field-audit.md`,
-`07-rooms-convergence.md` (divergence/rooms/G4/G5), `03-territories.md`,
+`07-rooms-convergence.md` (divergence/rooms/G4/G5),
+`08-design-type-room.md` (design-type rooms G3-G4, hybrid equal-fidelity sheets), `03-territories.md`,
 `04-construction.md`, `05-proof-testing.md`, `06-kit-governance.md` (G7/G8).
 Three lines: rooms generate never verdict; guards/critics sealed flag/kill;
 panel auditor never overturns. Single human Approver selects. Solo default,
@@ -49,3 +50,8 @@ descriptor-grid finalists, attractor ledger); homework split directions
 before boards; construction record per candidate, method quotas per run;
 orbit search + dirty-forms tiers; testing tiers T0-T3 labelled, golden
 calibration incl. VistaPrint defects. See SPEC.md v0.5 amendment.
+
+v0.7: Design-Type Room - classify letterform/wordmark-led/abstract/
+pictorial/emblem/negative-space/combination before generating; >=3 types
+or recorded constraint; AI hero + deterministic derivation per type;
+equal-fidelity hybrid sheets only; type-fit cold-read gate. See SPEC v0.7.
