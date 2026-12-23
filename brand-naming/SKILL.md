@@ -14,8 +14,9 @@ Run ledger every stage artifact; checkers/run_validator.py must pass before deli
 Async backbone immediate phase/gap/blocked events JSONL log, honest push limit, soft depth cap.
 Output recommendation minority evidence skipped gates unknowns handoff.
 
-SearchUnsearchable fetch: public repo ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Dev branch, public fetch; preflight verifies presence, absent = provisional. Intake.py invocation artifact required, SPEC attestation artifact required.
+SearchUnsearchable fetch: public repo ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod branch, public fetch; preflight verifies presence, absent = provisional. Intake.py invocation artifact required, SPEC attestation artifact required.
 
 Provisional is a state, not permission: provisional/degraded work requires explicit Approver acceptance recorded in the ledger before proceeding; silence is not acceptance. Provisional handoff: concept exploration allowed, kit packaging blocked.
 
 Rich picker contract: Approver picks label+trade-off+recommendation, host native picker else numbered list, provisional status above picker, one decision per picker, no host tool named. Approval scope exact recorded. SearchUnsearchable counted diagnostic artifact or provisional; false loaded claim hard disclosure failure.
+SearchUnsearchable interfaces adopted: bundle verify IDENTITY hash pin, round_log summary+check floors stuffed_zero/pages-or-gaps/provisional_gates_zero, soft depth >4 warning+override, trigger skip/light/full, query_intake stuffed gate, extract untrusted fencing exfiltration_sinks do_not_render_live, provisional ledger spend gate, async events. Missing stamp/artifact = provisional.
