@@ -8,7 +8,7 @@ permissions: [network, file_read, file_write]
 Given repo URL as skill: do not improvise sequencing.
 1 Combined capability preflight rooms search network AI generation human testing. Missing = stop ask or provisional label.
 2 Naming: read brand-naming/SKILL.md run full pipeline, validator pass, Hassan/Approver picks name.
-3 Handoff gate artifact required before logo: approved name, meaning hierarchy, knockout status, forbidden meanings, pronunciation, descriptor. Missing = logo does not start.
+3 Handoff gate artifact required before logo: approved name, meaning hierarchy, knockout status, forbidden meanings, pronunciation, descriptor. Missing full handoff: provisional concept exploration allowed, kit packaging blocked.
 4 Logo: read logo-maker/SKILL.md run full pipeline, validator pass.
 Done = naming evidence + approved handoff + logo kit passing thresholds + skipped gates disclosure. Provisional any stage = whole delivery provisional.
 Async backbone events JSONL log honest push limit. Print accepted ideas in chat text every run.
