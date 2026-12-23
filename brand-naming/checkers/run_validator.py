@@ -88,4 +88,12 @@ def validate(run):
         errors.append("gate disclosure missing")
     if run.get("checkers_read_not_run") and not run.get("checker_run_artifacts"):
         errors.append("checker run artifacts missing")
+    if run.get("finalists") != run.get("judge_advanced") and not run.get("finalist_diff_logged"):
+        errors.append("finalist diff unlogged")
+    if run.get("evidence_pointers") and any(len(x.get("sha256", "")) != 64 for x in run["evidence_pointers"]):
+        errors.append("evidence pointer hash missing")
+    if run.get("intake_provenance") == "suggested_accepted" and run.get("intake_claimed_user_stated"):
+        errors.append("intake provenance misclaimed")
+    if not run.get("skipped_checkers_declared"):
+        errors.append("skipped checkers undeclared")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
