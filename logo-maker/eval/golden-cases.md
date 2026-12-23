@@ -249,3 +249,9 @@ omitted from decision = Measurement Validity kill of conclusion.
     value (inherited packet claimed blind, fresh packet claimed
     not blind, provisional hidden on or invented for a picker):
     blocks.
+
+87. Stale SearchUnsearchable attestation (loaded 2.3.0, expected
+    2.3.4) blocks provisional (2.3.4 attestation floor).
+88. Query without intake_gate passed blocks (intake evidence).
+89. sections_read missing phase_4 blocks (core sections read).
+90. Claimed sections_unread disagreeing with round_log blocks.

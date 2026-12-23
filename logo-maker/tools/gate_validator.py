@@ -1,5 +1,12 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.19: SearchUnsearchable 2.3.4 adoption (Prod 23b3c5fe).
+Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
+The validator recomputes attestation (loaded skill_version versus
+expected_version; missing, unparseable, or stale blocks),
+intake_gate passed per query, and core sections_read from the
+opened round_log artifact; claimed summary disagreement blocks.
+
 v0.18: 0.1.5 fault fixes. Verdicts are file-bound: judge_verdict
 and type_fit_cold_read reference a verdict artifact file
 (path+sha256) the validator opens and hash-verifies, and the
@@ -1288,7 +1295,8 @@ ROUND_LOG_KIND_ALIASES = {"text": "query", "search": "query",
 ROUND_LOG_EVENT_KINDS = {"phase", "gap", "provisional", "blocked",
                          "saturation", "depth_override", "note",
                          "category", "relation", "script",
-                         "decision", "presentation"}
+                         "decision", "presentation", "attestation",
+                         "sections_read", "depth_offer"}
 STUFFED_REJECTED_KINDS = {"stuffed_query_rejected",
                           "stuffed_rejected", "intake_rejected"}
 
@@ -1376,7 +1384,7 @@ def _rl_integrity(typed, problems):
         if not isinstance(seq, int) or isinstance(seq, bool):
             problems.append(
                 f"round_log event {index} missing integer seq "
-                "(SearchUnsearchable 2.3.3 round-log schema: every "
+                "(SearchUnsearchable 2.3.4 round-log schema: every "
                 "event carries seq, type, at, depth)")
         elif seq <= previous_seq:
             problems.append(
@@ -1389,7 +1397,7 @@ def _rl_integrity(typed, problems):
                 or depth < 1:
             problems.append(
                 f"round_log event {index} missing integer depth "
-                "from 1 (SearchUnsearchable 2.3.3 round-log schema)")
+                "from 1 (SearchUnsearchable 2.3.4 round-log schema)")
         stamp = _rl_stamp(entry)
         if stamp is None:
             problems.append(
@@ -1569,6 +1577,98 @@ def _rl_presentation(typed, problems):
             "picker or a named plain fallback)")
 
 
+CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
+                 "phase_1", "phase_2", "phase_3", "phase_4",
+                 "provisional_ledger", "merged_intake_extraction")
+EXPECTED_SEARCH_VERSION = "2.3.4"
+
+
+def _version_tuple(value):
+    core = str(value or "").strip().lstrip("v").split("-", 1)[0]
+    core = core.split("+", 1)[0]
+    parts = core.split(".")
+    if not core or not all(part.isdigit() for part in parts):
+        return None
+    return tuple(int(part) for part in parts)
+
+
+def _rl_attestation(typed, problems):
+    events = [e for e, t, k in typed
+              if t == "event" and k == "attestation"]
+    if not events:
+        problems.append(
+            "round_log missing attestation event (skill_version_"
+            "attestation floor: loaded SearchUnsearchable version "
+            "versus expected, or the run is provisional)")
+        return "", EXPECTED_SEARCH_VERSION, False, True
+    note = events[-1]
+    loaded = str(note.get("skill_version")
+                 or note.get("version") or "")
+    expected = str(note.get("expected_version")
+                   or EXPECTED_SEARCH_VERSION)
+    loaded_t, expected_t = _version_tuple(loaded), _version_tuple(expected)
+    if loaded_t is None or expected_t is None:
+        problems.append(
+            f"round_log attestation version loaded={loaded!r} "
+            f"expected={expected!r} unparseable "
+            "(skill_version_attestation floor)")
+        return loaded, expected, False, True
+    width = max(len(loaded_t), len(expected_t))
+    stale = ((loaded_t + (0,) * width)[:width]
+             < (expected_t + (0,) * width)[:width])
+    if stale:
+        problems.append(
+            f"round_log skill version {loaded} stale below "
+            f"expected {expected} (skill_version_attestation "
+            "floor; stale copy is provisional and blocks)")
+    return loaded, expected, stale, stale
+
+
+def _rl_intake(typed, problems):
+    queries = [e for e, t, _k in typed if t == "query"]
+    issues = []
+    for index, query in enumerate(queries, start=1):
+        gate = query.get("intake_gate")
+        recorded = gate is True or str(gate or "").strip().lower() \
+            in ("passed", "pass", "ok", "exit_0", "0") \
+            or query.get("intake_gate_exit") == 0
+        if not recorded:
+            issues.append(f"query {index} missing intake_gate evidence")
+    if issues:
+        problems.append(
+            "round_log intake_gate_evidence floor: "
+            + "; ".join(issues)
+            + " (intake gate passed per query, or provisional)")
+    return len(queries) - len(issues), issues
+
+
+def _section_slug(value):
+    return "_".join(str(value).strip().lower()
+                    .replace("-", " ").split())
+
+
+def _sections_from(entry):
+    raw = entry.get("sections") or entry.get("message") or ""
+    items = raw if isinstance(raw, list) else \
+        str(raw).replace(";", ",").split(",")
+    return [slug for slug in (_section_slug(i) for i in items) if slug]
+
+
+def _rl_sections(typed, problems):
+    read = []
+    for entry, entry_type, kind in typed:
+        if entry_type == "event" and kind == "sections_read":
+            read.extend(s for s in _sections_from(entry)
+                        if s not in read)
+    unread = [s for s in CORE_SECTIONS if s not in read]
+    if unread:
+        problems.append(
+            "round_log core_sections_read floor: core sections "
+            "unread: " + ", ".join(unread)
+            + " (core sections read, or the run is provisional)")
+    return read, unread
+
+
 def _rl_claimed(counts, recomputed, problems):
     for field, value in recomputed.items():
         if field in counts and counts[field] != value:
@@ -1578,8 +1678,8 @@ def _rl_claimed(counts, recomputed, problems):
                 "(claimed summaries are recomputed, never hand-typed)")
 
 
-def _check_round_log_233(entries, counts, pages_opened, problems):
-    """SearchUnsearchable 2.3.3 floors recomputed from round_log."""
+def _check_round_log_234(entries, counts, pages_opened, problems):
+    """SearchUnsearchable 2.3.4 floors recomputed from round_log."""
     typed = _rl_typed(entries)
     _rl_integrity(typed, problems)
     logged, executed = _rl_execution(typed, problems)
@@ -1588,8 +1688,13 @@ def _check_round_log_233(entries, counts, pages_opened, problems):
         typed, executed, pages_opened, counts, problems)
     missing = _rl_scripts(typed, problems)
     _rl_presentation(typed, problems)
+    loaded, expected, stale, attest_bad = _rl_attestation(
+        typed, problems)
+    with_intake, intake_issues = _rl_intake(typed, problems)
+    sections_read, sections_unread = _rl_sections(typed, problems)
     provisional = bool(batch or missing or executed < logged
-                       or asserted > computed)
+                       or asserted > computed or attest_bad
+                       or intake_issues or sections_unread)
     _rl_claimed(counts, {
         "logged_queries": logged,
         "executed_queries": executed,
@@ -1599,6 +1704,13 @@ def _check_round_log_233(entries, counts, pages_opened, problems):
         "missing_scripts": missing,
         "diagnostic_status": "provisional" if provisional
         else "evidenced",
+        "attested_skill_version": loaded,
+        "expected_skill_version": expected,
+        "skill_version_stale": stale,
+        "queries_with_intake_gate": with_intake,
+        "intake_problems": intake_issues,
+        "sections_read": sections_read,
+        "sections_unread": sections_unread,
     }, problems)
 
 
@@ -1637,7 +1749,7 @@ def _check_round_log(event, counts, base_dir, problems):
         problems.append(
             "round_log shows zero searches/pages opened "
             "(downloaded or part-read, never run: not loaded)")
-    _check_round_log_233(
+    _check_round_log_234(
         entries, counts, computed["pages_opened"], problems)
 
 

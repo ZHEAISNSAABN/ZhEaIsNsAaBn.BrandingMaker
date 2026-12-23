@@ -44,7 +44,7 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.3.3 round_log format: type query/page/
+# Real SearchUnsearchable 2.3.4 round_log format: type query/page/
 # event, kind is a subfield, every event seq/at/depth, queries carry
 # results + executed_at execution evidence, timestamps sequential
 # (not batch-written), script events evidence required scripts, and
@@ -66,6 +66,15 @@ def round_log_entries():
         entries.append(entry)
         return entry
 
+    add({"type": "event", "kind": "attestation",
+         "skill_version": "2.3.4", "expected_version": "2.3.4",
+         "message": "loaded 2.3.4"})
+    add({"type": "event", "kind": "sections_read",
+         "sections": ["trigger_modes", "presentation_contract",
+                      "phase_0", "phase_1", "phase_2", "phase_3",
+                      "phase_4", "provisional_ledger",
+                      "merged_intake_extraction"],
+         "message": "core sections read"})
     for name in ("query_intake", "round_log", "extract_page",
                  "provisional_ledger"):
         add({"type": "event", "kind": "script", "script": name,
@@ -75,7 +84,8 @@ def round_log_entries():
         add({"type": "query", "query": f"logo types {i}",
              "kind": "chart" if i % 2 else "text", "words": 3,
              "category": "letterform" if i % 2 else "emblem",
-             "results": 9, "executed_at": at})
+             "results": 9, "executed_at": at,
+             "intake_gate": "passed"})
     for i in range(9):
         add({"type": "page", "url": f"https://example.invalid/{i}",
              "status": "opened"})
@@ -1471,6 +1481,54 @@ class GateValidatorTest(unittest.TestCase):
                             and "computed blind=True" in p
                             for p in problems), problems)
 
+
+
+
+    # --- v0.19 SearchUnsearchable 2.3.4 adoption ---
+    def _round_log_variant(self, mutate, name):
+        entries = round_log_entries()
+        mutate(entries)
+        events = full_events()
+        for event in events:
+            if event["kind"] == "search_diagnostic":
+                event["round_log"] = round_log_artifact(name, entries)
+        return validate(events, base_dir=str(FIXTURE))
+
+    def test_stale_attestation_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "attestation":
+                    e["skill_version"] = "2.3.0"
+        problems = self._round_log_variant(mutate, "rl-stale.jsonl")
+        self.assertTrue(any("stale below expected" in p
+                            for p in problems), problems)
+
+    def test_missing_attestation_blocks(self):
+        def mutate(entries):
+            entries[:] = [e for e in entries
+                          if e.get("kind") != "attestation"]
+        problems = self._round_log_variant(mutate, "rl-noatt.jsonl")
+        self.assertTrue(any("missing attestation" in p
+                            for p in problems), problems)
+
+    def test_missing_intake_gate_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("type") == "query":
+                    e.pop("intake_gate", None)
+                    break
+        problems = self._round_log_variant(mutate, "rl-nointake.jsonl")
+        self.assertTrue(any("intake_gate_evidence" in p
+                            for p in problems), problems)
+
+    def test_unread_core_sections_block(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "sections_read":
+                    e["sections"] = ["trigger_modes"]
+        problems = self._round_log_variant(mutate, "rl-sections.jsonl")
+        self.assertTrue(any("core_sections_read" in p
+                            for p in problems), problems)
 
 
 if __name__ == "__main__":
