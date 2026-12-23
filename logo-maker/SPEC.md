@@ -762,3 +762,112 @@ SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and
 - Shared wording above is identical in the root entrypoint and this
   package; coordinated with NameMaker before push. No brand-naming
   paths in this slice.
+
+## v0.17 amendment - visual picks, attestation, computed counts (2026-12-23)
+
+Born from consumer runs where direction/finalist choices were
+presented as a text wizard over marks the Approver had not been
+shown, SPEC attestation claimed the read without naming the
+modules/packs/tools actually opened, and reports carried
+hand-typed counts that disagreed with the artifacts.
+
+Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
+
+- Visual-pick contract: before any logo direction, finalist, or
+  selection decision_picker, a visual_pick_sheet event for the
+  same decision is presented first - artifact path+sha256 the
+  validator opens and hash-verifies, candidate labels exactly
+  matching the picker option references (the A/B/C references),
+  each mark declared at sizes including 16px and 32px plus a
+  one-colour showing per candidate, presented with seq and
+  timestamp strictly before the picker. Picker option labels must
+  reference the seen marks (for example "A - ribbon"); a label
+  that names no shown mark blocks. Host image options:
+  image_options=true on the picker when the host supports image
+  options (preflight image_options); otherwise a named
+  image_fallback_reason with the sheet delivered first. A
+  text-only picker for a visual choice blocks.
+- Extended SPEC-read attestation: spec_attestation before G0
+  keeps its spec_version + spec_sha256 shape and now also lists
+  modules, knowledge_packs, and checkers_tools read - each entry
+  name+sha256, or an explicit none-with-reason per category. A
+  missing category, an empty category without a reason, or an
+  entry without name+sha256 blocks. What was read is attested by
+  name and hash, not by claim.
+- Computed-only counts: any reported_counts object or count
+  claim in a ledger event must equal the validator-computed
+  value from the artifacts - round_log searches, pages_opened,
+  stuffed_queries_rejected, provisional_claims, logged_queries,
+  executed_queries; comparison candidate counts; gate counts. A
+  hand-typed mismatch, an unknown count name, or a count that
+  cannot be computed from the artifacts blocks. Reports cite
+  computed counts only.
+- Shared sentence above is identical in the root entrypoint and
+  this package; coordinated with NameMaker before push, with an
+  objection window noted on the pull request. No brand-naming
+  paths in this slice.
+
+## v0.18 amendment - 0.1.5 fault fixes (2026-12-23)
+
+Born from the 0.1.5 consumer run (consumer-admitted faults): a
+false SPEC attestation after reading 9k of 57.8k bytes, batching
+dodged by 2-second sleeps inside one command recording G1-G3 and
+G4-G5, an invented type_fit_cold_read pass (the reader gave
+none and was primed), later gates and the final validator never
+run, construction own-checked, and hand-typed flags
+(picker_used and friends) trusted by claim.
+
+- File-bound verdicts: judge_verdict and type_fit_cold_read
+  reference a verdict artifact file (verdict_artifact
+  path+sha256, or artifact path+sha256) that the validator
+  opens and hash-verifies. The verdict/ranking (judge) or the
+  reader outcome (cold read) must exist inside that file -
+  parsed JSON or text - not only inline in the ledger.
+  Inline-only, hash mismatch, verdict absent from the file, or
+  an inline claim disagreeing with the file blocks. The
+  cold-read verdict file shows reader identity (matching the
+  ledger reader), reader context, and an unprimed declaration;
+  a primed reader, a missing outcome, or an anonymous file
+  blocks. A pass the reader never gave is invented and blocks.
+- Byte-bound attestation: spec_attestation records, for the
+  SPEC itself (spec_bytes_read/spec_total_bytes/spec_sections)
+  and for every modules/knowledge_packs/checkers_tools entry
+  (bytes_read/total_bytes/sections), the bytes actually read,
+  the file size, and the sections covered. Where a path is
+  given (spec_path or entry path) the validator opens the
+  file and verifies sha256 and that total_bytes equals the
+  real file size. Sections missing or empty block.
+  bytes_read below total_bytes blocks unless an explicit
+  partial-read provisional (partial_read_provisional) names
+  the unread sections (unread_sections); part-read never
+  attests as a full read, makes the run provisional (pickers
+  show it), and blocks kit packaging.
+- Invocation-bound batching: gate/query ledger events and
+  round-log query entries carry invocation_id, the single
+  script-run step that produced the event. More than one gate
+  transition sharing one invocation_id, or more than five
+  queries sharing one invocation_id (ledger or round log),
+  blocks as batched regardless of timestamp gaps or sleeps -
+  one command logging G1-G3 with pauses is still one command.
+  A gate/query event without invocation_id blocks. Timestamps
+  keep ordering duty only: seq strictly increasing and
+  contiguous, timestamps strictly increasing in the ledger,
+  round-log seq/at integrity, append-only corrections - all
+  unchanged. Pure time-gap batch detection (queries in 1
+  second, pages within 0.2 seconds, gates in the same second)
+  is removed: fast sequential execution with distinct
+  invocations is not a batch.
+- Computed flags: blind (from sealing level plus blind packet
+  or verdict file), provisional_visible (from the run's
+  provisional state, including partial-read attestation),
+  picker_used/native_picker (from decision_picker events and
+  their presentation), diagnostic_status and batch_written
+  (recomputed from the round_log), and provisional on
+  handoff/disclosure are computed by the validator from
+  artifacts/events. A claimed flag disagreeing with the
+  computed value blocks; hand-typed flags are never trusted.
+  This sits beside computed-only counts (v0.17), never
+  replaces them.
+- No root entrypoint change in this slice (logo-package
+  validator contract only, no shared sentence needed) and no
+  brand-naming paths.
