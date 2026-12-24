@@ -1,5 +1,22 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.21: enforcement is code, not prose. Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+Hook stages logo-direction (validator through G4) and
+logo-finalist (through G6 plus a present.py receipt whose sheet,
+candidate, evidence-log, open-flag, and validator-version hashes
+recompute) deny untagged or failing picker/delivery calls during
+an active run. Judge verdicts bind candidate file sha256 values:
+a redrawn candidate cancels the verdict (stale verdict blocks
+until re-judged). Every open defect flag, including
+traced-suspect, is disclosed on the sheet/receipt and in the
+disclosure or printed accepted ideas; undisclosed flags block.
+Concept-only mode (host without an image tool) is named, uses
+concept tier, never presents as hero, and blocks kit packaging.
+Invocation evidence accepts SearchUnsearchable-written
+invocation_id plus recorded tool-call id aliases; missing still
+blocks. Outlined-lettering SVG segments are classified apart
+from traced paths in checkers.classify_svg_origin.
+
 v0.20: SearchUnsearchable 2.3.5 adoption (Prod d1231012).
 Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
 Audience is an injected attribute (human or ai_consumer on the
@@ -201,6 +218,13 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+VALIDATOR_VERSION = "0.21.0"
+INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
+                      "call_id", "invocationId")
+FINALIST_DECISIONS = {"finalist", "finalist-selection",
+                      "select-finalist", "selection",
+                      "choose-finalist", "logo-selection",
+                      "logo-finalist"}
 HEX_RE = re.compile(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b")
 PROVISIONAL_WORDING = (
     "Provisional is a state, not permission: provisional/degraded work "
@@ -661,6 +685,17 @@ def _check_gate_pair(events, first, second, problems):
             "execution)")
 
 
+
+def _invocation_id(entry):
+    """Invocation evidence: SearchUnsearchable writes invocation_id;
+    recorded tool-call id aliases are the same evidence (M6)."""
+    for field in INVOCATION_ALIASES:
+        value = str((entry or {}).get(field) or "").strip()
+        if value:
+            return value
+    return ""
+
+
 INVOCATION_KINDS = {"gate", "search", "query"}
 MAX_QUERIES_PER_INVOCATION = 5
 
@@ -671,7 +706,7 @@ def _invocation_counts(events, problems):
         kind = event.get("kind")
         if kind not in INVOCATION_KINDS:
             continue
-        invocation = str(event.get("invocation_id") or "").strip()
+        invocation = _invocation_id(event)
         if not invocation:
             problems.append(
                 f"{kind} event without invocation_id (batching is "
@@ -1464,7 +1499,7 @@ def _rl_batch(typed, problems):
     for entry, entry_type, _kind in typed:
         if entry_type != "query":
             continue
-        invocation = str(entry.get("invocation_id") or "").strip()
+        invocation = _invocation_id(entry)
         if not invocation:
             missing += 1
         else:
@@ -2130,7 +2165,8 @@ def _check_event_sealing(event, events, problems):
 
 VERDICT_FILE_KEYS = ("verdict", "ranking", "result", "outcome",
                      "reader", "judge", "context", "sealing_level",
-                     "reader_context", "unprimed", "primed")
+                     "reader_context", "unprimed", "primed",
+                     "candidate_sha256", "candidate_hashes")
 
 
 def _deep_values(node, key, found):
@@ -3318,6 +3354,353 @@ def _check_kit(events, problems, capabilities, handoff, chain_ok,
             "work proceed; it never packages a kit)")
 
 
+
+def _comparison_candidates(events):
+    comparison = _first(events, "comparison")
+    entries = (comparison or {}).get("candidates") or []
+    return comparison, [e for e in entries if isinstance(e, dict)]
+
+
+def _candidate_sha_map(events):
+    _comparison, entries = _comparison_candidates(events)
+    return {str(e.get("candidate")):
+            str((e.get("artifact") or {}).get("sha256") or "")
+            for e in entries if e.get("candidate")}
+
+
+def _binding_map(value):
+    """candidate -> sha256 from dict or list binding shapes."""
+    bindings = {}
+    if isinstance(value, dict):
+        for label, sha in value.items():
+            if isinstance(sha, dict):
+                sha = sha.get("sha256")
+            bindings[str(label)] = str(sha or "")
+    elif isinstance(value, list):
+        for item in value:
+            if isinstance(item, dict) and item.get("candidate"):
+                bindings[str(item["candidate"])] = str(
+                    item.get("sha256") or "")
+    return bindings
+
+
+def _verdict_bindings(event, fields):
+    bindings = {}
+    for key in ("candidate_sha256", "candidate_hashes"):
+        bindings.update(_binding_map(event.get(key)))
+        values = (fields or {}).get(key) or []
+        for value in values:
+            bindings.update(_binding_map(value))
+    return bindings
+
+
+def _check_stale_verdicts(events, base_dir, problems):
+    """M11: a verdict binds the candidate files it judged.
+
+    Redrawing a candidate changes its sha256 and cancels every
+    verdict bound to the old file; the picker blocks until the
+    new file is re-judged. A judge verdict with no candidate
+    binding cannot prove which files it judged and blocks.
+    """
+    expected = _candidate_sha_map(events)
+    if not expected:
+        return
+    for event in events:
+        if event.get("kind") != "judge_verdict":
+            continue
+        fields = None
+        if _artifact_ok({"artifact": _verdict_artifact(event)}):
+            fields = _open_verdict_file(event, "judge_verdict",
+                                        base_dir, problems)
+        bindings = _verdict_bindings(event, fields)
+        for label, sha in sorted(expected.items()):
+            bound = bindings.get(label, "")
+            if not bound:
+                problems.append(
+                    f"judge_verdict does not bind candidate {label} "
+                    "file sha256 (verdicts bind the candidate files "
+                    "judged; an unbound verdict cannot prove it "
+                    "judged these files)")
+            elif bound != sha:
+                problems.append(
+                    f"judge_verdict is stale for candidate {label}: "
+                    "bound sha256 does not match the current "
+                    "candidate file (a redraw cancels the verdict; "
+                    "re-judge the new file before the picker)")
+
+
+def _flag_names(value):
+    names = []
+    for item in value if isinstance(value, list) else []:
+        if isinstance(item, dict):
+            if str(item.get("status") or "open").lower() in \
+                    ("closed", "resolved", "fixed"):
+                continue
+            name = item.get("name") or item.get("flag") or \
+                item.get("code")
+        else:
+            name = item
+        if str(name or "").strip():
+            names.append(str(name).strip())
+    return names
+
+
+def _event_flags(event):
+    flags = []
+    for field in ("open_flags", "defect_flags", "flags"):
+        flags.extend(_flag_names(event.get(field)))
+    origin = str(event.get("origin") or
+                 event.get("svg_origin") or "").lower()
+    if origin == "traced-suspect":
+        flags.append("traced-suspect")
+    if event.get("kind") == "checker_skip" and event.get("tool"):
+        flags.append(f"checker-skip:{event['tool']}")
+    return flags
+
+
+def _candidate_flags(entry):
+    flags = _flag_names(entry.get("open_flags"))
+    origin = str(entry.get("origin") or
+                 entry.get("svg_origin") or "").lower()
+    if origin == "traced-suspect":
+        flags.append("traced-suspect")
+    return flags
+
+
+def open_flags(events):
+    """Open defect flags computed from the ledger (M12)."""
+    flags = []
+    _comparison, entries = _comparison_candidates(events)
+    sources = [_event_flags(e) for e in events]
+    sources += [_candidate_flags(e) for e in entries]
+    for names in sources:
+        for name in names:
+            if name not in flags:
+                flags.append(name)
+    return flags
+
+
+def _disclosed_flag_names(events):
+    names = set()
+    for event in events:
+        if event.get("kind") in ("disclosure",
+                                 "printed_accepted_ideas",
+                                 "visual_pick_sheet",
+                                 "present_receipt"):
+            for field in ("disclosed_flags", "open_flags",
+                          "defect_flags"):
+                names.update(_flag_names(event.get(field)))
+    return names
+
+
+def _check_flag_disclosure(events, problems):
+    """M12: every open flag is disclosed where preference forms."""
+    flags = open_flags(events)
+    if not flags:
+        return
+    disclosed = _disclosed_flag_names(events)
+    for flag in flags:
+        if flag not in disclosed:
+            problems.append(
+                f"open defect flag {flag!r} is undisclosed (every "
+                "open flag, including traced-suspect, appears on "
+                "the sheet/receipt and in the disclosure or "
+                "printed accepted ideas; undisclosed flags block)")
+
+
+def _concept_only(events):
+    for event in events:
+        if event.get("kind") == "concept_only":
+            return True
+        if event.get("kind") == "preflight" and str(
+                event.get("mode") or "").lower() == "concept_only":
+            return True
+        capabilities = event.get("capabilities") or {}
+        if event.get("kind") == "preflight" and \
+                capabilities.get("concept_only") is True:
+            return True
+    return False
+
+
+def _concept_candidate_problems(events, problems):
+    _comparison, entries = _comparison_candidates(events)
+    for entry in entries:
+        tier = str((entry.get("treatment") or {}).get("tier")
+                   or "").lower()
+        if tier != "concept" or entry.get("presented_as") == "hero":
+            problems.append(
+                f"concept-only candidate {entry.get('candidate')} "
+                f"presented at tier {tier or 'undeclared'} "
+                "(concept-only mode uses concept tier and is "
+                "never presented as a hero)")
+
+
+def _concept_picker_problems(events, problems):
+    for event in events:
+        if event.get("kind") == "decision_picker" and \
+                "concept" not in str(
+                    event.get("status_line") or "").lower():
+            problems.append(
+                "concept-only decision_picker status_line does not "
+                "name concept-only mode (the Approver sees the "
+                "mode before choosing)")
+
+
+def _check_concept_only(events, problems):
+    """M13: no image tool means named concept-only, never hero."""
+    if not _concept_only(events):
+        return
+    _concept_candidate_problems(events, problems)
+    _concept_picker_problems(events, problems)
+    if any(e.get("kind") == "package" and e.get("kit")
+           for e in events):
+        problems.append(
+            "kit packaging blocked: concept-only run (concept "
+            "exploration only; a kit needs hero generation)")
+
+
+def _enforcement_none(events):
+    for event in events:
+        if event.get("kind") != "preflight":
+            continue
+        capabilities = event.get("capabilities") or {}
+        if capabilities.get("enforcement_hooks") is False:
+            return True
+        if str(event.get("enforcement") or
+               capabilities.get("enforcement") or "").lower() \
+                == "none":
+            return True
+    return False
+
+
+def _receipt_events(events):
+    return [(i, e) for i, e in enumerate(events)
+            if e.get("kind") in ("present_receipt",
+                                 "presentation_receipt")]
+
+
+def _receipt_body(receipt, base_dir, problems):
+    data = _open_artifact(receipt, base_dir, problems,
+                          "present_receipt")
+    if data is None:
+        return None
+    try:
+        return json.loads(data.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        problems.append(
+            "present_receipt artifact is not JSON "
+            "(present.py writes the receipt; hand-written "
+            "receipts block)")
+        return None
+
+
+def _receipt_sheet_problem(events, body, problems):
+    sheet_sha = str((body.get("sheet") or {}).get("sha256") or "")
+    sheets = [str((e.get("artifact") or {}).get("sha256") or "")
+              for e in events
+              if e.get("kind") == "visual_pick_sheet"]
+    if not sheet_sha or sheet_sha not in sheets:
+        problems.append(
+            "present_receipt sheet sha256 does not match a "
+            "visual_pick_sheet artifact (the receipt binds the "
+            "sheet the Approver was shown)")
+
+
+def _receipt_candidate_problems(events, body, problems):
+    bound = _binding_map(body.get("candidates") or
+                         body.get("candidate_sha256"))
+    for label, sha in sorted(_candidate_sha_map(events).items()):
+        if bound.get(label) != sha:
+            problems.append(
+                f"present_receipt candidate {label} sha256 does "
+                "not match the current candidate file (stale "
+                "receipt; re-present before the picker)")
+
+
+def _receipt_flag_problems(events, body, problems):
+    if sorted(_flag_names(body.get("open_flags"))) != \
+            sorted(open_flags(events)):
+        problems.append(
+            "present_receipt open_flags do not match the "
+            "computed open flags (defect flags print on the "
+            "sheet and receipt)")
+    evidence = str(body.get("evidence_log_sha256") or
+                   (body.get("evidence_log") or {}).get("sha256")
+                   or "")
+    if not SHA256_RE.match(evidence):
+        problems.append(
+            "present_receipt without evidence_log sha256 "
+            "(the receipt hashes the evidence log it validated)")
+
+
+def _receipt_problems(events, receipt, base_dir):
+    """Recompute a present.py receipt against the ledger (M4)."""
+    problems = []
+    body = _receipt_body(receipt, base_dir, problems)
+    if body is None:
+        return problems
+    if body.get("validator_version") != VALIDATOR_VERSION:
+        problems.append(
+            "present_receipt validator_version "
+            f"{body.get('validator_version')!r} does not match "
+            f"validator {VALIDATOR_VERSION} (receipts recompute "
+            "under the current validator)")
+    _receipt_sheet_problem(events, body, problems)
+    _receipt_candidate_problems(events, body, problems)
+    _receipt_flag_problems(events, body, problems)
+    return problems
+
+
+def validate_present_receipts(events, base_dir="."):
+    """Receipt problems only; the hook runs this at finalist."""
+    problems = []
+    receipts = _receipt_events(events)
+    if not receipts:
+        return ["present_receipt missing (presentation carries "
+                "a receipt: run present.py, which validates, "
+                "renders the sheet, and writes the receipt)"]
+    for _at, receipt in receipts:
+        problems.extend(_receipt_problems(events, receipt,
+                                          base_dir))
+    return problems
+
+
+def _check_present_receipts(events, base_dir, problems):
+    """Finalist pickers need a valid receipt recorded before."""
+    pickers = [(i, e) for i, e in enumerate(events)
+               if e.get("kind") == "decision_picker" and str(
+                   e.get("decision") or "").strip().lower()
+               in FINALIST_DECISIONS]
+    if not pickers:
+        return
+    receipts = _receipt_events(events)
+    for picker_at, picker in pickers:
+        prior = [r for at, r in receipts if at < picker_at]
+        if not prior:
+            problems.append(
+                f"decision_picker {picker.get('decision')} "
+                "without a prior present_receipt (presentation "
+                "carries a receipt: present.py validates and "
+                "renders the sheet before the finalist picker)")
+    for _at, receipt in receipts:
+        problems.extend(_receipt_problems(events, receipt,
+                                          base_dir))
+
+
+def _check_enforcement(events, base_dir, problems):
+    _check_stale_verdicts(events, base_dir, problems)
+    _check_flag_disclosure(events, problems)
+    _check_concept_only(events, problems)
+    _check_present_receipts(events, base_dir, problems)
+    if _enforcement_none(events) and any(
+            e.get("kind") == "package" and e.get("kit")
+            for e in events):
+        problems.append(
+            "kit packaging blocked: enforcement none (a host "
+            "without hooks is provisional; it never packages "
+            "a kit)")
+
+
 def validate(events, through=None, base_dir="."):
     """Full validation, or mid-run stop check with through="Gx".
 
@@ -3348,13 +3731,15 @@ def validate(events, through=None, base_dir="."):
     _check_depth(events, problems, through_idx)
     _check_search(events, problems, capabilities, base_dir, through_idx)
     provisional = bool(_required_scope_tokens(capabilities, handoff)) \
-        or attestation_partial
+        or attestation_partial or _enforcement_none(events) \
+        or _concept_only(events)
     _check_all_pickers(events, capabilities, provisional, problems)
     _check_verdict_files(events, base_dir, problems)
     _check_computed_flags(events, provisional, base_dir, problems)
     _check_visual_picks(events, capabilities, base_dir, problems)
     _check_reported_counts(events, base_dir, problems)
     _check_decision_pickers(events, problems)
+    _check_enforcement(events, base_dir, problems)
     _check_direction_picker(events, problems, through_idx)
     if through_idx is not None:
         _check_design_type(events, problems, base_dir, through_idx, None)
@@ -3401,6 +3786,8 @@ def _validate_packaging(events, base_dir, problems, capabilities,
 def main(argv):
     args = argv[1:]
     through = None
+    receipts_only = "--receipts" in args
+    args = [a for a in args if a != "--receipts"]
     if "--through" in args:
         pos = args.index("--through")
         if pos + 1 >= len(args):
@@ -3412,13 +3799,18 @@ def main(argv):
         print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
         return 2
     base_dir = os.path.dirname(os.path.abspath(args[0]))
-    problems = validate(load_events(args[0]), through=through,
-                        base_dir=base_dir)
+    if receipts_only:
+        problems = validate_present_receipts(
+            load_events(args[0]), base_dir=base_dir)
+    else:
+        problems = validate(load_events(args[0]), through=through,
+                            base_dir=base_dir)
     if problems:
         for problem in problems:
             print(f"BLOCKED: {problem}")
         return 1
-    print("OK: packaging allowed" if through is None
+    print("OK: receipt valid" if receipts_only
+          else "OK: packaging allowed" if through is None
           else f"OK: may proceed past {through}")
     return 0
 

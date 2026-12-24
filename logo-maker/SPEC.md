@@ -914,3 +914,52 @@ conclusions_status, audience_problems from the opened round_log
 sections add phase_5 and expected version is 2.3.5. Claimed
 summary disagreement blocks; any failure makes
 diagnostic_status provisional.
+
+## v0.21 amendment - enforcement slice (2026-12-24)
+
+Hassan: "Build hook test plus validator slice", on the Claude
+enforcement proposal (0.1.8 run): stop adding prose, move
+enforcement into code the model does not control.
+
+Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+
+- M1 hook stages: hooks/hooks.json registers a PreToolUse hook
+  (logo-maker/hooks/enforcement_hook.py) for picker/delivery
+  tools. It acts only during an active run marked by
+  .logo-run/active.json (ledger path). Stage logo-direction
+  requires validator through G4; logo-finalist requires through
+  G6 plus a valid present receipt. Untagged picker/delivery
+  during a run denies; unreadable marker/ledger denies
+  (onFailure: block); the hook runs the validator itself and
+  never trusts a saved validator_run pass. Test mode
+  always_deny proves the host blocks. A host without hooks is
+  enforcement: none, provisional, kit blocked.
+- M4 present receipt: tools/present.py validates through G6,
+  refuses on failure (writes nothing), renders the sheet from
+  candidate files (64/32/16px, one-colour, open flags printed),
+  and writes a receipt hashing sheet, each candidate, the
+  evidence log, open flags, and validator version. The
+  validator recomputes the receipt before the finalist picker;
+  stale sheet/candidate/flag/version blocks.
+- M6 invocation read: invocation_id (SearchUnsearchable writes
+  it) plus recorded tool_call_id/toolCallId/call_id aliases are
+  invocation evidence in ledger and round log; missing blocks.
+- M11 stale verdict: judge_verdict binds candidate file sha256
+  values in its verdict file; a redrawn candidate cancels the
+  verdict and blocks the picker until re-judged. Unbound
+  verdicts block.
+- M12 defect disclosure: every open flag (open_flags,
+  traced-suspect origin, checker skips) appears on the
+  sheet/receipt and in disclosure or printed accepted ideas;
+  undisclosed flags block.
+- M13 concept-only: host without an image tool declares
+  concept_only mode; candidates stay concept tier, picker
+  status names concept-only, never presented as hero, kit
+  blocked.
+- M14 SVG lettering: classify_svg_origin separates
+  outlined-lettering segment/path counts (marked lettering,
+  wordmark, glyph, outlined-text) from traced-path counts;
+  outlined text alone never flags traced-suspect.
+- Honest-run test: the full honest fixture reaches the final
+  picker; invented, stale, undisclosed, unbound, and
+  receipt-less variants block.

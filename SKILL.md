@@ -28,3 +28,5 @@ SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and
 Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
 
 Dependency update: stale SearchUnsearchable dependency must be announced loudly and user asked approve update before continuing; refusal means named provisional or stop, never silent old version.
+
+Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
