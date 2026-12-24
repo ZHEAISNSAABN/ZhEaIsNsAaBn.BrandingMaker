@@ -8,7 +8,7 @@
             "type": "command"
           }
         ],
-        "matcher": "AskUserQuestion|ask_user|decision_picker|present|deliver|package|export|publish"
+        "matcher": "AskUserQuestion|ask_user|decision_picker|SendUserFile|send_user_file|present|deliver|package|export|publish|Write|Edit"
       }
     ]
   }
