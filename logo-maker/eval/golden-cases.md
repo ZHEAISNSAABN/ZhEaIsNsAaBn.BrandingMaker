@@ -283,3 +283,19 @@ omitted from decision = Measurement Validity kill of conclusion.
 102. SVG of outlined lettering only (many marked lettering
     paths): native-suspect, not traced-suspect; unmarked
     path soup still flags traced-suspect.
+
+103. Normal picker at brief stage, no extra tool field:
+    hook reads stage from state file, validator through G2,
+    allows; picker during rooms denied.
+104. SendUserFile before logo-pick: denied (side door
+    closed); at logo-pick with receipt: allows.
+105. Marker/state found from a subfolder (parent search);
+    direct write to .branding-run/state.json denied.
+106. run.py start with missing image/human: concept mode,
+    missing named, kit packaging denied at deliver; full
+    mode refused naming the missing capabilities.
+107. run.py submit with missing stage files: blocks listing
+    them; files present + validator pass advances stage.
+108. Hook-fire test: always_deny state denies picker/
+    delivery; host showing the picker is enforcement none,
+    provisional.

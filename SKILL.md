@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.9
+version: 0.1.10
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
@@ -32,3 +32,5 @@ Dependency update: stale SearchUnsearchable dependency must be announced loudly 
 Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
 
 Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+
+The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.

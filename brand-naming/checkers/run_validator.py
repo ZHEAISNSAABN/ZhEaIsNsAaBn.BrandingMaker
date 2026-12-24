@@ -1,7 +1,9 @@
 """Validate naming run ledger; block delivery missing gates."""
 
 import hashlib
+import json
 import os
+import pathlib
 
 REQUIRED = [
     "intake",
@@ -125,4 +127,33 @@ def validate(run):
             errors.append("judge packet sha is placeholder")
     if len(set(searched)) >= 10 and all(len(str(s)) <= 1 for s in searched):
         errors.append("searched variants are placeholder tokens")
+    # Evidence files, not typed claims
+    base_path = pathlib.Path(base)
+    accepted = set((run.get("provisional_acceptance") or {}).get("gaps", [])) if isinstance(run.get("provisional_acceptance"), dict) else set()
+    summary_path = base_path / "su-summary.json"
+    if run.get("search_claimed") or summary_path.exists():
+        try:
+            summary = json.loads(summary_path.read_text("utf-8"))
+            if not summary.get("all_floors_pass") and "search_floors" not in accepted:
+                errors.append("search floors failed and were not accepted by name")
+        except (OSError, ValueError):
+            errors.append("search summary missing or unreadable")
+    log_path = base_path / "round-log.jsonl"
+    if log_path.exists():
+        try:
+            events = [json.loads(x) for x in log_path.read_text("utf-8").splitlines() if x.strip()]
+            logged = {str(e.get("query", "")).lower() for e in events if e.get("type") == "query"}
+            missing = [q for q in searched if str(q).lower() not in logged]
+            if missing:
+                errors.append(f"variants never searched: {missing}")
+        except ValueError:
+            errors.append("round log unreadable")
+    rooms_dir = base_path / "out" / "rooms"
+    if rooms_dir.exists() and len(list(rooms_dir.glob("*.md"))) < 3:
+        errors.append("fewer than 3 room outputs on disk")
+    # Availability before pick, named gaps
+    if run.get("mode") == "pre_pick" and not run.get("availability_checked_before_pick"):
+        errors.append("availability not checked before pick")
+    if run.get("label") == "provisional" and isinstance(run.get("provisional_acceptance"), dict) and not accepted:
+        errors.append("provisional gaps not named")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
