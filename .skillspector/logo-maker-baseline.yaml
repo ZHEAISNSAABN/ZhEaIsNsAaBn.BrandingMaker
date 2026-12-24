@@ -20,7 +20,7 @@ fingerprints:
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:33bde1fd282dd72bfd75f630609156ce1952f2d8a86b76933997a307d2b84376
+- hash: sha256:c26cb0eb3c981b345ca0df6a849e4e836f1ebe20f5b981bc49f1af2ddfb62396
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
