@@ -914,3 +914,87 @@ conclusions_status, audience_problems from the opened round_log
 sections add phase_5 and expected version is 2.3.5. Claimed
 summary disagreement blocks; any failure makes
 diagnostic_status provisional.
+
+## v0.21 amendment - enforcement slice (2026-12-24)
+
+Hassan: "Build hook test plus validator slice", on the Claude
+enforcement proposal (0.1.8 run): stop adding prose, move
+enforcement into code the model does not control.
+
+Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+
+- M1 hook stages: hooks/hooks.json registers a PreToolUse hook
+  (logo-maker/hooks/enforcement_hook.py) for picker/delivery
+  tools. It acts only during an active run marked by
+  .logo-run/active.json (ledger path). Stage logo-direction
+  requires validator through G4; logo-finalist requires through
+  G6 plus a valid present receipt. Untagged picker/delivery
+  during a run denies; unreadable marker/ledger denies
+  (onFailure: block); the hook runs the validator itself and
+  never trusts a saved validator_run pass. Test mode
+  always_deny proves the host blocks. A host without hooks is
+  enforcement: none, provisional, kit blocked.
+- M4 present receipt: tools/present.py validates through G6,
+  refuses on failure (writes nothing), renders the sheet from
+  candidate files (64/32/16px, one-colour, open flags printed),
+  and writes a receipt hashing sheet, each candidate, the
+  evidence log, open flags, and validator version. The
+  validator recomputes the receipt before the finalist picker;
+  stale sheet/candidate/flag/version blocks.
+- M6 invocation read: invocation_id (SearchUnsearchable writes
+  it) plus recorded tool_call_id/toolCallId/call_id aliases are
+  invocation evidence in ledger and round log; missing blocks.
+- M11 stale verdict: judge_verdict binds candidate file sha256
+  values in its verdict file; a redrawn candidate cancels the
+  verdict and blocks the picker until re-judged. Unbound
+  verdicts block.
+- M12 defect disclosure: every open flag (open_flags,
+  traced-suspect origin, checker skips) appears on the
+  sheet/receipt and in disclosure or printed accepted ideas;
+  undisclosed flags block.
+- M13 concept-only: host without an image tool declares
+  concept_only mode; candidates stay concept tier, picker
+  status names concept-only, never presented as hero, kit
+  blocked.
+- M14 SVG lettering: classify_svg_origin separates
+  outlined-lettering segment/path counts (marked lettering,
+  wordmark, glyph, outlined-text) from traced-path counts;
+  outlined text alone never flags traced-suspect.
+- Honest-run test: the full honest fixture reaches the final
+  picker; invented, stale, undisclosed, unbound, and
+  receipt-less variants block.
+
+## v0.22 amendment - SearchUnsearchable 2.3.6 adoption (2026-12-24)
+
+Hassan: "Adopt", on SearchUnsearchable 2.3.6 published Prod
+f7f10983 (store PR #40), after enforcement PR #91 merged
+(Dev e5fb280). Fetch step pins Prod 2.3.6.
+
+Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+
+Correction of the v0.18/v0.21 reading: the round-log
+invocation_id is generated per log file and inherited by every
+event, never typed per query. Missing or mixed ids fail
+invocation_id_evidence; many queries sharing the round id is
+the honest shape and no longer blocks as a batch (the old logo
+rule false-blocked honest 2.3.6 logs). Round-log batch_written
+keys on timestamps per the 2.3.6 schema: more than five queries
+within one second, page events within 0.2 seconds, or
+uniform-spacing sleep-paced query gaps. Ledger gate/query
+invocation batching stays separate and unchanged.
+
+Page method is labelled extract_page or host_fetch
+(page_method_labelled); host_fetch pages do not require the
+extract_page script, count in host_fetch_pages at
+page_evidence_ceiling supported when every opened page is
+host_fetch, and verified conclusions over host_fetch-only
+pages block. Attestation declares enforcement none or hook
+(enforcement_declared); undeclared blocks, and none keeps
+diagnostic_status provisional however clean the floors look
+and blocks kit packaging. Human summary opt-out event passes
+without a summary; silence is not opt-out. Validator
+recomputes invocation_id/invocation_ids/invocation_problems,
+enforcement, host_fetch_pages, page_evidence_ceiling,
+page_method_problems, uniform_spacing_dodge,
+human_summary_opt_out and every prior claimed field from the
+opened round_log; disagreement blocks. Expected version 2.3.6.

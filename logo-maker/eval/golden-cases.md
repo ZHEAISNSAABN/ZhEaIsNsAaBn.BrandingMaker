@@ -260,3 +260,26 @@ omitted from decision = Measurement Validity kill of conclusion.
     structured fields only, no picker.
 93. Human-audience round without human_summary blocks.
 94. sections_read missing phase_5 blocks (core sections read).
+
+95. Untagged picker during an active run, or direction picker
+    before validator through G4 passes: hook denies; tagged
+    logo-direction with passing validator allows.
+96. Finalist picker without a present.py receipt, or receipt
+    sheet/candidate/flag/version stale against the ledger:
+    blocks; honest receipt recorded before the picker passes.
+97. Candidate redrawn after judging (sha256 changed against
+    the verdict binding), or verdict bound to no candidate
+    files: stale/unbound verdict blocks until re-judged.
+98. Open traced-suspect (or any defect flag) not disclosed on
+    sheet/receipt and disclosure/printed ideas: blocks;
+    disclosed flag passes.
+99. Concept-only run presenting hero tier, unnamed in picker
+    status, or packaging a kit: blocks; named concept tier
+    without kit passes as provisional.
+100. Host without hooks claiming full enforcement, or
+    enforcement none packaging a kit: blocks provisional.
+101. Round-log/ledger invocation evidence recorded as
+    tool_call_id alias: passes; missing invocation still blocks.
+102. SVG of outlined lettering only (many marked lettering
+    paths): native-suspect, not traced-suspect; unmarked
+    path soup still flags traced-suspect.

@@ -100,21 +100,73 @@ PROFILES = {
 }
 
 
+_LETTERING_MARKERS = ("lettering", "wordmark", "glyph", "outlined-text")
+
+
+def _is_lettering_path(node, ancestors):
+    """Outlined lettering: marked path or inside a marked group."""
+    for element in (node, *ancestors):
+        marker = " ".join(str(element.get(attr) or "")
+                          for attr in ("class", "id", "data-lettering",
+                                       "data-kind")).lower()
+        if any(word in marker for word in _LETTERING_MARKERS):
+            return True
+    return False
+
+
+def _svg_segment_counts(svg_text):
+    """(traced-candidate segments, lettering segments, path counts).
+
+    M14: outlined lettering is many small paths by construction;
+    its segment counts are separated from traced-path counts so
+    outlined text alone never flags as auto-traced.
+    """
+    root = ET.fromstring(svg_text)
+    parents = {child: parent for parent in root.iter()
+               for child in parent}
+    traced_seg = lettering_seg = traced_paths = lettering_paths = 0
+    for node in root.iter():
+        if node.tag.rsplit("}", 1)[-1] != "path":
+            continue
+        segments = len(re.findall(r"[MLCQAZmlcqaz]",
+                                  node.get("d") or ""))
+        ancestors = []
+        parent = parents.get(node)
+        while parent is not None:
+            ancestors.append(parent)
+            parent = parents.get(parent)
+        if _is_lettering_path(node, ancestors):
+            lettering_seg += segments
+            lettering_paths += 1
+        else:
+            traced_seg += segments
+            traced_paths += 1
+    return traced_seg, lettering_seg, traced_paths, lettering_paths
+
+
 def classify_svg_origin(svg_text):
     """Native vs traced-suspect vs raster vs unsafe. Screening, not proof."""
     low = svg_text.lower()
-    if "<script" in low or "onload" in low or "href=\"http" in low:
+    if "<script" in low or "onload" in low or 'href="http' in low:
         return {"origin": "unsafe-executable", "severity": "kill"}
     a = audit_svg(svg_text)
     if a["has_raster_image"]:
         return {"origin": "raster-embedded", "severity": "kill", **a}
-    seg = len(re.findall(r"[MLCQAZmlcqaz]", svg_text))
-    density = seg / max(a["path_count"], 1)
-    if a["path_count"] > 100 or a["node_count"] > 500 or density > 80:
-        return {"origin": "traced-suspect", "severity": "flag", "segments": seg, **a}
+    seg, lettering_seg, traced_paths, lettering_paths = \
+        _svg_segment_counts(svg_text)
+    counts = {"segments": seg, "lettering_segments": lettering_seg,
+              "traced_paths": traced_paths,
+              "lettering_paths": lettering_paths}
+    density = seg / max(traced_paths, 1)
+    if traced_paths > 100 or density > 80 or (
+            a["node_count"] > 500 and traced_paths > 20):
+        return {"origin": "traced-suspect", "severity": "flag",
+                **counts, **a}
     if a["path_count"] == 0:
-        return {"origin": "unknown", "severity": "flag", **a}
-    return {"origin": "native-suspect", "severity": "pass", "segments": seg, **a}
+        return {"origin": "unknown", "severity": "flag",
+                **counts, **a}
+    return {"origin": "native-suspect", "severity": "pass",
+            **counts, **a}
 
 
 def check_profile(svg_text, fg, bg, profile):

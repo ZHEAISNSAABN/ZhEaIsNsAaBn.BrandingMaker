@@ -72,6 +72,16 @@ class TestV06(unittest.TestCase):
         svg = "<svg viewBox='0 0 10 10'>" + "<path d='M0 0L1 1'/>" * 150 + "</svg>"
         self.assertEqual(checkers.classify_svg_origin(svg)["origin"], "traced-suspect")
 
+    def test_outlined_lettering_alone_not_traced(self):
+        svg = ("<svg viewBox='0 0 10 10'>"
+               "<g class='wordmark-lettering'>"
+               + "<path d='M0 0L1 1L2 2Z'/>" * 150
+               + "</g></svg>")
+        result = checkers.classify_svg_origin(svg)
+        self.assertEqual(result["origin"], "native-suspect")
+        self.assertEqual(result["lettering_paths"], 150)
+        self.assertEqual(result["traced_paths"], 0)
+
     def test_unsafe(self):
         self.assertEqual(checkers.classify_svg_origin("<svg><script>x</script></svg>")["severity"], "kill")
 

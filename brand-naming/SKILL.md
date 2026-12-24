@@ -1,7 +1,7 @@
 ---
 name: brand-naming
 description: Generate eliminate prove brand names evidence gates rooms provenance orbit dirty availability decision secure watch.
-version: 0.1.8
+version: 0.1.9
 permissions: [network, file_read, file_write]
 ---
 # Brand Naming consumer entry
