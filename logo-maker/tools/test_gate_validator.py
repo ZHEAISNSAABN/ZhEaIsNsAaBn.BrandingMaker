@@ -44,10 +44,13 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.3.5 round_log format: type query/page/
-# event, kind is a subfield, every event seq/at/depth, queries carry
+# Real SearchUnsearchable 2.3.6 round_log format: type query/page/
+# event, kind is a subfield, every event seq/at/depth and the one
+# generated invocation_id for the whole log, queries carry
 # results + executed_at execution evidence, timestamps sequential
-# (not batch-written), script events evidence required scripts.
+# with varied gaps (not batch-written, no uniform-spacing dodge),
+# script events evidence required scripts, attestation declares
+# enforcement hook, pages labelled extract_page.
 # Logo consumes search as ai_consumer: audience declared on the
 # attestation, structured fields back, decision recorded with NO
 # presentation/picker event and no human_summary. A blocked page
@@ -55,23 +58,24 @@ ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
 def round_log_entries():
     entries = []
     second = [0]
+    gaps = iter([2, 3, 5, 2, 4, 7, 3, 6, 2, 5, 4, 3] * 12)
 
     def stamp():
-        second[0] += 2
+        second[0] += next(gaps)
         return f"2026-12-23T10:{second[0] // 60:02d}:{second[0] % 60:02d}+00:00"
 
     def add(entry):
         entry["seq"] = len(entries) + 1
-        entry["invocation_id"] = f"inv-rl-{len(entries) + 1}"
+        entry["invocation_id"] = "inv-rl-round-1"
         entry["at"] = stamp()
         entry["depth"] = 1
         entries.append(entry)
         return entry
 
     add({"type": "event", "kind": "attestation",
-         "skill_version": "2.3.5", "expected_version": "2.3.5",
-         "audience": "ai_consumer",
-         "message": "loaded 2.3.5"})
+         "skill_version": "2.3.6", "expected_version": "2.3.6",
+         "audience": "ai_consumer", "enforcement": "hook",
+         "message": "loaded 2.3.6"})
     add({"type": "event", "kind": "sections_read",
          "sections": ["trigger_modes", "presentation_contract",
                       "phase_0", "phase_1", "phase_2", "phase_3",
@@ -91,7 +95,7 @@ def round_log_entries():
              "intake_gate": "passed"})
     for i in range(9):
         add({"type": "page", "url": f"https://example.invalid/{i}",
-             "status": "opened"})
+             "status": "opened", "method": "extract_page"})
     add({"type": "page", "url": "https://example.invalid/x",
          "status": "blocked"})
     for i in range(3):
@@ -140,7 +144,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.21.0",
+    "decision": "select-finalist", "validator_version": "0.22.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -156,7 +160,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.21.0",
+    "decision": "select-finalist", "validator_version": "0.22.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -310,7 +314,7 @@ def full_events():
              "source": "fonts.google.com"},
             {"kind": "disclosure", "skipped": [], "degraded": [],
              "picker_used": True, "native_picker": True,
-             "diagnostic_status": "evidenced",
+             "diagnostic_status": "provisional",
              "batch_written": False, "provisional": False,
              "reported_counts": {"searches": 12, "pages_opened": 9,
                                  "candidates": 2,
@@ -1065,30 +1069,51 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("computed depth" in p for p in problems))
 
     def test_batch_written_queries_block(self):
-        entries = round_log_entries()
-        queries = [e for e in entries if e["type"] == "query"]
-        for entry in queries[:6]:
-            entry["invocation_id"] = "inv-one-command"
-        problems = self._with_round_log("round-log-batched.jsonl",
-                                        entries)
-        self.assertTrue(any("batch_written" in p
-                            and "invocation_id" in p
-                            for p in problems), problems)
-
-    def test_fast_execution_distinct_invocations_passes(self):
+        # 2.3.6: six queries inside one second is batch-written,
+        # however honest the single round invocation_id looks.
         entries = round_log_entries()
         queries = [e for e in entries if e["type"] == "query"]
         for offset, entry in enumerate(queries[:6]):
             entry["at"] = \
                 f"2026-12-23T10:00:10.{offset * 100:03d}+00:00"
-        pages = [e for e in entries if e["type"] == "page"]
-        for offset, entry in enumerate(pages):
-            entry["at"] = \
-                f"2026-12-23T10:01:00.{offset * 100:03d}+00:00"
-        problems = self._with_round_log("round-log-fast.jsonl",
+        problems = self._with_round_log("round-log-batched.jsonl",
+                                        entries)
+        self.assertTrue(any("batch_written" in p
+                            for p in problems), problems)
+
+    def test_single_round_invocation_many_queries_passes(self):
+        # 2.3.6 honest shape: every event shares the one
+        # generated invocation_id; 12 queries sharing it is not
+        # a batch (the pre-2.3.6 logo rule false-blocked this).
+        entries = round_log_entries()
+        self.assertEqual(
+            {e["invocation_id"] for e in entries},
+            {"inv-rl-round-1"})
+        problems = self._with_round_log("round-log-one-inv.jsonl",
                                         entries)
         self.assertFalse(any("batch_written" in p
+                             or "invocation_id_evidence" in p
                              for p in problems), problems)
+
+    def test_mixed_invocation_ids_block(self):
+        entries = round_log_entries()
+        entries[-1]["invocation_id"] = "inv-other-round"
+        problems = self._with_round_log("round-log-mixed-inv.jsonl",
+                                        entries)
+        self.assertTrue(any("invocation_id_evidence" in p
+                            and "multiple" in p
+                            for p in problems), problems)
+
+    def test_uniform_spacing_dodge_blocks(self):
+        entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for offset, entry in enumerate(queries[:7]):
+            entry["at"] = \
+                f"2026-12-23T10:00:{10 + offset * 2:02d}+00:00"
+        problems = self._with_round_log("round-log-uniform.jsonl",
+                                        entries)
+        self.assertTrue(any("uniform_spacing_dodge" in p
+                            for p in problems), problems)
 
     def test_missing_required_scripts_block(self):
         entries = [e for e in round_log_entries()
@@ -1116,7 +1141,7 @@ class GateValidatorTest(unittest.TestCase):
                 "type": "event", "kind": "presentation",
                 "presentation_mode": presentation_mode,
                 "message": "depth choice presented", "seq": seq,
-                "invocation_id": f"inv-rl-{seq}", "at": at,
+                "invocation_id": "inv-rl-round-1", "at": at,
                 "depth": 1})
         seq += 1
         entries.append({
@@ -1487,7 +1512,8 @@ class GateValidatorTest(unittest.TestCase):
                 break
         problems = self._with_round_log(
             "round-log-noinvocation.jsonl", entries)
-        self.assertTrue(any("queries without invocation_id" in p
+        self.assertTrue(any("invocation_id_evidence" in p
+                            and "missing invocation_id" in p
                             for p in problems), problems)
 
     def test_computed_flags_mismatch_blocks(self):
@@ -1495,7 +1521,7 @@ class GateValidatorTest(unittest.TestCase):
         disclosure = find(events, "disclosure")
         disclosure["picker_used"] = False
         disclosure["native_picker"] = False
-        disclosure["diagnostic_status"] = "provisional"
+        disclosure["diagnostic_status"] = "evidenced"
         disclosure["batch_written"] = True
         disclosure["provisional"] = True
         problems = validate(rechain(events))
@@ -1611,7 +1637,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.21.0",
+                "validator_version": "0.22.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1661,12 +1687,79 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.21.0",
+                "validator_version": "0.22.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
         problems = validate(rechain(events))
         self.assertTrue(any("present_receipt candidate A" in p
+                            for p in problems), problems)
+
+    # --- v0.22 SearchUnsearchable 2.3.6 adoption ---
+    def test_undeclared_enforcement_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "attestation":
+                    e.pop("enforcement", None)
+        problems = self._round_log_variant(mutate, "rl-noenf.jsonl")
+        self.assertTrue(any("enforcement_declared" in p
+                            for p in problems), problems)
+
+    def test_enforcement_none_provisional_claimed_evidenced_blocks(self):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "attestation":
+                e["enforcement"] = "none"
+        events = full_events()
+        find(events, "search_diagnostic")["round_log"] = \
+            round_log_artifact("rl-enf-none.jsonl", entries)
+        find(events, "disclosure")["diagnostic_status"] = \
+            "evidenced"
+        problems = validate(rechain(events))
+        self.assertTrue(any("diagnostic_status" in p
+                            and "provisional" in p
+                            for p in problems), problems)
+        self.assertTrue(any("kit packaging blocked: "
+                            "enforcement none" in p
+                            for p in problems), problems)
+
+    def test_host_fetch_only_verified_conclusions_block(self):
+        entries = self._human_entries("native_picker")
+        for e in entries:
+            if e.get("kind") == "attestation":
+                pass
+            if e["type"] == "page" and e.get("status") == "opened":
+                e["method"] = "host_fetch"
+            if e.get("kind") == "human_summary":
+                e["conclusions_status"] = "verified"
+                e["message"] = "Logo types mapped."
+        problems = self._with_round_log(
+            "round-log-hostfetch.jsonl", entries)
+        self.assertTrue(any("host_fetch only" in p
+                            for p in problems), problems)
+
+    def test_host_fetch_pages_need_no_extract_page_script(self):
+        entries = [e for e in round_log_entries()
+                   if e.get("script") != "extract_page"]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+            if entry["type"] == "page" \
+                    and entry.get("status") == "opened":
+                entry["method"] = "host_fetch"
+        problems = self._with_round_log(
+            "round-log-hostfetch-noscript.jsonl", entries)
+        self.assertFalse(any("missing_scripts" in p
+                             for p in problems), problems)
+
+    def test_invalid_page_method_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "page":
+                    e["method"] = "snippet_guess"
+                    break
+        problems = self._round_log_variant(
+            mutate, "rl-badmethod.jsonl")
+        self.assertTrue(any("page_method_labelled" in p
                             for p in problems), problems)
 
     def test_tool_call_id_alias_is_invocation_evidence(self):
@@ -1678,8 +1771,7 @@ class GateValidatorTest(unittest.TestCase):
     def test_round_log_tool_call_id_alias_passes(self):
         entries = round_log_entries()
         for entry in entries:
-            if entry.get("type") == "query":
-                entry["tool_call_id"] = entry.pop("invocation_id")
+            entry["tool_call_id"] = entry.pop("invocation_id")
         events = full_events()
         find(events, "search_diagnostic")["round_log"] = \
             round_log_artifact("round-log-alias.jsonl", entries)

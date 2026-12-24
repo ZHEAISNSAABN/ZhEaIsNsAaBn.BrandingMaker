@@ -34,7 +34,7 @@ class PresentTest(unittest.TestCase):
             problems, body = present_tool.present(
                 ledger, sheet, receipt)
             self.assertEqual(problems, [])
-            self.assertEqual(body["validator_version"], "0.21.0")
+            self.assertEqual(body["validator_version"], "0.22.0")
             self.assertEqual(body["open_flags"], [])
             self.assertEqual(
                 body["candidates"]["A"],

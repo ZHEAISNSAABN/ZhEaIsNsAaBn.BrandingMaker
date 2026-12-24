@@ -434,3 +434,22 @@ Enforcement is code, not prose: picker and delivery are blocked until the valida
   run is provisional and kit packaging blocks.
 - Invocation aliases: `invocation_id`, `tool_call_id`,
   `toolCallId`, `call_id`, `invocationId` are one evidence.
+
+## v0.22 SearchUnsearchable 2.3.6 shapes
+
+Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+
+- Every round-log event carries the same generated
+  `"invocation_id"` (one per log file, never typed); missing
+  or mixed ids block. Sharing it across queries is honest.
+- Batch-written: >5 queries in 1s, page events within 0.2s,
+  or uniform-spacing sleep-paced query gaps block.
+- Page: `"method": "extract_page"|"host_fetch"`. host_fetch
+  needs no extract_page script; all-host_fetch opened pages
+  cap conclusions at supported, never verified.
+- Attestation: `"enforcement": "none"|"hook"` beside
+  skill_version/expected_version/audience. Undeclared
+  blocks; none = diagnostic provisional, kit blocked.
+- Human opt-out: `{"type":"event","kind":
+  "human_summary_opt_out"}` passes without human_summary.
+Fetch Prod f7f10983.
