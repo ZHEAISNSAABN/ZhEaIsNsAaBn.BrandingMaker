@@ -998,3 +998,34 @@ enforcement, host_fetch_pages, page_evidence_ceiling,
 page_method_problems, uniform_spacing_dodge,
 human_summary_opt_out and every prior claimed field from the
 opened round_log; disagreement blocks. Expected version 2.3.6.
+
+## v0.23 amendment - run.py state machine (2026-12-24)
+
+Diagnosis (0.1.9 run): marker never created, hook deadlocked
+on a stage field the picker tool does not define, brief
+approval needed G4/G6 tags before G3, SendUserFile side door,
+marker cwd-only, SPEC 70KB part-read, rooms/judges/gates/
+present skipped while concepts shown.
+
+The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
+
+- tools/run.py start/card/submit/report: start tests
+  capabilities (search/browser/agents/image/human), picks
+  full only when all work else concept with missing named,
+  creates .branding-run/state.json + .logo-run/active.json.
+  Card prints one stage card (cards/<stage>.md). Submit opens
+  required files, runs gate_validator through the stage gate,
+  advances or lists missing; typed claims never evidence.
+  Report writes disclosure from state/history.
+- Hook reads stage from state file (parent-folder search):
+  brief picker G2, logo-brief picker G3, logo-pick picker +
+  sheet delivery G6 + receipt, deliver delivery full +
+  receipt; picker/delivery at other stages denied, including
+  SendUserFile. Direct writes to .branding-run/.logo-run
+  denied. Legacy tagged markers still work.
+- Hook-fire test first: run.py start --test-hook arms
+  always_deny; denial proves hooks fire on that host, a shown
+  picker means enforcement none, provisional, kit blocked.
+- Concept mode: concepts with missing checks named, report
+  delivery only, kit packaging denied. Full mode refused
+  when any capability is missing.

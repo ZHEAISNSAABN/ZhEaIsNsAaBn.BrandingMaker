@@ -453,3 +453,10 @@ Search invocation is generated: one invocation_id on every round-log event, host
 - Human opt-out: `{"type":"event","kind":
   "human_summary_opt_out"}` passes without human_summary.
 Fetch Prod f7f10983.
+
+## v0.23 run.py state machine
+
+The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit. Start every run with
+`tools/run.py start`; follow `run.py card`; advance only via
+`run.py submit`; disclose via `run.py report`. Hook-fire test
+(--test-hook) before claiming enforcement on a new host.

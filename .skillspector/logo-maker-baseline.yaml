@@ -1,10 +1,10 @@
-# SkillSpector baseline - findings listed here are suppressed on future scans.
+# SkillSpector baseline  findings listed here are suppressed on future scans.
 # Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
 version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:a9d64513a537b21317be85b42728a173a65d21689171d7b5fb8c5ad34dc83086
+- hash: sha256:98dde13867551ce98742494fe2361f72d4d2bae5aec1c0634940f7f644fe1a64
   rule_id: AST4
   file: hooks/enforcement_hook.py
   reason: 'AST4 accepted: hook runs only the bundled gate_validator.py with an explicit argument list and shell=False to block picker/delivery until validation passes'
@@ -12,15 +12,23 @@ fingerprints:
   rule_id: AST4
   file: tools/present.py
   reason: 'AST4 accepted: present.py runs only the bundled gate_validator.py with an explicit argument list and shell=False before rendering the sheet'
-- hash: sha256:e513d11439cb948269128a99e2214f3efa1f1dc26ccfe573779c37ba41e19e66
+- hash: sha256:8ed4b669d334866249e411016eb1ddb581fd4832e3cef9f92fb6b78b17ae3adf
+  rule_id: AST4
+  file: tools/run.py
+  reason: 'AST4 accepted: run.py runs only the bundled gate_validator.py with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
+- hash: sha256:519136144dcd0a407d292abdb946464f536e7449e1d9d0a9f98a83d2b33bb407
+  rule_id: AST7
+  file: tools/run.py
+  reason: 'AST7 accepted: run.py runs only the bundled gate_validator.py with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
+- hash: sha256:13bcbe88cbb2beef5c73cf8de7deb12f88666c12a99215be2f1074125cf8e2c7
   rule_id: LP1
   file: hooks/enforcement_hook.py
   reason: 'LP1 accepted: shell capability is the enforcement hook running the bundled validator; no other command is executed'
-- hash: sha256:65f81aba62d0893a79b8856c48720ce999c6169cccbc4d913661e835143bc2b5
+- hash: sha256:d35d94f664609a911e4aa0abebf2ab10b8294f4ca2f0466dccd2b7e902dd309f
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:c26cb0eb3c981b345ca0df6a849e4e836f1ebe20f5b981bc49f1af2ddfb62396
+- hash: sha256:0a63652a47c9ad1559a9d23e89165f7748d88066d761dc6c6e835c21b48fc77e
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -28,7 +36,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:7eb3080586ca9356d9429c69b21d881f85a9c51f739d7f89a35c609ef58a04e5
+- hash: sha256:b18a11b7c14a9488c5b291bb85e69e084d39ef3682314c63caa111bca29c57f9
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'
