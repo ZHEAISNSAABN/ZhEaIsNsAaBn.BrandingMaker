@@ -453,4 +453,3 @@ Search invocation is generated: one invocation_id on every round-log event, host
 - Human opt-out: `{"type":"event","kind":
   "human_summary_opt_out"}` passes without human_summary.
 Fetch Prod f7f10983.
-
