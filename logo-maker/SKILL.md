@@ -1,14 +1,20 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.22.0
+version: 0.23.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.22)
+## Consumer entrypoint (read first, v0.23)
 
-1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
-   A run that has not opened SPEC.md has not started.
+1. Start the run with code, not memory: `tools/run.py start`
+   (capability flags, --ledger) creates .branding-run/state.json
+   and picks concept/full mode; `run.py card` prints only the
+   current stage card (cards/<stage>.md), `run.py submit`
+   computes stage evidence and advances, `run.py report`
+   writes disclosure. Read this file, the current card, and
+   modules/09; SPEC.md is the reference the cards point into.
+   The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
 2. Run capability preflight (module 09) and record it in the run ledger
    before any generation. Missing capability = degraded mode, never silent
    solo-fill.
@@ -304,3 +310,9 @@ sharing is honest), timestamp/uniform-spacing batch detection,
 host_fetch page method at supported ceiling, enforcement
 declared none/hook with none provisional and kit blocked.
 See SPEC v0.22.
+v0.23: diagnosis fix - run.py state machine (start/card/
+submit/report, concept/full modes), hook stage from state
+file (brief picker through G2, no tool tag needed), parent-
+folder marker search, SendUserFile side door closed, direct
+state writes denied, stage cards replace whole-SPEC reading,
+hook-fire test (run.py start --test-hook). See SPEC v0.23.
