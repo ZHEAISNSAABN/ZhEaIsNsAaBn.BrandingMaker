@@ -402,3 +402,54 @@ audience, human_summary_present, conclusions_status,
 audience_problems; undeclared audience, an ai_consumer picker,
 or a human round without its summary blocks as provisional.
 Fetch Prod d1231012.
+
+## v0.21 enforcement shapes
+
+Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+
+- Active-run marker `.logo-run/active.json`:
+  `{"ledger": "run.jsonl"}` in the working directory . Hook test mode:
+  `{"ledger": "run.jsonl", "test_mode": "always_deny"}`.
+- Picker/delivery stage tag: tool_input stage
+  `logo-direction` (validator through G4) or `logo-finalist`
+  (through G6 + valid receipt). Untagged during a run denies.
+- Present: `python3 logo-maker/tools/present.py --ledger
+  run.jsonl --sheet-out sheet.md --receipt-out receipt.json`,
+  then record `{"kind":"visual_pick_sheet",...}` with the
+  sheet artifact and `{"kind":"present_receipt",
+  "decision":"select-finalist","artifact":{"path":
+  "receipt.json","sha256":"..."}}` before the finalist picker.
+- Verdict binding: verdict file carries
+  `"candidate_sha256": {"A": "...", "B": "..."}` matching the
+  comparison candidate files; redraw means re-judge.
+- Open flags: `open_flags`/`defect_flags` on events, candidate
+  `origin: "traced-suspect"`, and checker skips are disclosed
+  via `disclosed_flags` on disclosure/printed accepted ideas
+  and printed on sheet/receipt; undisclosed blocks.
+- Concept-only: preflight `"mode": "concept_only"` (or a
+  concept_only event), treatment tier `concept`, picker
+  status_line names concept-only, no kit.
+- Enforcement none: preflight capabilities
+  `enforcement_hooks: false` when the host has no hooks; the
+  run is provisional and kit packaging blocks.
+- Invocation aliases: `invocation_id`, `tool_call_id`,
+  `toolCallId`, `call_id`, `invocationId` are one evidence.
+
+## v0.22 SearchUnsearchable 2.3.6 shapes
+
+Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+
+- Every round-log event carries the same generated
+  `"invocation_id"` (one per log file, never typed); missing
+  or mixed ids block. Sharing it across queries is honest.
+- Batch-written: >5 queries in 1s, page events within 0.2s,
+  or uniform-spacing sleep-paced query gaps block.
+- Page: `"method": "extract_page"|"host_fetch"`. host_fetch
+  needs no extract_page script; all-host_fetch opened pages
+  cap conclusions at supported, never verified.
+- Attestation: `"enforcement": "none"|"hook"` beside
+  skill_version/expected_version/audience. Undeclared
+  blocks; none = diagnostic provisional, kit blocked.
+- Human opt-out: `{"type":"event","kind":
+  "human_summary_opt_out"}` passes without human_summary.
+Fetch Prod f7f10983.

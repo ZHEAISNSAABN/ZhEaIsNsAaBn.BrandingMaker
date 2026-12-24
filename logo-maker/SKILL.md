@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.20.0
+version: 0.22.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.20)
+## Consumer entrypoint (read first, v0.22)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -70,21 +70,28 @@ permissions: [network, file_read, file_write]
    trade-off subtitle, tap reply, one decision per card), recorded
    as a decision_picker presentation event; plain text only as a
    named fallback with the reason recorded.
-8. SearchUnsearchable 2.3.5 adoption (Prod d1231012): Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
-   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.5.
+8. SearchUnsearchable 2.3.6 adoption (Prod f7f10983): Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+   Prior 2.3.5 floors still apply: Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
+   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.6.
    Prior 2.3.4 floors still apply: Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
    Attestation, intake, and sections floors are recomputed from the round_log; stale/missing attestation, a query without intake_gate passed, or unread core sections block as provisional. Prior 2.3.3 floors still apply: SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
-   The search_diagnostic round_log is recomputed against the 2.3.5
+   The search_diagnostic round_log is recomputed against the 2.3.6
    floors (its round-log-schema, diagnostic, and depth
-   references): seq/at/depth integrity,
-   execution_evidence, computed depth, invocation batching
-   (more than 5 queries sharing one invocation_id; v0.18
-   replaced pure time-gap batch detection),
-   required-scripts evidence with missing_scripts named,
-   and the presentation contract (decision events need presentation
-   events). Claimed summary fields disagreeing with recomputation
-   block. Fetch that Prod, never a stale copy; downloaded/part-read
-   is not loaded.
+   references): seq/at/depth integrity, execution_evidence,
+   computed depth, one generated invocation_id on every event
+   (missing or mixed blocks; many queries sharing the round id
+   is honest, not a batch), timestamp batch detection (more
+   than 5 queries in one second, page events within 0.2s,
+   uniform-spacing sleep-paced gaps), page method labelled
+   extract_page or host_fetch (host_fetch needs no
+   extract_page script and caps conclusions at supported;
+   verified over host_fetch-only pages blocks), attestation
+   enforcement declared none or hook (undeclared blocks; none
+   keeps diagnostic_status provisional and kit blocked),
+   required-scripts evidence with missing_scripts named, and
+   the presentation contract. Claimed summary fields
+   disagreeing with recomputation block. Fetch that Prod,
+   never a stale copy; downloaded/part-read is not loaded.
 9. Visual picks, attestation, computed counts (v0.17): Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
    Before any direction/finalist/selection decision_picker, record
    a visual_pick_sheet for the same decision (artifact path+sha256,
@@ -117,18 +124,43 @@ permissions: [network, file_read, file_write]
     total_bytes blocks unless an explicit partial-read
     provisional names the unread sections (part-read never
     attests as full read and blocks kit packaging). Batching is
-    judged by invocation, not time: gate/query ledger events
-    and round-log queries carry invocation_id (the single
+    judged by invocation, not time, in the logo ledger:
+    gate/query ledger events carry invocation_id (the single
     script-run step that produced the event); more than one
-    gate transition or more than five queries sharing one
-    invocation_id blocks however long the command slept
+    gate transition or more than five ledger queries sharing
+    one invocation_id blocks however long the command slept
     between writes, and a missing invocation_id blocks.
-    Timestamps keep ordering duty only. Flags are computed,
+    (Round-log invocation_id is different: one generated id
+    for the whole search round, see item 8.) Flags are computed,
     never hand-typed: blind, provisional_visible,
     picker_used/native_picker, diagnostic_status, and
     batch_written are recomputed from artifacts/events, and a
     claimed flag disagreeing with the computed value blocks.
-11. Final report must include the skipped-gates disclosure (module 09).
+11. Enforcement is code (v0.21): Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+   During an active run (.logo-run/active.json marker with the
+   ledger path) the PreToolUse hook (hooks/hooks.json ->
+   logo-maker/hooks/enforcement_hook.py) denies untagged
+   picker/delivery calls, runs the validator itself through G4
+   for stage logo-direction and through G6 plus a valid
+   present.py receipt for stage logo-finalist, and denies on
+   failure. Present finalists only via tools/present.py: it
+   validates through G6, refuses on failure, renders the sheet
+   from candidate files with open defect flags printed, and
+   writes a receipt hashing sheet, candidates, evidence log,
+   open flags, and validator version; record present_receipt
+   before the finalist picker. Judge verdicts bind candidate
+   file sha256 (candidate_sha256 in the verdict file): a redraw
+   cancels the verdict until re-judged. Every open flag,
+   including traced-suspect, is disclosed on sheet/receipt and
+   in disclosure/printed accepted ideas. No image tool means
+   named concept-only mode: concept tier, status line names it,
+   never hero, kit blocked. Invocation evidence accepts
+   invocation_id plus recorded tool-call id aliases. Outlined
+   lettering segments classify apart from traced paths.
+   Host without hooks: preflight enforcement_hooks=false,
+   enforcement none, provisional, kit blocked - never claim
+   enforcement that did not run.
+12. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -259,3 +291,16 @@ picker_used/native_picker, diagnostic_status, batch_written).
 See SPEC v0.18.
 v0.19: SearchUnsearchable 2.3.4 adoption - attestation, intake gate per query, core sections read floors recomputed from round_log. See SPEC v0.19.
 v0.20: SearchUnsearchable 2.3.5 adoption - audience ai_consumer structured no picker, human Phase 5 conclusion, phase_5 core section. See SPEC v0.20.
+v0.21: Enforcement slice - PreToolUse hook stages
+logo-direction/logo-finalist denying untagged or failing
+picker/delivery during an active run, present.py gated sheet +
+receipt, stale-verdict candidate binding, open-flag disclosure,
+concept-only path, invocation tool-call aliases, SVG
+outlined-lettering classification. Host without hooks is
+enforcement none and provisional. See SPEC v0.21.
+v0.22: SearchUnsearchable 2.3.6 adoption - one generated
+round invocation_id on every event (missing/mixed blocks,
+sharing is honest), timestamp/uniform-spacing batch detection,
+host_fetch page method at supported ceiling, enforcement
+declared none/hook with none provisional and kit blocked.
+See SPEC v0.22.
