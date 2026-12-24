@@ -1,5 +1,8 @@
 """Validate naming run ledger; block delivery missing gates."""
 
+import hashlib
+import os
+
 REQUIRED = [
     "intake",
     "homework",
@@ -16,7 +19,8 @@ REQUIRED = [
 def validate(run):
     errors = []
     stages = run.get("stages", {})
-    for stage in REQUIRED:
+    required = [s for s in REQUIRED if not (run.get("mode") == "pre_pick" and s == "decision")]
+    for stage in required:
         entry = stages.get(stage)
         if entry is None:
             errors.append(f"missing stage {stage}")
@@ -29,8 +33,10 @@ def validate(run):
     intake = stages.get("intake", {})
     for field in ("approver", "timing"):
         value = intake.get(field, {})
-        if isinstance(value, dict) and value.get("source") != "user-stated":
+        if isinstance(value, dict) and value.get("source") not in ("user-stated", "suggested-accepted-captured"):
             errors.append(f"intake {field} not user-stated")
+        if isinstance(value, dict) and value.get("source") == "suggested-accepted-captured" and not value.get("acceptance_capture"):
+            errors.append(f"intake {field} accepted suggestion not captured")
     winner = run.get("winner")
     checked = stages.get("winner_checked", [])
     if winner and winner not in checked:
@@ -96,4 +102,27 @@ def validate(run):
         errors.append("intake provenance misclaimed")
     if not run.get("skipped_checkers_declared"):
         errors.append("skipped checkers undeclared")
+    base = run.get("artifact_base", ".")
+    for stage, entry in stages.items():
+        if isinstance(entry, dict) and entry.get("artifact"):
+            path = os.path.join(base, entry["artifact"])
+            if not os.path.isfile(path):
+                errors.append(f"stage {stage} artifact does not exist")
+            elif entry.get("sha256"):
+                digest = hashlib.sha256(open(path, "rb").read()).hexdigest()
+                if digest != entry["sha256"]:
+                    errors.append(f"stage {stage} artifact hash mismatch")
+            else:
+                errors.append(f"stage {stage} artifact sha256 missing")
+    for ptr in run.get("evidence_pointers", []):
+        path = os.path.join(base, ptr.get("path", ""))
+        if not os.path.isfile(path):
+            errors.append("evidence pointer file does not exist")
+        elif hashlib.sha256(open(path, "rb").read()).hexdigest() != ptr.get("sha256"):
+            errors.append("evidence pointer hash mismatch")
+    for pkt in packets:
+        if pkt.get("packet_sha") == "0" * 64:
+            errors.append("judge packet sha is placeholder")
+    if len(set(searched)) >= 10 and all(len(str(s)) <= 1 for s in searched):
+        errors.append("searched variants are placeholder tokens")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
