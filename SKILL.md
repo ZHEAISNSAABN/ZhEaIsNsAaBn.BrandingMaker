@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.9
+version: 0.1.10
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
