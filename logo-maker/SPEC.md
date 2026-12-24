@@ -963,3 +963,39 @@ Enforcement is code, not prose: picker and delivery are blocked until the valida
 - Honest-run test: the full honest fixture reaches the final
   picker; invented, stale, undisclosed, unbound, and
   receipt-less variants block.
+
+## v0.22 amendment - SearchUnsearchable 2.3.6 adoption (2026-12-24)
+
+Hassan: "Adopt", on SearchUnsearchable 2.3.6 published Prod
+f7f10983 (store PR #40), after enforcement PR #91 merged
+(Dev e5fb280). Fetch step pins Prod 2.3.6.
+
+Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+
+Correction of the v0.18/v0.21 reading: the round-log
+invocation_id is generated per log file and inherited by every
+event, never typed per query. Missing or mixed ids fail
+invocation_id_evidence; many queries sharing the round id is
+the honest shape and no longer blocks as a batch (the old logo
+rule false-blocked honest 2.3.6 logs). Round-log batch_written
+keys on timestamps per the 2.3.6 schema: more than five queries
+within one second, page events within 0.2 seconds, or
+uniform-spacing sleep-paced query gaps. Ledger gate/query
+invocation batching stays separate and unchanged.
+
+Page method is labelled extract_page or host_fetch
+(page_method_labelled); host_fetch pages do not require the
+extract_page script, count in host_fetch_pages at
+page_evidence_ceiling supported when every opened page is
+host_fetch, and verified conclusions over host_fetch-only
+pages block. Attestation declares enforcement none or hook
+(enforcement_declared); undeclared blocks, and none keeps
+diagnostic_status provisional however clean the floors look
+and blocks kit packaging. Human summary opt-out event passes
+without a summary; silence is not opt-out. Validator
+recomputes invocation_id/invocation_ids/invocation_problems,
+enforcement, host_fetch_pages, page_evidence_ceiling,
+page_method_problems, uniform_spacing_dodge,
+human_summary_opt_out and every prior claimed field from the
+opened round_log; disagreement blocks. Expected version 2.3.6.
+

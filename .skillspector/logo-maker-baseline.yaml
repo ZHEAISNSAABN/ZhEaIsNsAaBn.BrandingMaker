@@ -8,7 +8,7 @@ fingerprints:
   rule_id: AST4
   file: hooks/enforcement_hook.py
   reason: 'AST4 accepted: hook runs only the bundled gate_validator.py with an explicit argument list and shell=False to block picker/delivery until validation passes'
-- hash: sha256:f74e2b5df5e46f4e2c4849b333b3426c414895a231dc9086728fe7240c6e763c
+- hash: sha256:2a9bc953cd7f4eb91b3fa97019197cac61ccf3fe911d8a79b9ebc62e73b99a53
   rule_id: AST4
   file: tools/present.py
   reason: 'AST4 accepted: present.py runs only the bundled gate_validator.py with an explicit argument list and shell=False before rendering the sheet'
@@ -16,11 +16,11 @@ fingerprints:
   rule_id: LP1
   file: hooks/enforcement_hook.py
   reason: 'LP1 accepted: shell capability is the enforcement hook running the bundled validator; no other command is executed'
-- hash: sha256:e1dce2969d129ffb27f4b372a05f3669aca842d9e85ba794739ca25ad42b8779
+- hash: sha256:65f81aba62d0893a79b8856c48720ce999c6169cccbc4d913661e835143bc2b5
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:437eb97266124560bfacf3cdcdc94f7cc610c6184d1cc564b90d86d8a84311ed
+- hash: sha256:33bde1fd282dd72bfd75f630609156ce1952f2d8a86b76933997a307d2b84376
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -28,7 +28,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:f5dd1874594573bc143256c21f879fa6e26e3af01d068b60c36cd89c398354bf
+- hash: sha256:7eb3080586ca9356d9429c69b21d881f85a9c51f739d7f89a35c609ef58a04e5
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'
