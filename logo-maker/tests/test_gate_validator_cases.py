@@ -136,7 +136,16 @@ ONE_COLOUR = {c: write_artifact(f"candidate-{c.lower()}-one-colour.svg",
                                 "<svg><rect fill='#111111'/></svg>")
               for c in ("A", "B")}
 JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
-    "judge": "GuardSeat", "verdict": "A", "ranking": ["A", "B"]})
+    "judge": "GuardSeat", "verdict": "A", "ranking": ["A", "B"],
+    "candidate_sha256": {"A": SVG_A["sha256"],
+                         "B": SVG_B["sha256"]}})
+PRESENT_RECEIPT = write_artifact("present-receipt.json", {
+    "decision": "select-finalist", "validator_version": "0.21.0",
+    "generated_by": "present.py",
+    "sheet": {"path": "visual-pick-sheet.md",
+              "sha256": "PLACEHOLDER"},
+    "candidates": {"A": SVG_A["sha256"], "B": SVG_B["sha256"]},
+    "evidence_log_sha256": SHA, "open_flags": []})
 COLD_READ_FILE = write_artifact("type-fit-cold-read.json", {
     "reader": "ColdReader", "context": "fresh_context",
     "unprimed": True, "result": "pass"})
@@ -144,6 +153,15 @@ VISUAL_SHEET = write_artifact(
     "visual-pick-sheet.md",
     "A ribbon at 64px 32px 16px and one-colour; "
     "B arch at 64px 32px 16px and one-colour")
+
+
+PRESENT_RECEIPT = write_artifact("present-receipt.json", {
+    "decision": "select-finalist", "validator_version": "0.21.0",
+    "generated_by": "present.py",
+    "sheet": {"path": VISUAL_SHEET["path"],
+              "sha256": VISUAL_SHEET["sha256"]},
+    "candidates": {"A": SVG_A["sha256"], "B": SVG_B["sha256"]},
+    "evidence_log_sha256": SHA, "open_flags": []})
 
 
 def visual_sheet(decision):
@@ -205,7 +223,8 @@ def full_events():
         {"kind": "preflight", "capabilities": {
             "subagents": True, "search": True, "ai_hero": True,
             "network": True, "tools": True, "human_approver": True,
-            "native_picker": True, "image_options": True}},
+            "native_picker": True, "image_options": True,
+            "enforcement_hooks": True}},
         {"kind": "handoff", "approved": True},
     ]
 
@@ -277,6 +296,9 @@ def full_events():
              "sealing_level": "fresh_context", "result": "pass",
              "verdict_artifact": COLD_READ_FILE, "blind": True},
             visual_sheet("select-finalist"),
+            {"kind": "present_receipt",
+             "decision": "select-finalist",
+             "artifact": PRESENT_RECEIPT},
             picker("select-finalist"),
             {"kind": "selection", "candidate": "A",
              "selected_by": "Hassan", "decision": "select-finalist"},
@@ -1553,6 +1575,115 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("core_sections_read" in p
                             for p in problems), problems)
 
+    def test_stale_verdict_after_redraw_blocks(self):
+        events = full_events()
+        comparison = find(events, "comparison")
+        comparison["candidates"][0]["artifact"] = REBUILD_A
+        problems = validate(rechain(events))
+        self.assertTrue(any("stale" in p and "re-judge" in p
+                            for p in problems), problems)
+
+    def test_unbound_verdict_blocks(self):
+        events = full_events()
+        find(events, "judge_verdict")["verdict_artifact"] = \
+            write_artifact("judge-verdict-unbound.json", {
+                "judge": "GuardSeat", "verdict": "A",
+                "ranking": ["A", "B"]})
+        problems = validate(rechain(events))
+        self.assertTrue(any("does not bind candidate" in p
+                            for p in problems), problems)
+
+    def test_undisclosed_traced_suspect_blocks(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][0]["origin"] = \
+            "traced-suspect"
+        problems = validate(rechain(events))
+        self.assertTrue(any("undisclosed" in p
+                            and "traced-suspect" in p
+                            for p in problems), problems)
+
+    def test_disclosed_flag_on_receipt_and_disclosure_passes(self):
+        events = full_events()
+        find(events, "comparison")["candidates"][0]["origin"] = \
+            "traced-suspect"
+        find(events, "disclosure")["disclosed_flags"] = \
+            ["traced-suspect"]
+        find(events, "present_receipt")["artifact"] = \
+            write_artifact("present-receipt-flag.json", {
+                "decision": "select-finalist",
+                "validator_version": "0.21.0",
+                "generated_by": "present.py",
+                "sheet": {"path": VISUAL_SHEET["path"],
+                          "sha256": VISUAL_SHEET["sha256"]},
+                "candidates": {"A": SVG_A["sha256"],
+                               "B": SVG_B["sha256"]},
+                "evidence_log_sha256": SHA,
+                "open_flags": ["traced-suspect"]})
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_concept_only_hero_tier_blocks(self):
+        events = full_events()
+        events[1]["mode"] = "concept_only"
+        problems = validate(rechain(events))
+        self.assertTrue(any("concept-only" in p
+                            for p in problems), problems)
+
+    def test_concept_only_named_concept_tier_no_kit_passes(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "package"]
+        events[1]["mode"] = "concept_only"
+        for entry in find(events, "comparison")["candidates"]:
+            entry["treatment"]["tier"] = "concept"
+        for event in events:
+            if event["kind"] == "decision_picker":
+                event["status_line"] = \
+                    "concept-only provisional run"
+                event["provisional_visible"] = True
+        find(events, "disclosure")["provisional"] = True
+        self.assertEqual(validate(restamp(events)), [])
+
+    def test_enforcement_none_is_provisional_and_blocks_kit(self):
+        events = full_events()
+        events[1]["capabilities"]["enforcement_hooks"] = False
+        problems = validate(rechain(events))
+        self.assertTrue(any("enforcement none" in p
+                            for p in problems), problems)
+
+    def test_finalist_picker_without_receipt_blocks(self):
+        events = [e for e in full_events()
+                  if e["kind"] != "present_receipt"]
+        problems = validate(restamp(events))
+        self.assertTrue(any("present_receipt" in p
+                            for p in problems), problems)
+
+    def test_stale_receipt_candidate_blocks(self):
+        events = full_events()
+        find(events, "present_receipt")["artifact"] = \
+            write_artifact("present-receipt-stale.json", {
+                "decision": "select-finalist",
+                "validator_version": "0.21.0",
+                "sheet": {"sha256": VISUAL_SHEET["sha256"]},
+                "candidates": {"A": SHA, "B": SVG_B["sha256"]},
+                "evidence_log_sha256": SHA, "open_flags": []})
+        problems = validate(rechain(events))
+        self.assertTrue(any("present_receipt candidate A" in p
+                            for p in problems), problems)
+
+    def test_tool_call_id_alias_is_invocation_evidence(self):
+        events = full_events()
+        gate = find(events, "gate", gate="G3")
+        gate["tool_call_id"] = gate.pop("invocation_id")
+        self.assertEqual(validate(rechain(events)), [])
+
+    def test_round_log_tool_call_id_alias_passes(self):
+        entries = round_log_entries()
+        for entry in entries:
+            if entry.get("type") == "query":
+                entry["tool_call_id"] = entry.pop("invocation_id")
+        events = full_events()
+        find(events, "search_diagnostic")["round_log"] = \
+            round_log_artifact("round-log-alias.jsonl", entries)
+        self.assertEqual(validate(rechain(events)), [])
 
 if __name__ == "__main__":
     unittest.main()

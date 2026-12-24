@@ -402,3 +402,35 @@ audience, human_summary_present, conclusions_status,
 audience_problems; undeclared audience, an ai_consumer picker,
 or a human round without its summary blocks as provisional.
 Fetch Prod d1231012.
+
+## v0.21 enforcement shapes
+
+Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+
+- Active-run marker `.logo-run/active.json`:
+  `{"ledger": "run.jsonl"}` in the working directory . Hook test mode:
+  `{"ledger": "run.jsonl", "test_mode": "always_deny"}`.
+- Picker/delivery stage tag: tool_input stage
+  `logo-direction` (validator through G4) or `logo-finalist`
+  (through G6 + valid receipt). Untagged during a run denies.
+- Present: `python3 logo-maker/tools/present.py --ledger
+  run.jsonl --sheet-out sheet.md --receipt-out receipt.json`,
+  then record `{"kind":"visual_pick_sheet",...}` with the
+  sheet artifact and `{"kind":"present_receipt",
+  "decision":"select-finalist","artifact":{"path":
+  "receipt.json","sha256":"..."}}` before the finalist picker.
+- Verdict binding: verdict file carries
+  `"candidate_sha256": {"A": "...", "B": "..."}` matching the
+  comparison candidate files; redraw means re-judge.
+- Open flags: `open_flags`/`defect_flags` on events, candidate
+  `origin: "traced-suspect"`, and checker skips are disclosed
+  via `disclosed_flags` on disclosure/printed accepted ideas
+  and printed on sheet/receipt; undisclosed blocks.
+- Concept-only: preflight `"mode": "concept_only"` (or a
+  concept_only event), treatment tier `concept`, picker
+  status_line names concept-only, no kit.
+- Enforcement none: preflight capabilities
+  `enforcement_hooks: false` when the host has no hooks; the
+  run is provisional and kit packaging blocks.
+- Invocation aliases: `invocation_id`, `tool_call_id`,
+  `toolCallId`, `call_id`, `invocationId` are one evidence.

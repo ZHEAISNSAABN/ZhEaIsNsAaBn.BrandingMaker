@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.20.0
+version: 0.21.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.20)
+## Consumer entrypoint (read first, v0.21)
 
 1. Read this file fully, then `SPEC.md`, then `modules/09-consumer-layer.md`.
    A run that has not opened SPEC.md has not started.
@@ -128,7 +128,31 @@ permissions: [network, file_read, file_write]
     picker_used/native_picker, diagnostic_status, and
     batch_written are recomputed from artifacts/events, and a
     claimed flag disagreeing with the computed value blocks.
-11. Final report must include the skipped-gates disclosure (module 09).
+11. Enforcement is code (v0.21): Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
+   During an active run (.logo-run/active.json marker with the
+   ledger path) the PreToolUse hook (hooks/hooks.json ->
+   logo-maker/hooks/enforcement_hook.py) denies untagged
+   picker/delivery calls, runs the validator itself through G4
+   for stage logo-direction and through G6 plus a valid
+   present.py receipt for stage logo-finalist, and denies on
+   failure. Present finalists only via tools/present.py: it
+   validates through G6, refuses on failure, renders the sheet
+   from candidate files with open defect flags printed, and
+   writes a receipt hashing sheet, candidates, evidence log,
+   open flags, and validator version; record present_receipt
+   before the finalist picker. Judge verdicts bind candidate
+   file sha256 (candidate_sha256 in the verdict file): a redraw
+   cancels the verdict until re-judged. Every open flag,
+   including traced-suspect, is disclosed on sheet/receipt and
+   in disclosure/printed accepted ideas. No image tool means
+   named concept-only mode: concept tier, status line names it,
+   never hero, kit blocked. Invocation evidence accepts
+   invocation_id plus recorded tool-call id aliases. Outlined
+   lettering segments classify apart from traced paths.
+   Host without hooks: preflight enforcement_hooks=false,
+   enforcement none, provisional, kit blocked - never claim
+   enforcement that did not run.
+12. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - v0.7 train stops
@@ -259,3 +283,10 @@ picker_used/native_picker, diagnostic_status, batch_written).
 See SPEC v0.18.
 v0.19: SearchUnsearchable 2.3.4 adoption - attestation, intake gate per query, core sections read floors recomputed from round_log. See SPEC v0.19.
 v0.20: SearchUnsearchable 2.3.5 adoption - audience ai_consumer structured no picker, human Phase 5 conclusion, phase_5 core section. See SPEC v0.20.
+v0.21: Enforcement slice - PreToolUse hook stages
+logo-direction/logo-finalist denying untagged or failing
+picker/delivery during an active run, present.py gated sheet +
+receipt, stale-verdict candidate binding, open-flag disclosure,
+concept-only path, invocation tool-call aliases, SVG
+outlined-lettering classification. Host without hooks is
+enforcement none and provisional. See SPEC v0.21.
