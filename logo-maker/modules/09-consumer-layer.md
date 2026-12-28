@@ -486,3 +486,11 @@ URLs, relations, or categories never inflate depth. Branch
 logs inherit parent executed layers when parent_log
 inheritance is present, or stay provisional. Robots failures are blocked
 gaps. Ledger check without a ledger needs --allow-missing.
+
+## v0.26 start, sketch, stop
+
+Run `run.py start` first; the hook is armed as soon as the skill is
+loaded. `--mode sketch` for quick first ideas. In sketch mode submit the
+brief with `--approved "<the user's own words>"`. One run at a time:
+`run.py stop` ends it and asks the user. No logo drawing before the
+brief is signed.

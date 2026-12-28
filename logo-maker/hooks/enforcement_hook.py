@@ -24,12 +24,22 @@ denies; outside a run it stays silent. Shell commands that name
 the run-state folders are denied. That check reads the command
 text, so it stops accidents and shortcuts, not a determined
 bypass.
+
+v0.26: loading the skill arms the hook. Before this the hook
+slept until the model chose to run run.py, so skipping run.py
+skipped every gate. Arming is per session (Skill tool call or a
+typed slash command). While armed without a run, pickers,
+delivery and logo drawing are denied until `run.py start`.
+Drawing also waits for the signed brief inside a run. Sketch
+mode is the short honest route; `run.py stop` asks the user.
 """
 import json
 import os
 import re
 import subprocess
 import sys
+import tempfile
+import time
 
 VALIDATOR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "tools",
@@ -37,7 +47,21 @@ VALIDATOR = os.path.join(
 PICKER_MARKERS = ("askuserquestion", "ask_user", "picker",
                   "question", "choose")
 SHELL_TOOLS = ("bash", "powershell")
-STATE_DIRS = (".branding-run", ".logo-run")
+ARMED_DIR = "branding-maker-armed"
+STATE_DIRS = (".branding-run", ".logo-run", ARMED_DIR)
+SKILL_NAME = "branding-maker"
+FINISHED = ("done", "stopped")
+RUN_TOOL = os.path.normpath(os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "tools",
+    "run.py"))
+IMAGE_SUFFIXES = (".svg", ".png", ".jpg", ".jpeg", ".webp", ".ico",
+                  ".eps", ".ai")
+IMAGE_TOOLS = ("generate_image", "image_gen", "imagegen",
+               "text_to_image", "create_image")
+SHELL_DRAWING = re.compile(
+    r"(?:>|\s-o|--output[= ])\s*[\"']?[^\s\"']+"
+    r"\.(?:svg|png|jpe?g|webp|ico|eps|ai)\b", re.IGNORECASE)
+STOP_COMMAND = re.compile(r"\brun\.py[\"']?\s+stop\b")
 DELIVERY_MARKERS = ("senduserfile", "send_user_file",
                     "sendfile", "deliver", "package", "export",
                     "present", "publish", "download")
@@ -93,6 +117,8 @@ def _tool_kind(tool_name):
     name = str(tool_name or "").lower()
     if name in SHELL_TOOLS:
         return "shell"
+    if name == "artifact":
+        return "delivery"
     if any(marker in name for marker in PICKER_MARKERS):
         return "picker"
     if any(marker in name for marker in DELIVERY_MARKERS):
@@ -104,6 +130,11 @@ def _tool_kind(tool_name):
 
 def _deny(reason):
     return {"decision": "deny", "reason": reason}
+
+
+def _ask(reason):
+    """The host shows the user a permission prompt."""
+    return {"decision": "ask", "reason": reason}
 
 
 def _allow(reason=""):
@@ -217,6 +248,143 @@ def _concept_report(marker, stage):
     return _allow("concept report delivery")
 
 
+def _is_drawing(payload):
+    """A tool call that makes a logo: SVG text or an image file.
+
+    Reads names and text only, so a script that draws is missed.
+    """
+    tool_input = payload.get("tool_input") or {}
+    name = str(payload.get("tool_name") or "").lower()
+    if any(word in name for word in IMAGE_TOOLS) \
+            or "<svg" in json.dumps(tool_input).lower():
+        return True
+    return isinstance(tool_input, dict) \
+        and _names_image_file(name, tool_input)
+
+
+def _names_image_file(name, tool_input):
+    if name in SHELL_TOOLS:
+        return bool(SHELL_DRAWING.search(
+            str(tool_input.get("command") or "")))
+    target = str(tool_input.get("file_path")
+                 or tool_input.get("path") or "").lower()
+    return _tool_kind(name) == "write" \
+        and target.endswith(IMAGE_SUFFIXES)
+
+
+def _brief_signed(marker):
+    """Sketch: run.py left the brief stage. Otherwise: the ledger
+    holds a brief_signoff event naming who signed."""
+    if marker.get("mode") == "sketch":
+        return marker.get("stage") != "brief"
+    try:
+        with open(str(marker.get("ledger") or ""),
+                  encoding="utf-8") as handle:
+            events = [json.loads(line) for line in handle
+                      if line.strip()]
+    except (OSError, ValueError):
+        return False
+    return any(isinstance(event, dict)
+               and event.get("kind") == "brief_signoff"
+               and str(event.get("signed_by") or "").strip()
+               for event in events)
+
+
+def _drawing_refusal(payload, marker):
+    if marker.get("test_mode") \
+            or not (marker.get("mode") == "sketch"
+                    or marker.get("stage") in STATE_STAGES):
+        return ""
+    if not _is_drawing(payload) or _brief_signed(marker):
+        return ""
+    return ("no logo drawing before the brief is signed off: show "
+            "the brief, get the Approver's yes, record it, then draw")
+
+
+def _sketch_decide(payload, marker, kind):
+    """Sketch mode: free questions, delivery only at the end, and
+    only of the labelled sketches."""
+    if kind != "delivery":
+        return _allow("sketch mode")
+    if marker.get("stage") != "done":
+        return _deny("sketches are not submitted yet: finish the "
+                     "stage and `run.py submit` first")
+    name = str(payload.get("tool_name") or "").lower()
+    paths = _delivered_paths(payload)
+    if any(word in name for word in ("package", "kit")) \
+            or any(_looks_like_kit(path) for path in paths):
+        return _deny("sketch mode never packages a kit")
+    if any("sketch" not in path.lower() for path in paths):
+        return _deny("sketch mode delivers only out/sketches.html "
+                     "and files under out/sketches/")
+    return _allow("labelled sketches")
+
+
+def _armed_path(payload):
+    session = re.sub(r"[^A-Za-z0-9_-]", "",
+                     str(payload.get("session_id") or ""))
+    if not session:
+        return ""
+    return os.path.join(tempfile.gettempdir(), ARMED_DIR, session)
+
+
+def _loads_skill(payload):
+    """The model called the Skill tool, or the user typed the
+    slash command (that path never reaches PreToolUse)."""
+    if payload.get("hook_event_name") == "UserPromptExpansion":
+        name = payload.get("command_name")
+    elif payload.get("tool_name") == "Skill":
+        name = (payload.get("tool_input") or {}).get("skill")
+    else:
+        return False
+    return str(name or "").split(":")[-1] == SKILL_NAME
+
+
+def _arm(payload):
+    path = _armed_path(payload)
+    if path:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(str(time.time()))
+
+
+def _armed_at(payload):
+    """When this session loaded the skill; 0.0 = it did not."""
+    path = _armed_path(payload)
+    if not path or not os.path.isfile(path):
+        return 0.0
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return float(handle.read())
+    except (OSError, ValueError):
+        return time.time()
+
+
+def _needs_start(payload, marker):
+    """Skill loaded, and no run started since."""
+    armed = _armed_at(payload)
+    if not armed:
+        return False
+    return not marker or (
+        marker.get("stage") in FINISHED
+        and float(marker.get("finished_at") or 0) < armed)
+
+
+def _armed_decide(payload):
+    kind = _tool_kind(payload.get("tool_name"))
+    if kind not in ("picker", "delivery") \
+            and not _is_drawing(payload):
+        return _shell_decide(payload) if kind == "shell" \
+            else _allow("not a gated call")
+    return _deny(
+        "Branding Maker is loaded but no run is started. First run "
+        f"`{os.path.basename(sys.executable)} \"{RUN_TOOL}\" start` "
+        "in the session folder: `--mode sketch` for quick first "
+        "ideas, or the capability flags for the real pipeline. Not "
+        "sure which? Ask the user in plain text. If the user no "
+        "longer wants branding work, `run.py stop` asks them")
+
+
 def _write_decide(payload):
     tool_input = payload.get("tool_input") or {}
     target = str(tool_input.get("file_path")
@@ -231,6 +399,9 @@ def _write_decide(payload):
 def _shell_decide(payload):
     tool_input = payload.get("tool_input") or {}
     command = str(tool_input.get("command") or "")
+    if STOP_COMMAND.search(command):
+        return _ask("Stop the Branding Maker run? Its gates no "
+                    "longer apply after this.")
     if any(name in command for name in STATE_DIRS):
         return _deny("run state is owned by run.py: use `run.py "
                      "status`, `card` or `submit` instead of a "
@@ -244,8 +415,17 @@ def decide(payload, marker):
     "allow" means no objection; main() stays silent for it.
     """
     kind = _tool_kind(payload.get("tool_name"))
-    if kind is None or not marker:
+    if not marker or marker.get("stage") == "stopped":
         return _allow("outside an active logo run")
+    refusal = _drawing_refusal(payload, marker)
+    if refusal:
+        return _deny(refusal)
+    if kind is None:
+        return _allow("not a gated call")
+    return _gated_decide(payload, marker, kind)
+
+
+def _gated_decide(payload, marker, kind):
     if kind == "write":
         return _write_decide(payload)
     if kind == "shell":
@@ -253,6 +433,8 @@ def decide(payload, marker):
     if marker.get("test_mode") == "always_deny":
         return _deny("enforcement hook test mode: always_deny "
                      "(proving the host blocks picker/delivery)")
+    if marker.get("mode") == "sketch":
+        return _sketch_decide(payload, marker, kind)
     if marker.get("stage") in STATE_STAGES:
         return _state_decide(payload, marker, kind)
     stage = _stage_tag(payload)
@@ -312,7 +494,12 @@ def _guarded_decide(payload):
     """A hook that crashes must not open the gate during a run."""
     marker = None
     try:
+        if _loads_skill(payload):
+            _arm(payload)
+            return _allow("armed for this session")
         marker = _load_marker(payload)
+        if _needs_start(payload, marker):
+            return _armed_decide(payload)
         return decide(payload, marker)
     except Exception as error:  # noqa: BLE001 - fail closed in a run
         reason = f"enforcement hook failed: {error!r}"
@@ -322,10 +509,10 @@ def _guarded_decide(payload):
 
 def main():
     result = _guarded_decide(_read_payload())
-    if result["decision"] == "deny":
+    if result["decision"] in ("deny", "ask"):
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
-            "permissionDecision": "deny",
+            "permissionDecision": result["decision"],
             "permissionDecisionReason": result["reason"]}}))
     return 0
 

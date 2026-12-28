@@ -1,5 +1,13 @@
 # Breaking changes
 
+## 0.1.12 / logo-maker 0.26.0 (2026-12-28)
+
+- Loading the skill arms the hook: pickers, delivery and logo drawing
+  are denied until `run.py start`.
+- `run.py start` refuses while a run is active; use `run.py stop`.
+- Logo files cannot be drawn before the brief sign-off is recorded.
+- Validator version stays 0.25.0: existing receipts remain valid.
+
 ## logo-maker 0.25.0 (2026-12-28)
 
 - SearchUnsearchable 2.3.6 round logs are stale; expected 2.3.9.
