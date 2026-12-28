@@ -145,7 +145,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.24.0",
+    "decision": "select-finalist", "validator_version": "0.25.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -161,7 +161,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.24.0",
+    "decision": "select-finalist", "validator_version": "0.25.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -1639,7 +1639,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.24.0",
+                "validator_version": "0.25.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1689,7 +1689,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.24.0",
+                "validator_version": "0.25.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -1865,6 +1865,98 @@ class GateValidatorTest(unittest.TestCase):
         problems = self._round_log_variant(mutate, "rl-depth5.jsonl")
         self.assertTrue(any("depth_override" in p
                             for p in problems), problems)
+
+    # --- Claude review fixes on PR #103 (distinct evidence) ---
+    def _depth8_entries(self, same_url=False, same_relation=False):
+        entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for i, query in enumerate(queries[:8]):
+            query["category"] = f"category {i}"
+            query["depth"] = i + 1
+        pages = [e for e in entries if e["type"] == "page"
+                 and e.get("status") == "opened"]
+        if same_url:
+            for page in pages:
+                page["url"] = "https://example.invalid/same"
+        last_at = entries[-1]["at"]
+        extra = [{"type": "event", "kind": "depth_override",
+                  "message": "depth 8 approved"}]
+        extra += [{"type": "event", "kind": "relation",
+                   "message": ("same relation" if same_relation
+                               else f"relation {i}")}
+                  for i in range(6)]
+        for entry in extra:
+            entry["invocation_id"] = "inv-rl-round-1"
+            entry["at"] = last_at
+            entry["depth"] = 8
+            entries.append(entry)
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        return entries
+
+    def test_same_url_opened_repeatedly_blocks_depth8(self):
+        problems = self._with_round_log(
+            "rl-depth8-same-url.jsonl",
+            self._depth8_entries(same_url=True))
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_same_relation_repeated_blocks_depth8(self):
+        problems = self._with_round_log(
+            "rl-depth8-same-relation.jsonl",
+            self._depth8_entries(same_relation=True))
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_name_orbit_without_phonetic_script_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e["category"] = "name orbit"
+                    break
+        problems = self._round_log_variant(mutate, "rl-nameorbit.jsonl")
+        self.assertTrue(any("phonetic_orbit" in p
+                            for p in problems), problems)
+
+    def test_unsigned_blocked_host_page_passes_hook_mode(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "page" \
+                        and e.get("status") == "blocked":
+                    e["method"] = "host_fetch"
+                    e.pop("source", None)
+                    e.pop("sig", None)
+        problems = self._round_log_variant(
+            mutate, "rl-blocked-hostfetch.jsonl")
+        self.assertFalse(any("hook_evidence_source" in p
+                             for p in problems), problems)
+
+    def test_unsigned_opened_host_page_blocks_hook_mode(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "page" \
+                        and e.get("status") == "opened":
+                    e["method"] = "host_fetch"
+                    e.pop("source", None)
+                    e.pop("sig", None)
+                    break
+        problems = self._round_log_variant(
+            mutate, "rl-opened-hostfetch-unsigned.jsonl")
+        self.assertTrue(any("hook_evidence_source" in p
+                            for p in problems), problems)
+
+    def test_receipt_from_validator_024_blocks_as_stale(self):
+        events = full_events()
+        receipt = find(events, "present_receipt")
+        body = json.loads(open(receipt["artifact"]["path"]).read())
+        body["validator_version"] = "0.24.0"
+        receipt["artifact"] = write_artifact(
+            "present-receipt-024.json", body)
+        problems = validate(rechain(events))
+        self.assertTrue(any("validator_version" in p
+                            or "validator 0.25.0" in p
+                            for p in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()

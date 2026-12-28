@@ -118,7 +118,7 @@ def start(directory, capabilities, ledger="", mode="auto",
                       + " (concept mode names them instead)"]
     root = os.path.abspath(directory)
     state = {
-        "version": "0.24.0",
+        "version": "0.25.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,

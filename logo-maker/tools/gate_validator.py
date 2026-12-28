@@ -1,7 +1,7 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
 v0.25: SearchUnsearchable 2.3.9 adoption (Prod b31b0bf6).
-Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared.
+Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine.
 Hook enforcement requires recorder-signed query and host-page
 events (source hook_recorder plus sig); unsigned or typed
 duplicates block as hook_evidence_source, and pre-2.3.9 unsigned
@@ -33,7 +33,7 @@ extract_page script, count at supported ceiling, and verified
 conclusions over host_fetch-only pages block. Attestation
 declares enforcement none or hook; undeclared blocks, and none
 keeps diagnostic_status provisional and kit packaging blocked.
-Expected SearchUnsearchable version is 2.3.6 or newer.
+Expected SearchUnsearchable version was 2.3.6 or newer then.
 
 v0.21: enforcement is code, not prose. Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
 Hook stages logo-direction (validator through G4) and
@@ -253,7 +253,7 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.24.0"
+VALIDATOR_VERSION = "0.25.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -1657,7 +1657,7 @@ def _rl_page_methods(typed, problems):
         problems.append(
             "round_log page_method_labelled floor: "
             + "; ".join(issues)
-            + " (page method is extract_page or host_fetch)")
+            + " (page method is extract_page, host_fetch, or browser_load)")
     opened = [e for e in pages if _page_opened(e)]
     host_fetch = sum(1 for e in opened
                      if _page_method(e) == "host_fetch")
@@ -1668,16 +1668,37 @@ def _rl_page_methods(typed, problems):
     return host_fetch, ceiling, issues
 
 
-def _rl_computed_depth(executed, categories, pages_opened, relations):
+def _query_executed(entry):
+    results = entry.get("results")
+    return (isinstance(results, int)
+            and not isinstance(results, bool) and results >= 0
+            and _parse_ts(entry.get("executed_at") or "") is not None)
+
+
+def _rl_computed_depth(executed, categories, pages_opened, relations,
+                       layers=None):
     """Scaled depth (2.3.8): depth N needs N categories, N pages,
-    and N-2 relations (depth 8: 8/8/6)."""
+    and N-2 relations (depth 8: 8/8/6), each layer holding an
+    executed query. Counts are distinct evidence (see _rl_depth)."""
     if not executed and not pages_opened:
         return 0
     depth = 1
     while (categories >= depth + 1 and pages_opened >= depth + 1
-           and relations >= max(0, depth - 1)):
+           and relations >= max(0, depth - 1)
+           and (layers is None or depth + 1 in layers)):
         depth += 1
     return depth
+
+
+def _executed_layers(typed):
+    return {e["depth"] for e, t, _k in typed if t == "query"
+            and _query_executed(e)
+            and isinstance(e.get("depth"), int)
+            and not isinstance(e.get("depth"), bool)}
+
+
+def _has_parent_log(typed):
+    return any(e.get("parent_log") for e, _t, _k in typed)
 
 
 def _depth_problems(typed, asserted, computed, problems):
@@ -1685,13 +1706,19 @@ def _depth_problems(typed, asserted, computed, problems):
         problems.append(
             f"round_log asserted search depth {asserted} above "
             f"computed depth {computed} (computed depth evidence: "
-            "depth N needs N categories, N opened pages, N-2 "
-            "relations; asserted above computed is provisional "
-            "and blocks)")
-    layers = {e["depth"] for e, t, _k in typed if t == "query"
-              and isinstance(e.get("depth"), int)}
-    missing_layers = [n for n in range(1, asserted + 1)
-                      if n not in layers]
+            "depth N needs N distinct categories, N distinct opened "
+            "page URLs, N-2 distinct relations, and an executed "
+            "query at every layer; asserted above computed is "
+            "provisional and blocks)")
+    # Branch log: parent executed layers count as reached upstream;
+    # inheritance presence is checked by _rl_parent_log, so do not
+    # demand layers 1..asserted inside the branch itself.
+    if _has_parent_log(typed):
+        missing_layers = []
+    else:
+        layers = _executed_layers(typed)
+        missing_layers = [n for n in range(1, asserted + 1)
+                          if n not in layers]
     if asserted > 1 and missing_layers:
         problems.append(
             "round_log depth layers without an executed query: "
@@ -1706,13 +1733,24 @@ def _depth_problems(typed, asserted, computed, problems):
             "plus explicit go-ahead, or provisional)")
 
 
-def _rl_depth(typed, executed, pages_opened, counts, problems):
-    categories = {str(e.get("category")) for e, _t, _k in typed
-                  if str(e.get("category", "")).strip()}
-    relations = sum(1 for _e, t, k in typed
-                    if t == "event" and k == "relation")
-    computed = _rl_computed_depth(
-        executed, len(categories), pages_opened, relations)
+def _distinct_depth_counts(typed):
+    """Distinct evidence only (upstream depth_evidence): repeated
+    page URLs, relation messages, or categories never inflate
+    depth. Raw pages_opened stays for the diagnostic count check."""
+    executed_queries = [e for e, t, _k in typed
+                        if t == "query" and _query_executed(e)]
+    categories = {str(e.get("category")).strip().lower()
+                  for e in executed_queries
+                  if str(e.get("category") or "").strip()}
+    distinct_pages = len({str(e.get("url")) for e, t, _k in typed
+                          if t == "page" and _page_opened(e)})
+    relations = len({str(e.get("message")) for e, t, k in typed
+                     if t == "event" and k == "relation"})
+    layers = None if _has_parent_log(typed) else _executed_layers(typed)
+    return len(categories), distinct_pages, relations, layers
+
+
+def _asserted_depth(typed, counts):
     depths = [e["depth"] for e, _t, _k in typed
               if isinstance(e.get("depth"), int)
               and not isinstance(e.get("depth"), bool)]
@@ -1720,8 +1758,32 @@ def _rl_depth(typed, executed, pages_opened, counts, problems):
     claimed = counts.get("asserted_depth")
     if isinstance(claimed, int) and claimed > asserted:
         asserted = claimed
+    return asserted
+
+
+def _rl_depth(typed, executed, pages_opened, counts, problems):
+    categories, distinct_pages, relations, layers = \
+        _distinct_depth_counts(typed)
+    computed = _rl_computed_depth(
+        executed, categories, distinct_pages, relations, layers)
+    asserted = _asserted_depth(typed, counts)
     _depth_problems(typed, asserted, computed, problems)
     return asserted, computed
+
+
+def _orbit_scripts_required(blob):
+    # Phonetic orbit is name work only; vocabulary orbit (changed
+    # words, same topic) must not demand the phonetic script.
+    name_blob = blob.replace("vocabulary orbit", "").replace(
+        "vocabulary_orbit", "")
+    required = []
+    if any(term in name_blob for term in
+           ("phonetic", "name orbit", "brand orbit", "handle orbit")):
+        required.append("phonetic_orbit")
+    if any(term in blob for term in
+           ("axis pack", "axis_pack", "mode full")):
+        required.append("axis_pack_check")
+    return required
 
 
 def _required_scripts(typed):
@@ -1733,11 +1795,7 @@ def _required_scripts(typed):
         required.append("extract_page")
     blob = " ".join(str(e.get(f, "")) for e, _t, _k in typed
                     for f in ("message", "category", "query")).lower()
-    if "phonetic" in blob:  # vocabulary_orbit is not name work
-        required.append("phonetic_orbit")
-    if any(term in blob for term in
-           ("axis pack", "axis_pack", "mode full")):
-        required.append("axis_pack_check")
+    required.extend(_orbit_scripts_required(blob))
     if any(k == "provisional" for _e, t, k in typed if t == "event"):
         required.append("provisional_ledger")
     return required
@@ -2045,9 +2103,11 @@ def _evidence_provisional(typed, batch, missing, executed, logged,
 
 
 def _needs_signature(entry, entry_type):
+    # Blocked pages are named gaps (robots fail-closed), hand-logged
+    # honestly; only opened host pages and queries need a signature.
     return entry_type == "query" or (
-        entry_type == "page" and str(entry.get("method") or "")
-        in HOST_PAGE_METHODS)
+        entry_type == "page" and _page_opened(entry)
+        and str(entry.get("method") or "") in HOST_PAGE_METHODS)
 
 
 def _signed(entry):

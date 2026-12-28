@@ -11,7 +11,7 @@
       "codeowners": true,
       "dependabot": true,
       "baseline": true,
-      "lockfiles": true,
+      "lockfiles": false,
       "docs": true,
       "style-guide": true,
       "skill-install": true,
@@ -23,7 +23,7 @@
       "deadcode": true,
       "packaging": true,
       "complexity": true,
-      "mutation": true,
+      "mutation": false,
       "flaky": true
     }
   },

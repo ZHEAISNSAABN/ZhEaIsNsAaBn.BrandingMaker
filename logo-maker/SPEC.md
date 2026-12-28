@@ -1063,25 +1063,31 @@ root fetch pin already read 2.3.9 Prod b31b0bf6 while the logo
 validator still expected 2.3.6. Migration packet:
 SearchUnsearchable docs/migration-2.3.9.md.
 
-Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared.
+Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine.
 
 - Expected SearchUnsearchable version 2.3.9; a round log may
   raise the floor, never lower it. A 2.3.6 attestation is stale.
 - hook_evidence_source: enforcement hook requires every query
-  and host-page (host_fetch/browser_load) event to carry
-  source hook_recorder and a sig. Unsigned or typed duplicates
+  and opened host-page (host_fetch/browser_load) event to
+  carry source hook_recorder and a sig (blocked pages are
+  named gaps and need no signature). Unsigned or typed duplicates
   block; pre-2.3.9 unsigned hook rounds read provisional and
   are re-recorded, never back-signed. A signature is
   tamper-evident, not proof of execution.
 - browser_load pages need no extract_page script and cap
   conclusions at supported, like host_fetch.
-- Computed depth scales (2.3.8): depth N needs N categories,
-  N opened pages, N-2 relations, an executed query at every
-  layer 1..N, and a recorded depth_override above 4.
-- vocabulary_orbit is word expansion, never phonetic_orbit.
+- Computed depth scales (2.3.8): depth N needs N distinct
+  categories from executed queries, N distinct opened page
+  URLs, N-2 distinct relations, an executed query at every
+  layer 1..N, and a recorded depth_override above 4. Repeated
+  URLs, relations, or categories never inflate depth.
+- vocabulary_orbit is word expansion, never phonetic_orbit;
+  phonetic, name orbit, brand orbit, and handle orbit require
+  the phonetic_orbit script evidence.
 - Branch logs referencing parent_log without inherited
   attestation/sections/audience are provisional
-  (parent_log_problems).
+  (parent_log_problems); with inheritance present, parent
+  executed layers count as reached.
 - robots.txt 401/403/5xx/unreachable fails closed: the page is
   a named blocked gap, never fetched around.
 - Missing provisional ledger fails the spend/spec-lock check;
