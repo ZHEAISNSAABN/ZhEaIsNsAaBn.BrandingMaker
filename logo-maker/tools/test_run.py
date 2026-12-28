@@ -35,7 +35,7 @@ class RunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             caps = dict(ALL, image=False, human=False)
             state, problems = run_tool.start(
-                tmp, caps, ledger="run.jsonl")
+                tmp, caps)
             self.assertEqual(problems, [])
             self.assertEqual(state["mode"], "concept")
             self.assertEqual(state["missing_capabilities"],
@@ -71,7 +71,7 @@ class RunTest(unittest.TestCase):
 
     def test_find_state_from_subfolder(self):
         with tempfile.TemporaryDirectory() as tmp:
-            run_tool.start(tmp, ALL, ledger="run.jsonl")
+            run_tool.start(tmp, ALL)
             deep = pathlib.Path(tmp) / "a" / "b"
             deep.mkdir(parents=True)
             found = run_tool.find_state(str(deep))
@@ -202,7 +202,7 @@ class HookStateTest(unittest.TestCase):
 
     def test_marker_found_from_subfolder(self):
         with tempfile.TemporaryDirectory() as tmp:
-            run_tool.start(tmp, ALL, ledger="run.jsonl")
+            run_tool.start(tmp, ALL)
             deep = pathlib.Path(tmp) / "x" / "y"
             deep.mkdir(parents=True)
             marker = hook._load_marker({"cwd": str(deep)})
@@ -227,7 +227,7 @@ class HookProcessTest(unittest.TestCase):
 
     def test_denies_in_active_run(self):
         with tempfile.TemporaryDirectory() as tmp:
-            run_tool.start(tmp, ALL, ledger="missing.jsonl")
+            run_tool.start(tmp, ALL)
             out = json.loads(self._run(
                 {"tool_name": "SendUserFile", "cwd": tmp,
                  "tool_input": {}}))["hookSpecificOutput"]
@@ -235,7 +235,7 @@ class HookProcessTest(unittest.TestCase):
 
     def test_crash_in_active_run_denies(self):
         with tempfile.TemporaryDirectory() as tmp:
-            run_tool.start(tmp, ALL, ledger="missing.jsonl")
+            run_tool.start(tmp, ALL)
             out = json.loads(self._run(
                 {"tool_name": "Write", "cwd": tmp,
                  "tool_input": "not an object"}))
@@ -333,14 +333,14 @@ class ArmedTest(unittest.TestCase):
                             '"do not stop"'), "allow")
 
     def test_restart_cannot_drop_an_active_run(self):
-        run_tool.start(str(self.root), ALL, ledger="run.jsonl")
+        run_tool.start(str(self.root), ALL)
         state, problems = run_tool.start(
             str(self.root), ALL, mode="sketch")
         self.assertIsNone(state)
         self.assertIn("already at stage brief", problems[0])
 
     def test_full_run_drawing_waits_for_signed_brief(self):
-        run_tool.start(str(self.root), ALL, ledger="run.jsonl")
+        run_tool.start(str(self.root), ALL)
         draw = {"file_path": "out/a.svg", "content": svg("red")}
         events = fixture.full_events()
         end = next(i for i, e in enumerate(events)
@@ -383,6 +383,114 @@ class ArmedTest(unittest.TestCase):
             self.assertEqual(self.call(
                 "SendUserFile", files=[name]), expected, name)
         self.assertIn("yes, go", run_tool.report_text(state))
+
+
+class LedgerStartTest(unittest.TestCase):
+    """v0.29: start creates the ledger; submit never dead-ends."""
+
+    def test_concept_start_without_ledger_reaches_submit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caps = dict(ALL, image=False, human=False)
+            state, problems = run_tool.start(tmp, caps)
+            self.assertEqual(problems, [])
+            self.assertEqual(state["mode"], "concept")
+            self.assertEqual(state["ledger"], "run.jsonl")
+            self.assertTrue((pathlib.Path(tmp)
+                             / "run.jsonl").is_file())
+            marker = json.loads((pathlib.Path(tmp) / ".logo-run"
+                                 / "active.json").read_text())
+            self.assertEqual(marker["ledger"], "run.jsonl")
+            self.assertIn("Ledger: run.jsonl",
+                          run_tool.card_text(state))
+            brief = pathlib.Path(tmp) / "out" / "brief.md"
+            brief.parent.mkdir(parents=True)
+            brief.write_text("brief", encoding="utf-8")
+            path = str(pathlib.Path(tmp) / ".branding-run"
+                       / "state.json")
+            _, problems = run_tool.submit(path)
+            self.assertTrue(problems)
+            self.assertFalse(any("no ledger" in p
+                                 for p in problems), problems)
+
+    def test_missing_explicit_ledger_refuses_at_start(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, problems = run_tool.start(
+                tmp, ALL, ledger="missing.jsonl")
+            self.assertIsNone(state)
+            self.assertIn("does not exist", problems[0])
+            self.assertIn("omit --ledger", problems[0])
+            self.assertFalse((pathlib.Path(tmp) / ".branding-run"
+                              / "state.json").exists())
+
+    def test_nonempty_default_ledger_refuses_untouched(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ledger = pathlib.Path(tmp) / "run.jsonl"
+            ledger.write_text('{"kind": "old"}\n',
+                              encoding="utf-8")
+            state, problems = run_tool.start(tmp, ALL)
+            self.assertIsNone(state)
+            self.assertIn("earlier run", problems[0])
+            self.assertEqual(ledger.read_text(),
+                             '{"kind": "old"}\n')
+
+    def test_sketch_start_creates_no_ledger(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, problems = run_tool.start(
+                tmp, {}, mode="sketch")
+            self.assertEqual(problems, [])
+            self.assertEqual(state["ledger"], "")
+            self.assertFalse((pathlib.Path(tmp)
+                              / "run.jsonl").exists())
+
+    def _legacy_state(self, tmp):
+        run_tool.start(tmp, ALL)
+        path = pathlib.Path(tmp) / ".branding-run" / "state.json"
+        state = json.loads(path.read_text())
+        state["ledger"] = ""
+        path.write_text(json.dumps(state), encoding="utf-8")
+        brief = pathlib.Path(tmp) / "out" / "brief.md"
+        brief.parent.mkdir(parents=True, exist_ok=True)
+        brief.write_text("brief", encoding="utf-8")
+        return str(path)
+
+    def test_legacy_no_ledger_state_recovers_at_submit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._legacy_state(tmp)
+            (pathlib.Path(tmp) / "run.jsonl").unlink()
+            state, problems = run_tool.submit(path)
+            self.assertEqual(state["ledger"], "run.jsonl")
+            self.assertTrue((pathlib.Path(tmp)
+                             / "run.jsonl").is_file())
+            self.assertFalse(any("no ledger" in p
+                                 for p in problems), problems)
+            marker = json.loads((pathlib.Path(tmp) / ".logo-run"
+                                 / "active.json").read_text())
+            self.assertEqual(marker["ledger"], "run.jsonl")
+
+    def test_legacy_nonempty_default_not_adopted_silently(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = self._legacy_state(tmp)
+            ledger = pathlib.Path(tmp) / "run.jsonl"
+            ledger.write_text('{"kind": "old"}\n',
+                              encoding="utf-8")
+            state, problems = run_tool.submit(path)
+            self.assertEqual(state["ledger"], "")
+            self.assertIn("not adopted silently", problems[0])
+            self.assertEqual(ledger.read_text(),
+                             '{"kind": "old"}\n')
+
+    def test_deleted_recorded_ledger_names_recovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, ALL)
+            (pathlib.Path(tmp) / "run.jsonl").unlink()
+            brief = pathlib.Path(tmp) / "out" / "brief.md"
+            brief.parent.mkdir(parents=True)
+            brief.write_text("brief", encoding="utf-8")
+            path = str(pathlib.Path(tmp) / ".branding-run"
+                       / "state.json")
+            _, problems = run_tool.submit(path)
+            self.assertIn("recovery:", problems[0])
+            self.assertIn("without --ledger", problems[0])
 
 
 class NamingValidatorTest(unittest.TestCase):

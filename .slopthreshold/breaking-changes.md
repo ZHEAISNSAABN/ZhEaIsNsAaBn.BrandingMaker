@@ -1,5 +1,16 @@
 # Breaking changes
 
+## logo-maker 0.29.0 (2026-12-28)
+
+- run.py start with an explicit --ledger that does not exist
+  (or is not writable) now refuses at start instead of
+  creating a run whose submit dead-ends with no ledger.
+  Omit --ledger and start creates run.jsonl itself.
+- An existing non-empty run.jsonl refuses start untouched;
+  it is never truncated or silently adopted.
+- Validator version stays 0.28.0: existing receipts remain
+  valid.
+
 ## logo-maker 0.28.0 (2026-12-28)
 
 - Gate and validator_run passes must bind validator_version

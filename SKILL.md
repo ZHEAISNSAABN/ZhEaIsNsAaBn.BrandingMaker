@@ -38,3 +38,5 @@ Search invocation is generated: one invocation_id on every round-log event, host
 The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
 
 Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+
+Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.

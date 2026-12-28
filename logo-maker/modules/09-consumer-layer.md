@@ -526,3 +526,20 @@ Validator boundaries hold: only a validator-bound pass counts, sketches never be
   "candidates":["A","B"],"pairs":[...]}` covering every
   finalist; artifact JSON records `"tool":"checkers.py"`.
   Own-script tools and checker_skip do not satisfy finalists.
+
+## v0.29 start-ledger shapes
+
+Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+
+- Start: `run.py start` (omit --ledger) creates `run.jsonl`
+  in the run folder and records `"ledger":"run.jsonl"` in
+  `.branding-run/state.json` and `.logo-run/active.json`;
+  the stage card prints `Ledger: run.jsonl`.
+- Explicit: `--ledger <file>` only when the file already
+  exists and is writable; missing/unwritable refuses at
+  start, no state created. Existing non-empty `run.jsonl`
+  refuses untouched (earlier run's evidence).
+- Legacy: state with `"ledger":""` recovers at submit by
+  creating/recording `run.jsonl`; a non-empty unrecorded
+  `run.jsonl` blocks with the stop/restart recovery instead
+  of silent adoption. Sketch mode creates no ledger.

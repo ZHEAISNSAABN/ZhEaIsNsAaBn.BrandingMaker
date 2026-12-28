@@ -1178,3 +1178,34 @@ Validator boundaries hold: only a validator-bound pass counts, sketches never be
   never a full-read claim, and blocks kit packaging.
 - Validator version is 0.28.0: receipts written by 0.27.0
   must be re-made with present.py.
+
+## v0.29 amendment - concept-start ledger (2026-12-28)
+
+Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+
+- A/B defect: concept start without --ledger created a run
+  whose submit blocked with no ledger recorded, a dead end
+  inside the run. Start now resolves the ledger before
+  creating state: omitted --ledger creates run.jsonl in the
+  run folder (outside .branding-run/, which the hook denies
+  direct writes to) and records it in state and marker; the
+  stage card and report name it.
+- Explicit --ledger must already exist and be writable;
+  missing or unwritable refuses at start with the exact
+  instruction (create it empty first, or omit --ledger).
+  No state is created on refusal.
+- An existing non-empty run.jsonl is an earlier run's
+  evidence: start refuses rather than truncating or silently
+  adopting it; pass --ledger <new empty file> or move it.
+- Legacy pre-v0.29 state with no ledger recorded recovers at
+  submit: run.py creates and records run.jsonl (marker
+  synced), then the validator blocks on the missing evidence
+  itself. A non-empty unrecorded run.jsonl is not adopted
+  silently; the block names the stop/restart recovery. A
+  recorded ledger deleted mid-run blocks with its recovery.
+- Sketch mode still has no ledger and creates none. Concept
+  mode keeps its honest limits: ledger creation never
+  upgrades concept to full and kit stays blocked.
+- Validator version stays 0.28.0: validator rules did not
+  change, so existing receipts and pass bindings remain
+  valid.
