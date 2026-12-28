@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import itertools
 import json
 import pathlib
@@ -10,7 +12,7 @@ sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
 from gate_validator import (  # noqa: E402
     VALIDATOR_VERSION, contrast_ratio, cvd_ratio, event_hash,
-    evidence_sha256, validate)
+    evidence_sha256, main as validator_main, validate)
 
 SHA = "a" * 64
 FIXTURE = pathlib.Path(tempfile.mkdtemp(prefix="logo-ledger-"))
@@ -150,7 +152,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.28.0",
+    "decision": "select-finalist", "validator_version": "0.30.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -166,7 +168,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.28.0",
+    "decision": "select-finalist", "validator_version": "0.30.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -261,7 +263,11 @@ def full_events():
             gate("G1"), run("G1"), gate("G2"), run("G2"),
             picker("brief-signoff"),
             artifact("brief_signoff", signed_by="Hassan",
-                     scope_tokens=["brief"]),
+                     scope_tokens=["brief"],
+                     approval={"source": "user_prompt_submit",
+                               "prompt_sha256": "b" * 64,
+                               "prompt_ts":
+                               "2026-12-23T08:10:30+02:00"}),
             gate("G3"), run("G3"),
             {"kind": "generation_depth", "depth": 4,
              "idea_quality": "good"},
@@ -312,7 +318,11 @@ def full_events():
              "artifact": PRESENT_RECEIPT},
             picker("select-finalist"),
             {"kind": "selection", "candidate": "A",
-             "selected_by": "Hassan", "decision": "select-finalist"},
+             "selected_by": "Hassan", "decision": "select-finalist",
+             "approval": {"source": "user_prompt_submit",
+                          "prompt_sha256": "c" * 64,
+                          "prompt_ts":
+                          "2026-12-23T08:37:30+02:00"}},
             {"kind": "size_proof", "px": 16,
              "artifact": {"path": "proof/16.png", "sha256": SHA}},
             {"kind": "size_proof", "px": 32,
@@ -1669,7 +1679,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.28.0",
+                "validator_version": "0.30.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1719,7 +1729,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.28.0",
+                "validator_version": "0.30.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -2201,8 +2211,138 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.28.0" in p
+                            or "validator 0.30.0" in p
                             for p in problems), problems)
+
+
+class DevReviewValidatorTest(unittest.TestCase):
+    """Bugs 1, 2, 4: pair roles, evidence-hash, witnessed approval."""
+
+    def _bakery(self, role=None, reason=None, cvd_role="same"):
+        palette = {"ink": "#111111", "yellow": "#f2c200",
+                   "bone": "#f5efe0"}
+        events = full_events()
+        find(events, "palette")["artifact"] = write_artifact(
+            "palette-bakery.json", {"colours": [
+                {"name": n, "hex": h} for n, h in palette.items()]})
+        bakery_svg = svg_artifact("candidate-bakery.svg", palette)
+        for e in events:
+            if e["kind"] == "construction_record":
+                e["artifact"] = bakery_svg
+            if e["kind"] == "comparison":
+                for entry in e["candidates"]:
+                    entry["artifact"] = bakery_svg
+            if e["kind"] == "checker":
+                e.update(checker_event(e["name"], palette))
+        for name in ("contrast", "cvd"):
+            checker = find(events, "checker", name=name)
+            pair_role = role if name == "contrast" or cvd_role == "same" \
+                else cvd_role
+            for pair in checker["pairs"]:
+                if {pair["fg"], pair["bg"]} == {"yellow", "bone"} \
+                        and pair_role:
+                    pair["role"] = pair_role
+                    if reason:
+                        pair["reason"] = reason
+            floored = [q["value"] for q in checker["pairs"]
+                       if q.get("role") != "decorative"]
+            checker["value"] = min(floored) if floored else 0
+        return rechain(events)
+
+    def test_decorative_pair_disclosed_not_floored(self):
+        events = self._bakery(
+            "decorative", "yellow disc and bone ground never adjacent "
+            "in A or B; ink ring separates them")
+        problems = validate(events)
+        self.assertFalse(any("below 3.0" in p for p in problems),
+                         problems)
+
+    def test_decorative_without_reason_blocks(self):
+        problems = validate(self._bakery("decorative"))
+        self.assertTrue(any("decorative" in p and "reason" in p
+                            for p in problems), problems)
+
+    def test_pair_role_divergence_blocks(self):
+        events = self._bakery("decorative", "never adjacent",
+                              cvd_role="touching")
+        problems = validate(events)
+        self.assertTrue(any("role" in p for p in problems), problems)
+
+    def test_all_decorative_blocks(self):
+        events = self._bakery("decorative", "never adjacent")
+        for name in ("contrast", "cvd"):
+            checker = find(events, "checker", name=name)
+            for pair in checker["pairs"]:
+                pair["role"] = "decorative"
+                pair["reason"] = "never adjacent"
+            checker["value"] = 0
+        problems = validate(rechain(events))
+        self.assertTrue(any("decorative" in p for p in problems),
+                        problems)
+
+    def _ledger_file(self, events):
+        path = FIXTURE / "evidence-hash-ledger.jsonl"
+        path.write_text("\n".join(json.dumps(e) for e in events),
+                        encoding="utf-8")
+        return str(path)
+
+    def test_evidence_hash_refuses_invalid_ledger(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = validator_main(
+                ["gate_validator.py", "--evidence-hash",
+                 "--through", "G6",
+                 self._ledger_file([{"kind": "nonsense"}])])
+        self.assertEqual(code, 1)
+        self.assertIn("BLOCKED:", out.getvalue())
+        self.assertNotIn('"evidence_sha256":', out.getvalue())
+
+    def test_evidence_hash_valid_through_gate(self):
+        events = full_events()
+        gate_at = next(i for i, e in enumerate(events)
+                       if e["kind"] == "gate" and e["gate"] == "G4")
+        witness = FIXTURE / "witness.jsonl"
+        witness.write_text(json.dumps({
+            "prompt_sha256": "b" * 64,
+            "ts": "2026-12-23T08:10:30+02:00"}), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = validator_main(
+                ["gate_validator.py", "--evidence-hash",
+                 "--through", "G4", "--user-prompts", str(witness),
+                 self._ledger_file(events[:gate_at + 1])])
+        self.assertEqual(code, 0, out.getvalue())
+        body = json.loads(out.getvalue())
+        self.assertEqual(body["evidence_sha256"],
+                         evidence_sha256(events[:gate_at + 1]))
+
+    def test_witnessed_approval_matches_prompt(self):
+        events = full_events()
+        signoff = find(events, "brief_signoff")
+        signoff["approval"] = {
+            "source": "user_prompt_submit",
+            "prompt_sha256": "b" * 64,
+            "prompt_ts": "2026-12-23T08:10:30+02:00"}
+        events = rechain(events)
+        witness = [{"prompt_sha256": "b" * 64,
+                    "ts": "2026-12-23T08:10:30+02:00"},
+                   {"prompt_sha256": "c" * 64,
+                    "ts": "2026-12-23T08:37:30+02:00"}]
+        problems = validate(events, user_prompts=witness)
+        self.assertFalse(any("approval" in p for p in problems),
+                         problems)
+        problems = validate(events, user_prompts=[])
+        self.assertTrue(any("approval" in p and "witness" in p
+                            for p in problems), problems)
+
+    def test_typed_approval_with_hooks_claimed_blocks(self):
+        events = full_events()
+        find(events, "brief_signoff")["approval"] = {
+            "source": "typed_unwitnessed"}
+        problems = validate(rechain(events), user_prompts=[])
+        self.assertTrue(any("approval" in p for p in problems),
+                        problems)
+
 
 
 if __name__ == "__main__":

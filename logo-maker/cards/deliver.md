@@ -1,3 +1,4 @@
 # Stage card: deliver
 
 Goal: final disclosure from logs. Full mode: kit only after full validator passes. Concept mode: report only, no kit.
+Kit files live only in out/kit at full deliver with validator + receipt passing; concept/sketch kit writes are denied by the hook.

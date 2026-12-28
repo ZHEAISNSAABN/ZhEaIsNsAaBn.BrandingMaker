@@ -1,5 +1,21 @@
 # Breaking changes
 
+## logo-maker 0.30.0 (2026-12-28)
+
+- Contrast/CVD floor applies to touching, meaning, and
+  undeclared pairs; decorative pairs need a reason and an
+  identical role map in both checker events.
+- --evidence-hash validates first and refuses an invalid
+  ledger; no binding is printed for blocked evidence.
+- Typed approval with enforcement hooks claimed blocks:
+  acceptance must match a UserPromptSubmit prompt witness
+  (run.py record --approval-text). Without hooks, typed
+  approval is provisional and kit packaging blocked.
+- Kit files only in out/kit at full deliver; write/shell
+  kit paths elsewhere are denied by the hook.
+- Validator version is 0.30.0: receipts written by 0.28.0
+  must be re-made with present.py.
+
 ## logo-maker 0.29.0 (2026-12-28)
 
 - run.py start with an explicit --ledger that does not exist
