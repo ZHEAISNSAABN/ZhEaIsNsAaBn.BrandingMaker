@@ -299,3 +299,18 @@ omitted from decision = Measurement Validity kill of conclusion.
 108. Hook-fire test: always_deny state denies picker/
     delivery; host showing the picker is enforcement none,
     provisional.
+109. Ledger G0 pass written before the validator ran, with no
+    validator_version/evidence_sha256 binding, or binding over
+    changed earlier evidence: pass does not count; validator
+    blocks the next gate. Bound gate + bound validator_run
+    over the exact prefix passes.
+110. Sketch copied/renamed into comparison, judged, shown on
+    the finalist sheet, or bound in a receipt: blocks;
+    sketch as inspiration redrawn through the full pipeline
+    is the only route.
+111. Contrast run by an own script covering only finalist B,
+    CVD unchecked or skipped: finalist picker blocks;
+    bundled checkers.py covering every finalist passes.
+112. SPEC part-read claimed as full, or partial attestation
+    packaging a kit: blocks; named partial provisional
+    disclosure proceeds only as provisional.

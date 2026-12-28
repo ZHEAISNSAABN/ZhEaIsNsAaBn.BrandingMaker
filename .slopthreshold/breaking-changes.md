@@ -1,5 +1,18 @@
 # Breaking changes
 
+## logo-maker 0.28.0 (2026-12-28)
+
+- Gate and validator_run passes must bind validator_version
+  plus evidence_sha256 over the exact ledger prefix;
+  hand-written or stale passes no longer count.
+- Sketch-tier/path/hash artefacts block as candidates,
+  verdict targets, sheet entries, and receipt candidates.
+- Contrast/CVD checker events must use bundled checkers.py
+  and name every finalist in candidates; own-script runs
+  and checker skips no longer satisfy a finalist picker.
+- Validator version is 0.28.0: receipts written by 0.27.0
+  must be re-made with present.py.
+
 ## logo-maker 0.27.0 (2026-12-28)
 
 - SearchUnsearchable 2.3.9 round logs are stale; expected 2.4.0.

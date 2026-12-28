@@ -36,3 +36,5 @@ Enforcement limits: the hook arms when this skill is loaded (Skill tool or slash
 Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
 
 The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
+
+Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.

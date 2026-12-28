@@ -159,7 +159,7 @@ def start(directory, capabilities, ledger="", mode="auto",
     if active:
         return None, active
     state = {
-        "version": "0.27.0",
+        "version": "0.28.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,

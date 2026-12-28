@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.27.0
+version: 0.28.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.27)
+## Consumer entrypoint (read first, v0.28)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags, --ledger) creates .branding-run/state.json
@@ -168,7 +168,20 @@ permissions: [network, file_read, file_write]
    Host without hooks: preflight enforcement_hooks=false,
    enforcement none, provisional, kit blocked - never claim
    enforcement that did not run.
-12. Final report must include the skipped-gates disclosure (module 09).
+12. Validator boundaries (v0.28): Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+    Before recording a gate pass, run `tools/gate_validator.py
+    --evidence-hash ledger.jsonl` and record its
+    validator_version + evidence_sha256 on the gate event;
+    after `--through Gx` passes, record validator_run with
+    `--evidence-hash --through Gx`. Hand-written/stale passes
+    do not count. Sketch tier/path/sha artefacts block as
+    comparison candidates, verdict targets, sheet entries,
+    and receipt candidates. Contrast/CVD events use bundled
+    checkers.py, name every finalist in candidates, and are
+    recomputed over palette plus candidate SVG colours; an
+    own-script run or checker_skip never satisfies a finalist
+    picker. Part-read SPEC attestation stays provisional.
+13. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - train stops
@@ -340,3 +353,8 @@ v0.27: SearchUnsearchable 2.4.0 adoption - Search mode arms the round: mode full
 Mode full before the first query or provisional; claimed
 mode/mode_history/mode_problems recomputed. Expected version
 2.4.0. See SPEC v0.27.
+
+v0.28: validator boundaries - Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+Gate/validator_run evidence binding, sketch candidate creep
+closed, per-finalist bundled contrast/CVD coverage. See
+SPEC v0.28.
