@@ -1095,3 +1095,25 @@ Search evidence is signed in hook mode: unsigned hook logs are provisional, brow
   provisional claims.
 - Claimed hook_evidence_problems and parent_log_problems are
   recomputed; disagreement blocks.
+
+## v0.26 amendment - the run cannot be skipped quietly (2026-12-28)
+
+A real session loaded the skill, judged the pipeline too long for
+first ideas, never ran run.py, and delivered logos. Nothing objected,
+because the hook slept until run.py created a run.
+
+- Arming: a Skill tool call or typed slash command for branding-maker
+  arms the session. Until run.py start, pickers, delivery and logo
+  drawing are denied. Other sessions and other work are untouched.
+- Drawing gate: in a run, SVG text, image files and image tools are
+  denied until the ledger holds a brief_signoff with signed_by
+  (sketch mode: until the brief is submitted with the user's words).
+- Sketch mode: brief, three different sketches, one labelled sheet
+  from present.py. No ledger and no gates, so nothing in it is a
+  candidate. Only the sheet and files under out/sketches/ can be
+  delivered; kits are denied.
+- start refuses while a run is active. stop ends it; the hook turns
+  the stop command into a permission prompt for the user.
+- Limits: the check reads tool names and text. A script that draws
+  without naming an image file is missed, the approval words are
+  typed by the model, and hosts without hooks enforce nothing.

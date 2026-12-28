@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # sibling tool import after sys.path setup
@@ -248,7 +249,140 @@ class HookProcessTest(unittest.TestCase):
         for tool in ("Bash", "Write", "SendUserFile",
                      "mcp__files__publish_files"):
             self.assertRegex(tool, rules[0]["matcher"])
+        self.assertRegex("Skill", rules[0]["matcher"])
         self.assertNotRegex("Read", rules[0]["matcher"])
+
+
+def svg(fill):
+    return f'<svg xmlns="http://www.w3.org/2000/svg" fill="{fill}"/>'
+
+
+class ArmedTest(unittest.TestCase):
+    """Loading the skill is enough; run.py cannot be skipped."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = pathlib.Path(folder.name) / "work"
+        self.root.mkdir()
+        patch = mock.patch.object(
+            hook.tempfile, "gettempdir", return_value=folder.name)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def call(self, tool, session="s1", **tool_input):
+        return hook._guarded_decide({
+            "tool_name": tool, "tool_input": tool_input,
+            "session_id": session, "cwd": str(self.root)})["decision"]
+
+    def load_skill(self):
+        self.assertEqual(self.call(
+            "Skill", skill="branding-maker:branding-maker"), "allow")
+
+    def test_skipping_run_py_blocks_draw_ask_and_deliver(self):
+        self.assertEqual(self.call("SendUserFile"), "allow")
+        self.load_skill()
+        self.assertEqual(self.call("SendUserFile"), "deny")
+        self.assertEqual(self.call("Artifact"), "deny")
+        self.assertEqual(self.call("AskUserQuestion"), "deny")
+        self.assertEqual(self.call(
+            "Write", file_path="a.svg", content=svg("red")), "deny")
+        self.assertEqual(self.call(
+            "Write", file_path="a.html", content=svg("red")), "deny")
+        self.assertEqual(self.call(
+            "Bash", command="python3 make.py -o logo.png"), "deny")
+        self.assertEqual(self.call(
+            "mcp__visualize__show_widget", widget_code=svg("red")),
+            "deny")
+
+    def test_armed_leaves_other_work_and_sessions_alone(self):
+        self.load_skill()
+        self.assertEqual(self.call(
+            "Write", file_path="out/brief.md", content="x"), "allow")
+        self.assertEqual(self.call(
+            "Bash", command="python3 run.py start --mode sketch"),
+            "allow")
+        self.assertEqual(self.call("SendUserFile", session="s2"),
+                         "allow")
+
+    def test_other_skill_does_not_arm(self):
+        self.call("Skill", skill="other:docs")
+        self.assertEqual(self.call("SendUserFile"), "allow")
+
+    def test_typed_slash_command_arms(self):
+        hook._guarded_decide({
+            "hook_event_name": "UserPromptExpansion",
+            "command_name": "branding-maker:branding-maker",
+            "session_id": "s1", "cwd": str(self.root)})
+        self.assertEqual(self.call("SendUserFile"), "deny")
+
+    def test_reloading_after_a_finished_run_arms_again(self):
+        self.load_skill()
+        run_tool.stop(str(self.root))
+        self.assertEqual(self.call("SendUserFile"), "allow")
+        armed = pathlib.Path(hook._armed_path({"session_id": "s1"}))
+        armed.write_text("99999999999")
+        self.assertEqual(self.call("SendUserFile"), "deny")
+
+    def test_stop_asks_the_user(self):
+        self.load_skill()
+        self.assertEqual(self.call(
+            "Bash", command='python3 "/p/run.py" stop'), "ask")
+        self.assertEqual(self.call(
+            "Bash", command='python3 run.py submit --approved '
+                            '"do not stop"'), "allow")
+
+    def test_restart_cannot_drop_an_active_run(self):
+        run_tool.start(str(self.root), ALL, ledger="run.jsonl")
+        state, problems = run_tool.start(
+            str(self.root), ALL, mode="sketch")
+        self.assertIsNone(state)
+        self.assertIn("already at stage brief", problems[0])
+
+    def test_full_run_drawing_waits_for_signed_brief(self):
+        run_tool.start(str(self.root), ALL, ledger="run.jsonl")
+        draw = {"file_path": "out/a.svg", "content": svg("red")}
+        events = fixture.full_events()
+        end = next(i for i, e in enumerate(events)
+                   if e["kind"] == "brief_signoff")
+        write_ledger(self.root, events[:end])
+        self.assertEqual(self.call("Write", **draw), "deny")
+        write_ledger(self.root, events[:end + 1])
+        self.assertEqual(self.call("Write", **draw), "allow")
+
+    def test_sketch_mode_end_to_end(self):
+        self.load_skill()
+        run_tool.start(str(self.root), {}, mode="sketch")
+        path = str(self.root / ".branding-run" / "state.json")
+        out = self.root / "out"
+        (out / "sketches").mkdir(parents=True)
+        draw = {"file_path": "out/sketches/a.svg",
+                "content": svg("red")}
+        self.assertEqual(self.call("AskUserQuestion"), "allow")
+        self.assertEqual(self.call("Write", **draw), "deny")
+        (out / "brief.md").write_text("Name: X")
+        self.assertIn("not approved", run_tool.submit(path)[1][0])
+        self.assertEqual(run_tool.submit(path, "yes, go")[1], [])
+        self.assertEqual(self.call("Write", **draw), "allow")
+        self.assertEqual(self.call(
+            "SendUserFile", files=["out/sketches/a.svg"]), "deny")
+        for name in "abc":
+            (out / "sketches" / f"{name}.svg").write_text(svg("red"))
+        self.assertIn("3 different", run_tool.submit(path)[1][0])
+        for name, fill in zip("abc", ("red", "blue", "tan"),
+                              strict=True):
+            (out / "sketches" / f"{name}.svg").write_text(svg(fill))
+        state, problems = run_tool.submit(path)
+        self.assertEqual((state["stage"], problems), ("done", []))
+        sheet = (out / "sketches.html").read_text()
+        self.assertIn("exploration only", sheet)
+        self.assertEqual(sheet.count('width="16"'), 6)
+        for name, expected in (("out/sketches.html", "allow"),
+                               ("out/final-logo.svg", "deny"),
+                               ("out/sketch-kit.pdf", "deny")):
+            self.assertEqual(self.call(
+                "SendUserFile", files=[name]), expected, name)
+        self.assertIn("yes, go", run_tool.report_text(state))
 
 
 class NamingValidatorTest(unittest.TestCase):

@@ -12,7 +12,9 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 ## What is enforced, and what is not
 
-- A Claude Code hook denies pickers and delivery during a logo run started with `logo-maker/tools/run.py` until the gate validator passes. It never approves anything for you. Hosts without hooks have no enforcement.
+- Loading the skill arms a Claude Code hook. It denies pickers, delivery and logo drawing until `logo-maker/tools/run.py start`, denies drawing until the brief is signed, and denies pickers and delivery until the gate validator passes.
+- `run.py start --mode sketch` is the short route: approved brief, three sketches, one labelled sheet, no gates and no kit.
+- The hook never approves anything for you. Hosts without hooks have no enforcement.
 - The naming validator is a command: `python3 brand-naming/checkers/run_validator.py <run.json>`. Pass `--naming` to `run.py start` to make it block the logo stages.
 - The run ledger is written by the model. The validators check consistency and file hashes, not who wrote an entry.
 - The kit tool writes the file list, tokens and guidelines. It does not draw or export artwork.
