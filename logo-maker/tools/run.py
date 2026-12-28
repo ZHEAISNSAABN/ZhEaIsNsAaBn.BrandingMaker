@@ -4,11 +4,19 @@ v0.23 diagnosis fix. The run is owned by code: run.py creates
 the state, hooks read the stage from the state file, and concept
 mode never packages a kit.
 
+v0.29 concept-start ledger fix. Start creates the ledger:
+run.py start records a ledger it created or verified, and a
+run without a ledger never reaches submit. Omitting --ledger
+creates run.jsonl in the run folder; an explicit --ledger must
+already exist and be writable, or start refuses with the
+instruction instead of creating a run submit cannot pass.
+
 Commands:
   start   test capabilities, pick concept/full mode, create
           .branding-run/state.json (+ .logo-run/active.json
-          compatibility marker) -- the model never creates its
-          own lock by hand, and never needs to remember to.
+          compatibility marker) and the run ledger -- the model
+          never creates its own lock by hand, and never needs
+          to remember to.
   card    print only the current stage card (goal, inputs,
           required files, pass test) instead of the whole SPEC.
   submit  open the stage's required files, compute what exists,
@@ -49,6 +57,10 @@ NAMING_VALIDATOR = os.path.join(
 CARDS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "..", "cards")
 CAPABILITIES = ("search", "browser", "agents", "image", "human")
+# Default ledger lives in the run folder, not .branding-run/:
+# the hook denies direct writes to the state folders, and the
+# model must be able to append ledger events.
+DEFAULT_LEDGER = "run.jsonl"
 
 # stage -> (gate validator stop, picker, delivery, required globs)
 STAGES = [
@@ -146,6 +158,50 @@ def _unfinished(root):
             "or end it with `run.py stop`"]
 
 
+def _resolve_ledger(root, ledger, chosen):
+    """Ledger start records: created or verified, never assumed.
+
+    Returns (recorded_path, problems). Sketch mode has no ledger.
+    No --ledger: create DEFAULT_LEDGER in the run folder (an
+    existing non-empty one is an earlier run's evidence and is
+    never truncated or silently adopted). Explicit --ledger:
+    the file must already exist and be writable.
+    """
+    if chosen == "sketch":
+        return ledger, []
+    if not ledger:
+        path = os.path.join(root, DEFAULT_LEDGER)
+        if os.path.isfile(path) and os.path.getsize(path) > 0:
+            return None, [
+                f"default ledger {DEFAULT_LEDGER} already has "
+                "events from an earlier run: pass --ledger "
+                "<new empty file> for this run, or move the old "
+                "ledger aside; start never truncates evidence"]
+        try:
+            os.makedirs(root, exist_ok=True)
+            with open(path, "a", encoding="utf-8"):
+                pass
+        except OSError as error:
+            return None, [
+                f"cannot create default ledger {path}: {error}; "
+                "fix the folder permissions, or pass --ledger "
+                "<existing writable file>"]
+        return DEFAULT_LEDGER, []
+    path = ledger if os.path.isabs(ledger) \
+        else os.path.join(root, ledger)
+    if not os.path.isfile(path):
+        return None, [
+            f"ledger {ledger} does not exist: create it empty "
+            "first, or omit --ledger and start creates "
+            f"{DEFAULT_LEDGER} itself"]
+    if not os.access(path, os.W_OK):
+        return None, [
+            f"ledger {ledger} is not writable: fix its "
+            "permissions, or omit --ledger and start creates "
+            f"{DEFAULT_LEDGER} itself"]
+    return ledger, []
+
+
 def start(directory, capabilities, ledger="", mode="auto",
           test_hook=False, naming=""):
     """Create run state + markers. Returns (state, problems)."""
@@ -158,8 +214,11 @@ def start(directory, capabilities, ledger="", mode="auto",
     active = _unfinished(root)
     if active:
         return None, active
+    ledger, problems = _resolve_ledger(root, ledger, chosen)
+    if problems:
+        return None, problems
     state = {
-        "version": "0.28.0",
+        "version": "0.29.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -209,6 +268,10 @@ def card_text(state):
             body = handle.read().strip()
     row = stage_row(state)
     lines = [f"Stage: {stage}  Mode: {state.get('mode')}"]
+    if not sketch:
+        lines.append(
+            f"Ledger: {state.get('ledger') or DEFAULT_LEDGER} "
+            "(append events here; submit validates it)")
     if state.get("missing_capabilities") and not sketch:
         lines.append("Missing capabilities (named, concept mode): "
                      + ", ".join(state["missing_capabilities"]))
@@ -255,15 +318,64 @@ def _run_bundled(script, *arguments):
         capture_output=True, text=True, check=False, shell=False)
 
 
+def _sync_marker(state):
+    """Keep the compatibility marker's stage + ledger current."""
+    marker_path = os.path.join(state["root"], ".logo-run",
+                               "active.json")
+    if not os.path.isfile(marker_path):
+        return
+    with open(marker_path, encoding="utf-8") as handle:
+        marker = json.load(handle)
+    marker["stage"] = state.get("stage", marker.get("stage"))
+    marker["ledger"] = state.get("ledger", "")
+    with open(marker_path, "w", encoding="utf-8") as handle:
+        json.dump(marker, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
+def _legacy_ledger(state):
+    """Recover a pre-v0.29 run whose state records no ledger.
+
+    Creates and records the default ledger so submit validates
+    real (missing) evidence instead of dead-ending. An existing
+    non-empty default is never adopted silently.
+    """
+    path = os.path.join(state["root"], DEFAULT_LEDGER)
+    if os.path.isfile(path) and os.path.getsize(path) > 0:
+        return [f"no ledger recorded in state, but "
+                f"{DEFAULT_LEDGER} already has events: it is "
+                "not adopted silently; stop this run and "
+                f"re-run start --ledger {DEFAULT_LEDGER}, or "
+                "rename it and submit again to create a fresh "
+                "ledger"]
+    try:
+        with open(path, "a", encoding="utf-8"):
+            pass
+    except OSError as error:
+        return [f"no ledger recorded in state and default "
+                f"ledger {path} cannot be created: {error}; "
+                "fix the folder permissions, or stop and "
+                "re-run start --ledger <existing writable file>"]
+    state["ledger"] = DEFAULT_LEDGER
+    _sync_marker(state)
+    return []
+
+
 def _validator_problems(state):
     ledger = state.get("ledger") or ""
     if not ledger:
-        return ["no ledger recorded in state: gate validator "
-                "cannot run, stage cannot pass on claims"]
+        problems = _legacy_ledger(state)
+        if problems:
+            return problems
+        ledger = state["ledger"]
     if not os.path.isabs(ledger):
         ledger = os.path.join(state["root"], ledger)
     if not os.path.isfile(ledger):
-        return ["ledger cannot be opened: " + ledger]
+        return ["ledger cannot be opened: " + ledger
+                + "; recovery: create it empty at that path "
+                "and re-record the evidence, or stop and "
+                "re-run start without --ledger to create "
+                + DEFAULT_LEDGER]
     gate = stage_row(state)[1]
     arguments = ["--through", gate] if gate else []
     result = _run_bundled(VALIDATOR, *arguments, ledger)
@@ -329,16 +441,7 @@ def _move_to(state, stage):
     state["stage"] = stage
     if stage in FINISHED:
         state["finished_at"] = time.time()
-    marker_path = os.path.join(state["root"], ".logo-run",
-                               "active.json")
-    if not os.path.isfile(marker_path):
-        return
-    with open(marker_path, encoding="utf-8") as handle:
-        marker = json.load(handle)
-    marker["stage"] = stage
-    with open(marker_path, "w", encoding="utf-8") as handle:
-        json.dump(marker, handle, indent=2, sort_keys=True)
-        handle.write("\n")
+    _sync_marker(state)
 
 
 def stop(directory, reason=""):
@@ -381,6 +484,7 @@ def report_text(state):
         "Missing capabilities: "
         + (", ".join(state.get("missing_capabilities") or [])
            or "none"),
+        "Ledger: " + (state.get("ledger") or "none recorded"),
     ]
     if not state.get("naming"):
         lines.append("Naming validator: not run (no --naming record; "
@@ -420,7 +524,10 @@ def _parser():
     sub = parser.add_subparsers(dest="command", required=True)
     start_parser = sub.add_parser("start")
     start_parser.add_argument("--dir", default=".")
-    start_parser.add_argument("--ledger", default="")
+    start_parser.add_argument(
+        "--ledger", default="",
+        help="existing writable ledger file; omit and start "
+             "creates run.jsonl in the run folder")
     start_parser.add_argument(
         "--naming", default="",
         help="naming run record (JSON); its validator must pass "

@@ -1,15 +1,17 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.28.0
+version: 0.29.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.28)
+## Consumer entrypoint (read first, v0.29)
 
 1. Start the run with code, not memory: `tools/run.py start`
-   (capability flags, --ledger) creates .branding-run/state.json
-   and picks concept/full mode; `run.py card` prints only the
+   (capability flags; omit --ledger and start creates
+   run.jsonl, or pass --ledger <existing writable file>)
+   creates .branding-run/state.json, records the ledger in
+   state and marker, and picks concept/full mode; `run.py card` prints only the
    current stage card (cards/<stage>.md), `run.py submit`
    computes stage evidence and advances, `run.py report`
    writes disclosure. Quick first ideas use `start --mode
@@ -181,7 +183,15 @@ permissions: [network, file_read, file_write]
     recomputed over palette plus candidate SVG colours; an
     own-script run or checker_skip never satisfies a finalist
     picker. Part-read SPEC attestation stays provisional.
-13. Final report must include the skipped-gates disclosure (module 09).
+13. Start ledger (v0.29): Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+    An explicit --ledger that is missing or unwritable
+    refuses at start with the instruction; an existing
+    non-empty run.jsonl is an earlier run's evidence and is
+    never truncated or silently adopted. A pre-v0.29 state
+    with no ledger recorded recovers at submit: run.py
+    creates and records run.jsonl, then the validator blocks
+    on the missing evidence itself, not on a dead end.
+14. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - train stops
@@ -358,3 +368,9 @@ v0.28: validator boundaries - Validator boundaries hold: only a validator-bound 
 Gate/validator_run evidence binding, sketch candidate creep
 closed, per-finalist bundled contrast/CVD coverage. See
 SPEC v0.28.
+
+v0.29: concept-start ledger - Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+Omit --ledger and start creates run.jsonl; explicit missing
+ledger refuses at start; legacy no-ledger state recovers at
+submit. Validator version stays 0.28.0, receipts remain
+valid. See SPEC v0.29.
