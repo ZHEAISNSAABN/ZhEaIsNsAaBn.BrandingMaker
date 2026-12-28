@@ -43,4 +43,6 @@ Start creates the ledger: run.py start records a ledger it created or verified, 
 
 Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
 
+Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+
 Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.

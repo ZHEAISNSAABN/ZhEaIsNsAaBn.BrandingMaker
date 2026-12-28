@@ -1,5 +1,16 @@
 # Breaking changes
 
+## logo-maker 0.34.0 (2026-12-28, Dev only, not promoted)
+
+- Sketch `submit --approved` needs a plain yes or the tapped
+  "Approve brief"; with hooks on it must be witnessed after the
+  last save of brief.md.
+- Brief sign-off refuses while out/ holds images made since start.
+- Sub-agents are denied other rooms' and judges' files.
+- `start` moves the finished run's state to
+  .branding-run/history/<run_id>/.
+- Validator version stays 0.33.0: receipts remain valid.
+
 ## logo-maker 0.33.0 (2026-12-28, Dev only, not promoted)
 
 - record picker needs --title, and provisional-acceptance,

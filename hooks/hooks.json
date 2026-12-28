@@ -9,6 +9,15 @@
           }
         ],
         "matcher": "^(Skill|AskUserQuestion|ask_user.*|decision_picker|SendUserFile|send_user_file|Artifact|present.*|deliver.*|package.*|export.*|publish.*|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__.*)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\" read",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(Read|Grep|Glob)$"
       }
     ],
     "UserPromptExpansion": [

@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.33.0
+version: 0.34.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.33)
+## Consumer entrypoint (read first, v0.34)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags; omit --ledger and start creates
@@ -218,7 +218,12 @@ permissions: [network, file_read, file_write]
     NOT DELIVERY. It prints the judge-export.md
     path: send that file unchanged when the user asks for an
     export, at any stage, also when a run is stuck.
-16. Final report must include the skipped-gates disclosure (module 09).
+16. Run record (v0.34): Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+    Run each room and judge as its own sub-agent; each writes and
+    reads only its own file under out/rooms or out/judges, and the
+    main conversation collects them. Never ask a sub-agent to read
+    another room's or judge's file.
+17. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - train stops
@@ -427,3 +432,7 @@ v0.33: judge file and exact approval - Approvals are witnessed, not typed: a tap
 Shared rules live in tools/approval.py. Validator version is
 0.33.0: receipts written by 0.32.0 must be re-made with
 present.py. See SPEC v0.33.
+
+v0.34: remaining gaps - Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+Validator rules are unchanged: 0.33.0 receipts stay valid.
+See SPEC v0.34.

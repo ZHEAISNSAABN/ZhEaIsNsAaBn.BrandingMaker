@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # sibling tool import after sys.path setup
@@ -48,8 +49,10 @@ class Session:
     def hook(self, event, **payload):
         body = dict(payload, hook_event_name=event,
                     session_id=self.session_id, cwd=str(self.root))
+        read = payload.get("tool_name") in ("Read", "Grep", "Glob")
         result = subprocess.run(
-            ["sh", str(HOOK)], input=json.dumps(body), check=True,
+            ["sh", str(HOOK), *(["read"] if read else [])],
+            cwd=self.root, input=json.dumps(body), check=True,
             capture_output=True, text=True)
         found = re.search(r'"permissionDecision": "(\w+)"',
                           result.stdout)
@@ -252,6 +255,7 @@ class JudgeFileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             session = Session(folder)
             session.run("start")
+            outside = str(TOOLS / "present.py")
             for name in ("kept.md", "changed.md", "api-secret.md"):
                 (session.root / name).write_text("body of " + name)
             secret = (session.root / ".branding-run/prompt-secret"
@@ -260,13 +264,13 @@ class JudgeFileTest(unittest.TestCase):
                 {"path": name, "sha256": fixture.SHA}
                 for name in ("changed.md", "api-secret.md",
                              "gone.md", ".branding-run/prompt-secret",
-                             "/etc/hostname")]})
+                             outside)]})
             [path] = self._export(session)
             text = path.read_text(encoding="utf-8")
             self.assertIn("CHANGED: changed.md", text)
             self.assertIn("body of changed.md", text)
             self.assertIn("MISSING: gone.md", text)
-            self.assertIn("NOT SHOWN: /etc/hostname", text)
+            self.assertIn("NOT SHOWN: " + outside, text)
             self.assertNotIn("body of api-secret.md", text)
             self.assertNotIn(secret, text)
 
@@ -291,6 +295,15 @@ class JudgeFileTest(unittest.TestCase):
                               path.read_text(encoding="utf-8"))
                 self.assertLess(path.stat().st_size, 400_000)
                 self.assertEqual(session.send(path), "allow")
+
+    def test_file_on_another_windows_drive_is_not_a_crash(self):
+        with mock.patch.object(judge_export.os.path, "relpath",
+                               side_effect=ValueError("drives")):
+            self.assertFalse(judge_export.is_exportable(
+                str(TOOLS), str(TOOLS / "run.py")))
+            self.assertEqual(
+                judge_export.relative_to(str(TOOLS), "D:/x"),
+                str(TOOLS))
 
     def test_code_fence_survives_backticks_in_a_file(self):
         text = judge_export._code(FENCE + "\nx", "md")

@@ -37,6 +37,9 @@ v0.33: a tap must answer the recorded question on its approve
 option; a typed approval is a plain yes in full. Rules shared in
 approval.py. export --judge writes one Markdown file.
 
+v0.34: sketch approval is witnessed, start archives the run
+before it, and nothing drawn before the brief is accepted.
+
 Commands:
   start   test capabilities, pick concept/full mode, create
           .branding-run/state.json (+ .logo-run/active.json
@@ -126,6 +129,11 @@ SKETCH_STAGES = [
     ("sketch", None, True, False, ["out/sketches/*"]),
 ]
 FINISHED = ("done", "stopped")
+IMAGE_SUFFIXES = (".svg", ".png", ".jpg", ".jpeg", ".webp",
+                  ".ico", ".eps", ".ai")
+# one run's own records, moved aside when the next run starts
+RUN_RECORDS = ("state.json", "user-prompts.jsonl", "prompt-secret",
+               "hook-seen", "room-owners.jsonl")
 MIN_FILES = {"rooms": 3, "judges": 2, "logo-drawing": 3,
              "sketch": 3}
 PRESENT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -205,6 +213,53 @@ def _unfinished(root):
             "or end it with `run.py stop`"]
 
 
+def _keep_records(root, run_id):
+    """Move one run's records aside and copy its out/ folder."""
+    run_dir = os.path.join(root, ".branding-run")
+    target = os.path.join(run_dir, "history", run_id)
+    os.makedirs(target, exist_ok=True)
+    for name in RUN_RECORDS:
+        source = os.path.join(run_dir, name)
+        if os.path.isfile(source):
+            os.replace(source, os.path.join(target, name))
+    out = os.path.join(root, "out")
+    if os.path.isdir(out):
+        shutil.copytree(out, os.path.join(target, "out"),
+                        dirs_exist_ok=True)
+
+
+def _archive_previous(root):
+    """Keep the finished run's records; returns every earlier run.
+
+    They go to .branding-run/history/, so a restart never erases
+    what happened.
+    """
+    path = os.path.join(root, ".branding-run", "state.json")
+    if not os.path.isfile(path):
+        return []
+    old = load_state(path)
+    earlier = old.get("previous_runs") or []
+    if not old.get("run_id") or old.get("test_mode"):
+        return earlier
+    _keep_records(root, old["run_id"])
+    last = (old.get("history") or [{}])[-1]
+    return earlier + [{
+        "run_id": old["run_id"], "mode": old.get("mode"),
+        "ended": old.get("stage"), "last_stage": last.get("stage"),
+        "reason": "; ".join(last.get("problems") or []),
+        "ledger": old.get("ledger") or "", "at": last.get("at")}]
+
+
+def earlier_run_lines(state):
+    return [f"Earlier run in this folder: {run.get('mode')} mode, "
+            + ("finished" if run.get("ended") == "done" else
+               f"stopped at stage {run.get('last_stage')}; it did "
+               "not pass")
+            + (f" (reason: {run['reason']})"
+               if run.get("reason") else "")
+            for run in state.get("previous_runs") or []]
+
+
 def _resolve_ledger(root, ledger, chosen):
     """Ledger start records: created or verified, never assumed.
 
@@ -264,8 +319,10 @@ def start(directory, capabilities, ledger="", mode="auto",
     ledger, problems = _resolve_ledger(root, ledger, chosen)
     if problems:
         return None, problems
+    previous = _archive_previous(root)
     state = {
-        "version": "0.33.0",
+        "version": "0.34.0",
+        "previous_runs": previous,
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -464,14 +521,76 @@ def _naming_problems(state):
                      + result.stderr.strip()[-200:]]
 
 
+SKETCH_PICKER = {
+    "title": "Approve this brief?", "options": [
+        {"label": "Approve brief", "approve": True},
+        {"label": "Change it"}]}
+
+
+def _sketch_approval(state, approved):
+    """(source, problems) for the brief approval in sketch mode.
+
+    The hook leaves hook-seen when this host runs it. Then the yes
+    must be the user's own answer after brief.md was last saved.
+    """
+    label = approval_rules.approve_label(SKETCH_PICKER)
+    is_label = approval_rules.plain_label(approved) == label
+    if not is_label and not approval_rules.is_plain_yes(approved):
+        return "", ["brief: not approved yet; show it, ask "
+                    f"{SKETCH_PICKER['title']!r} with the options "
+                    "'Approve brief' and 'Change it', then submit "
+                    "with --approved \"<the user's own words>\". A "
+                    "yes with conditions is not a yes"]
+    if not os.path.isfile(os.path.join(
+            state["root"], ".branding-run", "hook-seen")):
+        return "typed_unwitnessed", []
+    saved = os.path.getmtime(
+        os.path.join(state["root"], "out", "brief.md"))
+    shown = dict(SKETCH_PICKER, ts=datetime.datetime.fromtimestamp(
+        saved, datetime.timezone.utc).isoformat())
+    digest = _prompt_digest(state, approved)
+    for tap in ([True, False] if is_label else [False]):
+        match = _witness_match(state, [], shown, digest, tap)
+        if match is not None:
+            return match.get("source"), []
+    return "", ["brief approval is typed, not witnessed: the user "
+                "has not said that since brief.md was last saved. "
+                f"Show the brief, ask exactly {shown['title']!r} "
+                "with exactly 'Approve brief' and 'Change it', or "
+                "save the brief again and let the user reply to it"]
+
+
+def _early_drawings(state):
+    """Image files made in out/ since start, before the brief."""
+    started = datetime.datetime.fromisoformat(
+        state["created_at"]).timestamp()
+    out = os.path.join(state["root"], "out")
+    early = [os.path.relpath(path, state["root"]) for path in
+             sorted(glob.glob(os.path.join(out, "**", "*"),
+                              recursive=True))
+             if path.lower().endswith(IMAGE_SUFFIXES)
+             and os.path.getmtime(path) > started]
+    return ["drawn before the brief was approved: "
+            + ", ".join(early[:5]) + ". Move them out of out/; "
+            "logos are drawn from an approved brief"] \
+        if early else []
+
+
+def _sketch_brief(state, approved):
+    problems = _early_drawings(state)
+    if problems:
+        return problems
+    source, problems = _sketch_approval(state, approved.strip())
+    if not problems:
+        state["brief_approval"] = approved.strip()
+        state["brief_approval_source"] = source
+    return problems
+
+
 def _sketch_problems(state, approved):
     """Brief: the user's own yes. Sketch: build the labelled sheet."""
     if state["stage"] == "brief":
-        if not approved.strip():
-            return ["brief: not approved yet; show it, then submit "
-                    "with --approved \"<the user's own words>\""]
-        state["brief_approval"] = approved.strip()
-        return []
+        return _sketch_brief(state, approved)
     out = os.path.join(state["root"], "out")
     result = _run_bundled(
         PRESENT, "--sketches", os.path.join(out, "sketches"),
@@ -892,6 +1011,9 @@ def _record_acceptance(state, events, kind, options):
     if problems:
         return None, problems
     if kind == "brief-signoff":
+        problems = _early_drawings(state)
+        if problems:
+            return None, problems
         return _brief_signoff_event(state, options, by, approval)
     if not tokens:
         return None, ["no provisional scope required; "
@@ -1171,7 +1293,7 @@ def _ledger_prefix_matches(ledger_path, evidence):
             if byte == 10] + [len(data)]
     return any(hashlib.sha256(data[:cut]).hexdigest() == evidence
                or hashlib.sha256(
-                   data[:cut].rstrip(b"\n")).hexdigest() == evidence
+                   data[:cut].rstrip(b"\r\n")).hexdigest() == evidence
                for cut in cuts)
 
 
@@ -1320,7 +1442,8 @@ def _write_export(state, body, plan, destination, judge=False,
         shutil.copyfile(source, target)
         files.append({
             "role": role,
-            "source_rel": os.path.relpath(source, state["root"]),
+            "source_rel": judge_export.relative_to(
+                source, state["root"]),
             "export_rel": export_rel,
             "sha256": _sha256_file(target),
             "bytes": os.path.getsize(target)})
@@ -1473,7 +1596,8 @@ def _judge_run_info(state):
             f"Started: {state.get('created_at')}",
             f"Exported: {_now()}",
             "Missing capabilities: " + (", ".join(
-                state.get("missing_capabilities") or []) or "none")]
+                state.get("missing_capabilities") or []) or "none"),
+            *earlier_run_lines(state)]
 
 
 def _judge_approvals(state, events):
@@ -1484,9 +1608,9 @@ def _judge_approvals(state, events):
         for event in events
         if event.get("kind") in approval_rules.KIND_DECISIONS]
     if state.get("mode") == "sketch":
-        lines.append("Sketch brief approval, as typed by the model: "
-                     + json.dumps(state.get("brief_approval") or "",
-                                  ensure_ascii=False))
+        lines.append("Sketch brief approval: " + json.dumps(
+            state.get("brief_approval") or "", ensure_ascii=False)
+            + f" ({_sketch_approval_note(state)})")
     return lines
 
 
@@ -1663,6 +1787,13 @@ def export(state_path, out_parent="", judge=False):
     return _write_export(state, body, plan, destination), []
 
 
+def _sketch_approval_note(state):
+    source = state.get("brief_approval_source")
+    return {"picker_tap": "the user tapped it",
+            "user_prompt_submit": "the user typed it",
+            }.get(source, "typed by the model, not witnessed")
+
+
 def report_text(state):
     lines = [
         f"Run {state.get('run_id')} mode={state.get('mode')} "
@@ -1672,6 +1803,7 @@ def report_text(state):
            or "none"),
         "Ledger: " + (state.get("ledger") or "none recorded"),
     ]
+    lines += earlier_run_lines(state)
     if not state.get("naming"):
         lines.append("Naming validator: not run (no --naming record; "
                      "the name came from outside this run).")
@@ -1682,7 +1814,8 @@ def report_text(state):
         lines.append("Sketch mode: exploration only. No gates ran, "
                      "nothing here is a candidate, no kit.")
         lines.append("Brief approval: "
-                     + (state.get("brief_approval") or "none"))
+                     + (state.get("brief_approval") or "none")
+                     + f" ({_sketch_approval_note(state)})")
     for entry in state.get("history", []):
         lines.append(f"- {entry.get('at')} {entry.get('stage')} "
                      f"{entry.get('event')}"
@@ -1840,6 +1973,8 @@ def main(argv):
         if problems:
             print("\n".join("BLOCKED: " + p for p in problems))
             return 1
+        print("".join(line + "\n"
+                      for line in earlier_run_lines(state)), end="")
         print(card_text(state))
         if args.test_hook:
             print(hook_test_text(state))
