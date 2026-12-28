@@ -10,6 +10,9 @@ import unittest
 
 sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
+# sibling tool import after sys.path setup
+from approval import event_picker_sha256  # noqa: E402
+# sibling tool import after sys.path setup
 from gate_validator import (  # noqa: E402
     VALIDATOR_VERSION, contrast_ratio, cvd_ratio, event_hash,
     evidence_sha256, main as validator_main, validate)
@@ -152,7 +155,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.32.0",
+    "decision": "select-finalist", "validator_version": "0.33.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -168,7 +171,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.32.0",
+    "decision": "select-finalist", "validator_version": "0.33.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -1681,7 +1684,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.32.0",
+                "validator_version": "0.33.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1731,7 +1734,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.32.0",
+                "validator_version": "0.33.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -2213,7 +2216,7 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.32.0" in p
+                            or "validator 0.33.0" in p
                             for p in problems), problems)
 
 
@@ -2347,6 +2350,12 @@ class DevReviewValidatorTest(unittest.TestCase):
 
     def test_picker_tap_approval_and_rejection_label(self):
         events = full_events()
+        shown = find(events, "decision_picker",
+                     decision="brief-signoff")
+        shown["options"] = [
+            {"label": "Approve brief", "tradeoff": "draw next",
+             "recommended": True, "approve": True},
+            {"label": "Stop", "tradeoff": "revise"}]
         signoff = find(events, "brief_signoff")
         signoff["approval"] = {
             "source": "picker_tap",
@@ -2354,6 +2363,7 @@ class DevReviewValidatorTest(unittest.TestCase):
             "prompt_ts": "2026-12-23T08:10:30+02:00",
             "option_label": "Approve brief"}
         witness = [{"prompt_sha256": "b" * 64, "source": "picker_tap",
+                    "picker_sha256": event_picker_sha256(shown),
                     "ts": "2026-12-23T08:10:30+02:00"},
                    {"prompt_sha256": "c" * 64,
                     "ts": "2026-12-23T08:37:30+02:00"}]
@@ -2363,6 +2373,11 @@ class DevReviewValidatorTest(unittest.TestCase):
         signoff["approval"]["option_label"] = "Stop"
         problems = validate(rechain(events), user_prompts=witness)
         self.assertTrue(any("approval" in p and "rejection" in p
+                            for p in problems), problems)
+        signoff["approval"]["option_label"] = "Approve brief"
+        witness[0]["picker_sha256"] = "d" * 64
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertTrue(any("different question" in p
                             for p in problems), problems)
 
     def test_same_yes_witness_consumed_once_by_hash_and_ts(self):

@@ -51,10 +51,16 @@ taps-only run can approve without a typed prompt. Approvals
 are witnessed, not typed: a picker tap or a clear-yes prompt
 witnesses approval once, a rejection never counts, and
 export --judge is read-only evidence, never delivery.
+
+v0.33: a tap is witnessed with the question it answered, so a tap
+on another question never approves this one. The Markdown file from
+`run.py export --judge` may be sent at any stage while its bytes
+match what run.py wrote; an edited one is denied.
 """
 import datetime
 import hashlib
 import hmac
+import importlib.util
 import json
 import os
 import re
@@ -64,6 +70,15 @@ import sys
 import tempfile
 import time
 import unicodedata
+
+# Shared approval rules, loaded by path: never another package that
+# happens to be called approval, and it works under python -I.
+_SPEC = importlib.util.spec_from_file_location(
+    "branding_maker_approval", os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "..", "tools",
+        "approval.py"))
+approval_rules = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(approval_rules)
 
 VALIDATOR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "tools",
@@ -85,7 +100,6 @@ IMAGE_TOOLS = ("generate_image", "image_gen", "imagegen",
 SHELL_DRAWING = re.compile(
     r"(?:>|\s-o|--output[= ])\s*[\"']?[^\s\"']+"
     r"\.(?:svg|png|jpe?g|webp|ico|eps|ai)\b", re.IGNORECASE)
-STOP_COMMAND = re.compile(r"\brun\.py[\"']?\s+stop\b")
 DELIVERY_MARKERS = ("senduserfile", "send_user_file",
                     "sendfile", "deliver", "package", "export",
                     "present", "publish", "download")
@@ -675,15 +689,12 @@ def _picker_questions(payload):
         if isinstance(questions, list) else []
 
 
-def _offered_labels(payload):
-    labels = []
-    for question in _picker_questions(payload):
-        for option in question.get("options") or []:
-            if isinstance(option, dict) and option.get("label"):
-                labels.append(str(option["label"]))
-            elif isinstance(option, str):
-                labels.append(option)
-    return labels
+def _offered_labels(question):
+    return [str(option["label"]) if isinstance(option, dict)
+            else str(option)
+            for option in question.get("options") or []
+            if isinstance(option, str) or (
+                isinstance(option, dict) and option.get("label"))]
 
 
 def _answer_texts(value):
@@ -702,48 +713,88 @@ def _answer_texts(value):
     return []
 
 
-def _tapped_labels(payload):
-    """Selected option labels from a picker tool response.
-
-    Only labels the picker actually offered count; free text in
-    a response is not a tap.
-    """
+def _question_answers(payload, question, alone):
+    """Answer texts for one question of the picker response."""
     response = payload.get("tool_response")
     if isinstance(response, str):
         try:
             response = json.loads(response)
         except ValueError:
             response = {"answer": response}
-    answers = []
-    if isinstance(response, dict) \
-            and isinstance(response.get("answers"), dict):
-        for value in response["answers"].values():
-            answers += _answer_texts(value)
-    else:
-        answers = _answer_texts(response)
-    offered = _offered_labels(payload)
-    tapped = []
-    for answer in answers:
-        for label in offered:
-            if answer.strip() == label.strip() \
-                    and label not in tapped:
-                tapped.append(label)
-    return tapped
+    answers = response.get("answers") \
+        if isinstance(response, dict) else None
+    if isinstance(answers, dict):
+        text = str(question.get("question") or "")
+        if text in answers:
+            return _answer_texts(answers[text])
+        return [found for value in answers.values()
+                for found in _answer_texts(value)] if alone else []
+    return _answer_texts(response) if alone else []
+
+
+def _tapped_label(payload, question, alone):
+    """The one offered label the user tapped, or "".
+
+    Free text, or several answers at once, is not a tap.
+    """
+    offered = {approval_rules.plain_label(label)
+               for label in _offered_labels(question)}
+    answers = [approval_rules.plain_label(answer) for answer in
+               _question_answers(payload, question, alone)]
+    return answers[0] if len(answers) == 1 \
+        and answers[0] in offered else ""
 
 
 def _record_picker_tap(payload):
-    """Hash-only witness of a tapped picker option; no raw label."""
+    """Witness each tap together with the question it answered."""
     marker, run_dir = _witness_context(payload)
     if marker is None:
         return _allow("no active run; tap not witnessed")
-    tapped = _tapped_labels(payload)
-    for label in tapped:
+    questions = _picker_questions(payload)
+    tapped = False
+    for question in questions:
+        label = _tapped_label(payload, question,
+                              len(questions) == 1)
+        if not label:
+            continue
+        tapped = True
         entry = _witness_entry(payload, marker, run_dir,
                                "picker_tap", label)
         entry["tool"] = str(payload.get("tool_name") or "")
+        entry["picker_sha256"] = approval_rules.picker_sha256(
+            question.get("question"), _offered_labels(question))
         _append_witness(run_dir, entry)
     return _allow("picker tap witnessed (hash only)"
                   if tapped else "no offered label tapped")
+
+
+FILE_SENDERS = ("senduserfile", "send_user_file", "sendfile",
+                "send_file", "present_files")
+
+
+def _is_judge_export(payload, marker):
+    """Files `run.py export --judge` wrote, byte for byte."""
+    name = str(payload.get("tool_name") or "").lower()
+    paths = _delivered_paths(payload)
+    if not marker or marker.get("test_mode") or not paths \
+            or not any(word in name for word in FILE_SENDERS):
+        return False
+    cwd = str(payload.get("cwd") or os.getcwd())
+    root = os.path.dirname(os.path.dirname(find_marker(cwd)))
+    try:
+        with open(os.path.join(root, ".branding-run",
+                               "judge-exports.json"),
+                  encoding="utf-8") as handle:
+            known = json.load(handle)
+        return all(_file_sha256(os.path.join(cwd, path)) in known
+                   for path in paths)
+    except (OSError, ValueError):
+        return False
+
+
+def _file_sha256(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
 
 
 def _guarded_decide(payload):
@@ -767,6 +818,8 @@ def _guarded_decide(payload):
             _arm(payload)
             return _allow("armed for this session")
         marker = _load_marker(payload)
+        if _is_judge_export(payload, marker):
+            return _allow("judge export, unchanged")
         if _needs_start(payload, marker):
             return _armed_decide(payload)
         return decide(payload, marker)

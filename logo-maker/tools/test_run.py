@@ -628,7 +628,7 @@ class DevReviewHookTest(unittest.TestCase):
                 "--title", "Proceed provisional?",
                 "--status-line", "provisional: no image tool",
                 "--presentation", "host_picker",
-                "--option", "Proceed|concept only|recommended",
+                "--option", "Proceed|concept only|recommended,approve",
                 "--option", "Stop|wait for image tool|"])
             self.assertEqual(code, 0)
             # No witness yet: hooks claimed in fixture preflight, so
@@ -685,7 +685,8 @@ class BlockerFixTest(unittest.TestCase):
             "--title", "Proceed provisional?",
             "--status-line", "provisional: no image tool",
             "--presentation", "host_picker",
-            "--option", "Proceed provisional|concept only|recommended",
+            "--option",
+            "Proceed provisional|concept only|recommended,approve",
             "--option", "Stop|wait for image tool|"])
         self.assertEqual(code, 0)
 
@@ -780,7 +781,8 @@ class BlockerFixTest(unittest.TestCase):
                 "--decision", "brief-signoff",
                 "--title", "Sign off brief?",
                 "--status-line", "provisional: no image tool",
-                "--option", "Approve brief|draw next|recommended",
+                "--option",
+                "Approve brief|draw next|recommended,approve",
                 "--option", "Stop|revise brief|"]), 0)
             # The first yes is consumed: same text, no new witness.
             self.assertEqual(run_tool.main([
@@ -853,7 +855,8 @@ class BlockerFixTest(unittest.TestCase):
                 "--decision", "beyond-depth-8",
                 "--title", "Go beyond depth 8?",
                 "--status-line", "no good ideas at depth 8",
-                "--option", "Approve deeper|more search|recommended",
+                "--option",
+                "Approve deeper|more search|recommended,approve",
                 "--option", "Stop|pick from depth 8|"]), 0)
             hook._guarded_decide({
                 "hook_event_name": "UserPromptSubmit",

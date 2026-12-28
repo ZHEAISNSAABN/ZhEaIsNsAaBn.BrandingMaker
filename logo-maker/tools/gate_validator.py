@@ -275,12 +275,17 @@ witnessed, not typed: a picker tap or a clear-yes prompt
 witnesses approval once, a rejection never counts, and
 export --judge is read-only evidence, never delivery.
 
+v0.33: a tap must answer the recorded question on its approve
+option; a typed approval is a plain yes in full. Rules shared in
+approval.py.
+
 Usage: python3 gate_validator.py [--through Gx] <run-ledger.jsonl>
        python3 gate_validator.py --evidence-hash [--through Gx] <run-ledger.jsonl>
 Artifact paths resolve relative to the ledger file. Exit 0 = allowed.
 Exit 1 = blocked, reasons on stdout.
 """
 import hashlib
+import importlib.util
 import itertools
 import json
 import os
@@ -288,12 +293,20 @@ import re
 import sys
 from datetime import UTC, datetime
 
+# Shared approval rules, loaded by path: never another package that
+# happens to be called approval, and it works under python -I.
+_SPEC = importlib.util.spec_from_file_location(
+    "branding_maker_approval", os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "approval.py"))
+approval_rules = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(approval_rules)
+
 REQUIRED_GATES = ["G0", "G1", "G2", "G3", "G4", "G5", "G6"]
 CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.32.0"
+VALIDATOR_VERSION = "0.33.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -4030,25 +4043,6 @@ APPROVAL_KINDS = ("provisional_acceptance", "brief_signoff",
                   "selection", "depth_permission")
 WITNESS_SOURCES = ("user_prompt_submit", "picker_tap")
 
-_YES_WORDS = frozenset(
-    "yes yeah yep ok okay approve approved accept accepted "
-    "proceed confirm confirmed signed agree agreed continue "
-    "تمام موافق أيوه ايوه ماشي كمل".split())
-_YES_PHRASES = ("go ahead", "go deeper", "sign off", "do it")
-_REJECT_WORDS = frozenset(
-    "no not stop reject rejected decline declined wait cancel "
-    "cancelled never hold dont don't لا لأ استنى وقف".split())
-
-
-def _is_clear_yes(text):
-    words = re.findall(r"[^\s.,!،:;]+",
-                       str(text or "").casefold())
-    if not words or _REJECT_WORDS.intersection(words):
-        return False
-    joined = " ".join(words)
-    return words[0] in _YES_WORDS or any(
-        joined.startswith(phrase) for phrase in _YES_PHRASES)
-
 
 def _witness_index(user_prompts):
     """Witnesses keyed by hash + timestamp: a duplicated line
@@ -4078,34 +4072,26 @@ def _typed_approval_problem(kind, approval, hooks_claimed,
             "approval does not count)")
 
 
-def _approval_binding_problems(event, approval, problems):
-    """Approval binds the approve option or a clear yes.
-
-    A tapped rejection is witnessed, but it is not approval.
-    Selection binds the exact tapped option label instead.
-    """
+def _approval_binding_problems(event, approval, picker, problems):
+    """A tap binds one option of the recorded picker: the option
+    marked approve, or the selected candidate's own option."""
     kind = event.get("kind")
-    if kind == "selection":
-        if approval.get("source") == "picker_tap" and not str(
-                approval.get("option_label") or "").strip():
+    if approval.get("source") != "picker_tap":
+        if kind != "selection" and approval.get("clear_yes") is not True:
             problems.append(
-                "selection approval does not bind the tapped "
-                "option label (approval binds the selected "
-                "option exactly)")
+                f"{kind} approval does not bind a clear yes "
+                "(a rejection or unclear prompt never counts as "
+                "approval; record it with run.py record so the "
+                "clear-yes binding is code-derived)")
         return
-    if approval.get("source") == "picker_tap":
-        if not _is_clear_yes(approval.get("option_label")):
-            problems.append(
-                f"{kind} approval binds a rejection or unclear "
-                "option label (a rejection never counts as "
-                "approval; the approve option label starts "
-                "with a clear yes)")
-    elif approval.get("clear_yes") is not True:
+    label = approval_rules.expected_label(
+        kind, picker or {}, event.get("candidate"))
+    if not label or approval_rules.plain_label(
+            approval.get("option_label")) != label:
         problems.append(
-            f"{kind} approval does not bind a clear yes "
-            "(a rejection or unclear prompt never counts as "
-            "approval; record it with run.py record so the "
-            "clear-yes binding is code-derived)")
+            f"{kind} approval binds a rejection or another option "
+            "(a tap counts only on the recorded picker's approve "
+            "option, or on the selected candidate's option)")
 
 
 def _witness_lookup(approval, witnesses, used):
@@ -4121,8 +4107,17 @@ def _witness_lookup(approval, witnesses, used):
     return (digest, ""), None
 
 
+def _tap_question_problem(kind, match, picker, problems):
+    shown = approval_rules.event_picker_sha256(picker or {})
+    if match.get("picker_sha256") != shown:
+        problems.append(
+            f"{kind} approval tap answered a different question "
+            "(the question and labels the user saw must be the "
+            "recorded picker's)")
+
+
 def _witnessed_approval_problems(event, approval, witnesses,
-                                 used, problems):
+                                 used, picker, problems):
     kind = event.get("kind")
     key, match = _witness_lookup(approval, witnesses, used)
     if match is None or key in used:
@@ -4139,6 +4134,8 @@ def _witnessed_approval_problems(event, approval, witnesses,
             f"{kind} approval source does not match the "
             "witness source (approval binds one witnessed "
             "tap or prompt)")
+    if source == "picker_tap":
+        _tap_question_problem(kind, match, picker, problems)
     event_ts = _parse_ts(event.get("ts"))
     witnessed_ts = _parse_ts(match.get("ts"))
     if event_ts and witnessed_ts and witnessed_ts > event_ts:
@@ -4163,17 +4160,19 @@ def _check_approvals(events, problems, capabilities, user_prompts):
         "enforcement_hooks"))
     witnesses = _witness_index(user_prompts)
     used = set()
-    for event in events:
+    for index, event in enumerate(events):
         kind = event.get("kind")
         if kind not in APPROVAL_KINDS:
             continue
+        picker = approval_rules.latest_picker(events[:index], kind)
         approval = event.get("approval")
         if not isinstance(approval, dict) or \
                 approval.get("source") not in WITNESS_SOURCES:
             _typed_approval_problem(kind, approval, hooks_claimed,
                                     user_prompts, problems)
             continue
-        _approval_binding_problems(event, approval, problems)
+        _approval_binding_problems(event, approval, picker,
+                                   problems)
         if user_prompts is None:
             if not SHA256_RE.match(
                     str(approval.get("prompt_sha256") or "")):
@@ -4183,7 +4182,7 @@ def _check_approvals(events, problems, capabilities, user_prompts):
                     "hash)")
         else:
             _witnessed_approval_problems(
-                event, approval, witnesses, used, problems)
+                event, approval, witnesses, used, picker, problems)
 
 
 def _kit_approval_problem(events, user_prompts, problems):

@@ -1,5 +1,17 @@
 # Breaking changes
 
+## logo-maker 0.33.0 (2026-12-28, Dev only, not promoted)
+
+- record picker needs --title, and provisional-acceptance,
+  brief-signoff and beyond-depth-8 pickers need one option
+  marked approve (`label|tradeoff|recommended,approve`).
+- A tap counts only on the recorded question; taps witnessed by
+  0.32.0 carry no question identity and must be repeated.
+- A typed approval must be a plain yes in full and the first
+  reply after the picker.
+- Validator version is 0.33.0: receipts written by 0.32.0 must
+  be re-made with present.py.
+
 ## 0.1.13 / logo-maker 0.32.0 (2026-12-28, Dev only, not promoted)
 
 - Approval must bind an approve option (clear-yes label) or a

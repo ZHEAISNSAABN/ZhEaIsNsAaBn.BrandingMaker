@@ -4,35 +4,71 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:1c7bfc4ad9610f0c1a606797acb5902d9f19f0235a67ba5abdaef206faf555f8
+- hash: sha256:834f4ccedec882d1bffe00816aff66664e844fe0baac6c7ae24ec9ebd82d2327
+  rule_id: AST3
+  file: hooks/enforcement_hook.py
+  reason: 'AST3 accepted: loads only the bundled tools/approval.py by a path fixed next to this file; no name or path comes from input'
+- hash: sha256:41774e244ef4392cd7866f901e34cc28ff53e1f76f8c50cd2e1aa06fd3f50571
+  rule_id: AST3
+  file: hooks/enforcement_hook.py
+  reason: 'AST3 accepted: loads only the bundled tools/approval.py by a path fixed next to this file; no name or path comes from input'
+- hash: sha256:847cd4ff221a220ea3a700ac7536db3e7e105de8bddaac7a5a3ce4aa8ffd15f7
   rule_id: AST4
   file: hooks/enforcement_hook.py
   reason: 'AST4 accepted: hook runs only the bundled gate_validator.py with an explicit argument list and shell=False to block picker/delivery until validation passes'
-- hash: sha256:7621c50a48ec91d6fb14ac787c4124a7f94918e2ba33bb4e1f3c0e955f42f5ca
+- hash: sha256:bf1b76ab2358f9d2dbd36d3401371cdd858ed083adf93dfb9daff0656280d79b
+  rule_id: AST3
+  file: tools/gate_validator.py
+  reason: 'AST3 accepted: loads only the bundled tools/approval.py by a path fixed next to this file; no name or path comes from input'
+- hash: sha256:2515b0a94896a72a75169117499a2078d59bf83ead618c22cf60692bae9cac77
+  rule_id: AST3
+  file: tools/gate_validator.py
+  reason: 'AST3 accepted: loads only the bundled tools/approval.py by a path fixed next to this file; no name or path comes from input'
+- hash: sha256:5f44508e18389e600a6ee017dcc4d8b8e56497e36b97fe748859dac83d4998d9
   rule_id: AST4
   file: tools/present.py
   reason: 'AST4 accepted: present.py runs only the bundled gate_validator.py with an explicit argument list and shell=False before rendering the sheet'
-- hash: sha256:be59d9d7b9755b00ae8e9a1221b451abcddf9748e4d63ed2c49962a13a42ab84
+- hash: sha256:2d90159881df3dd7a1729ba8674ac6f8ca54b968c981ec8e941a8f524a0a35f4
+  rule_id: AST3
+  file: tools/run.py
+  reason: 'AST3 accepted: loads only the bundled tools/approval.py and tools/judge_export.py by a path fixed next to this file; no name or path comes from input'
+- hash: sha256:a6856d7ab89203fcc7cd21f3b023ed74f7b575551f70612a8df9321cf4a3f54f
+  rule_id: AST3
+  file: tools/run.py
+  reason: 'AST3 accepted: loads only the bundled tools/approval.py and tools/judge_export.py by a path fixed next to this file; no name or path comes from input'
+- hash: sha256:b6343f41e0ca91fec0e7e29c25a7b170db78fb31272ba0acd2b0a1e74959d547
   rule_id: AST4
   file: tools/run.py
   reason: 'AST4 accepted: run.py runs only the two bundled validators (gate_validator.py, run_validator.py) with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:008c57e4a71ae06dd23843f53998c5f6bbf4ae3b098c7f7888a86749435edf49
+- hash: sha256:36dde4e755c8994724096cf9722304ab21363cb626d5d05dbecc2b6c110aa124
   rule_id: AST7
   file: tools/run.py
   reason: 'AST7 accepted: run.py runs only the bundled gate_validator.py with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:813efea35d7a0bb93fa577c443393b5db3c398dfb22bb48fccf14ce757fd0d04
+- hash: sha256:c6699e3aef56325f1bfd434dc385f7b9d602930ea192ef08dce53f469943cb87
+  rule_id: AST4
+  file: tools/test_end_to_end.py
+  reason: 'AST4 accepted: test starts the bundled run.py and run_hook.sh with an explicit argument list and shell=False'
+- hash: sha256:a3255303d36dcc2bcf49b674d27469d5ec2ea00a1915958becbe7cf908f9d228
+  rule_id: AST4
+  file: tools/test_end_to_end.py
+  reason: 'AST4 accepted: test starts the bundled run.py and run_hook.sh with an explicit argument list and shell=False'
+- hash: sha256:edb88594181ef9b855756f871a35c1f39c6eefb2007f05f87b68954f6aed6ff6
   rule_id: AST4
   file: tools/test_run.py
   reason: 'AST4 accepted: test starts the bundled run_hook.sh with an explicit argument list and shell=False to check its real output'
-- hash: sha256:308d4e7b151b9af40a0274acaf22daf75645b2d505d30da2c1fbc7eeeeba5ad0
+- hash: sha256:27b103b6dd2373c474ef2ae5e1d4de2870091daaacd507d3ec835eeb52993615
+  rule_id: TT2
+  file: tools/test_end_to_end.py
+  reason: 'TT2 accepted: test overwrites its own export in a temporary folder to prove an edited file is denied'
+- hash: sha256:ede53a80227cfe88b46c4596bb30ff3406eb39bbf8f50d9f0b384c35b4b2e7a0
   rule_id: LP1
   file: hooks/enforcement_hook.py
   reason: 'LP1 accepted: shell capability is the enforcement hook running the bundled validator; no other command is executed'
-- hash: sha256:3efad0a1378292caa4a691a86215ba280a66a44b9064d5261da234d674e6a682
+- hash: sha256:ff980e7498ecb8461b6f8c80ef7c32c080b3007f1f9c013a70d278beece8b31e
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:01df917826dfc2883301d8808fe39b472ff956fe97188da4816f004f76d10c40
+- hash: sha256:9a721f420c41306db891a31b28104c955e11f3f4e300bcca83d42b82eb82bcb0
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -40,7 +76,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:c1485aa227481768a067c2bdc64963bb92e07afd647ca484f1a9e01b7354affa
+- hash: sha256:8a9a90d7a4afef8cf9c3f13a8ea45ee4e041930803a191e5aef58dcdc08eb108
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'
