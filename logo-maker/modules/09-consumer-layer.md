@@ -452,7 +452,7 @@ Search invocation is generated: one invocation_id on every round-log event, host
   blocks; none = diagnostic provisional, kit blocked.
 - Human opt-out: `{"type":"event","kind":
   "human_summary_opt_out"}` passes without human_summary.
-Fetch Prod f7f10983.
+Fetch Prod 2.3.6 (f7f10983) or newer.
 
 ## v0.23 run.py state machine
 
@@ -460,3 +460,14 @@ The run is owned by code: run.py creates the state, hooks read the stage from th
 `tools/run.py start`; follow `run.py card`; advance only via
 `run.py submit`; disclose via `run.py report`. Hook-fire test
 (--test-hook) before claiming enforcement on a new host.
+
+## v0.24 hook and run limits
+
+- The hook prints a decision only when it denies. Silence means the
+  host's own permission prompts apply.
+- Shell commands naming `.branding-run`/`.logo-run` are denied. The
+  check reads the command text, so it is a guard rail, not a sandbox.
+- `run.py start --naming run.json` makes the naming validator pass a
+  condition for leaving `judges`; without it the report says so.
+- The ledger is written by the model. Hashes show that a bound file
+  changed; they do not prove who wrote an entry.

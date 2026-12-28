@@ -930,7 +930,7 @@ Enforcement is code, not prose: picker and delivery are blocked until the valida
   requires validator through G4; logo-finalist requires through
   G6 plus a valid present receipt. Untagged picker/delivery
   during a run denies; unreadable marker/ledger denies
-  (onFailure: block); the hook runs the validator itself and
+  (blocked); the hook runs the validator itself and
   never trusts a saved validator_run pass. Test mode
   always_deny proves the host blocks. A host without hooks is
   enforcement: none, provisional, kit blocked.
@@ -1029,3 +1029,29 @@ The run is owned by code: run.py creates the state, hooks read the stage from th
 - Concept mode: concepts with missing checks named, report
   delivery only, kit packaging denied. Full mode refused
   when any capability is missing.
+
+## v0.24 amendment - truth fix (2026-12-28)
+
+Repository review found claims the code did not keep.
+
+- Hook only denies. It returned "allow" for every Write/Edit
+  in every project, which skips the host's permission prompt. It now
+  prints only denials. A crash during an active run denies.
+- hooks.json starts run_hook.sh, which finds a working Python 3.10+
+  (python3 or python). Matcher covers Bash, PowerShell, Artifact and
+  MCP tools; shell commands on run state are denied.
+- Deadlocks: rooms allows the direction picker once G3 passes (G4
+  needs that picker). At brief, the provisional-acceptance picker is
+  allowed until acceptance or work is recorded.
+- Concept delivery uses the same rule in the hook and in run.py:
+  report only. Archives and files named kit are denied.
+- present.py renders each mark at 64/32/16px plus a derived one-colour
+  version. Raster candidates say one-colour was not rendered.
+- CVD screening uses the published Machado 2009 matrices on linear
+  RGB. Earlier values were a different set; palettes that passed
+  before can fail now (red #c62828 on #111111 does).
+- expected_version in a round log may raise the 2.3.6 floor, never
+  lower it.
+- kit.py tokens follow the DTCG 2025.10 colour object, and
+  missing_files() names kit files that do not exist yet. The kit tool
+  still creates no artwork.

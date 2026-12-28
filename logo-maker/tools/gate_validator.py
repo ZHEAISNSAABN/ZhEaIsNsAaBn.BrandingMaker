@@ -16,7 +16,7 @@ extract_page script, count at supported ceiling, and verified
 conclusions over host_fetch-only pages block. Attestation
 declares enforcement none or hook; undeclared blocks, and none
 keeps diagnostic_status provisional and kit packaging blocked.
-Expected SearchUnsearchable version is 2.3.6.
+Expected SearchUnsearchable version is 2.3.6 or newer.
 
 v0.21: enforcement is code, not prose. Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
 Hook stages logo-direction (validator through G4) and
@@ -236,7 +236,7 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.22.0"
+VALIDATOR_VERSION = "0.24.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -287,13 +287,17 @@ COUNT_CLAIM_KEYS = {
     "gates_passed": "gates_passed", "gate_count": "gates_passed",
 }
 # Machado et al. (2009) severity-1.0 matrices, same values as checkers/.
+# They apply to linear RGB, not to gamma-encoded hex values.
 _CVD_MATRICES = {
-    "protanopia": ((0.567, 0.433, 0.0), (0.558, 0.442, 0.0),
-                   (0.0, 0.242, 0.758)),
-    "deuteranopia": ((0.625, 0.375, 0.0), (0.7, 0.3, 0.0),
-                     (0.0, 0.3, 0.7)),
-    "tritanopia": ((0.95, 0.05, 0.0), (0.0, 0.433, 0.567),
-                   (0.0, 0.475, 0.525)),
+    "protanopia": ((0.152286, 1.052583, -0.204868),
+                   (0.114503, 0.786281, 0.099216),
+                   (-0.003882, -0.048116, 1.051998)),
+    "deuteranopia": ((0.367322, 0.860646, -0.227968),
+                     (0.280085, 0.672501, 0.047413),
+                     (-0.011820, 0.042940, 0.968881)),
+    "tritanopia": ((1.255528, -0.076749, -0.178779),
+                   (-0.078411, 0.930809, 0.147602),
+                   (0.004733, 0.691367, 0.303900)),
 }
 
 
@@ -825,6 +829,24 @@ def _check_provisional_acceptance(events, problems, capabilities, handoff):
     _check_acceptance_event(events, accept_at, required, problems)
 
 
+def acceptance_pending(events):
+    """Approver must still accept provisional work before any gate.
+
+    The hook uses this so the acceptance picker is not blocked by
+    the very acceptance it asks for.
+    """
+    preflight = _first(events, "preflight")
+    if preflight is None:
+        return False
+    started = _index(events, lambda e: e.get("kind") in
+                     ("gate", "generation", "candidate"))
+    return started is None \
+        and _first(events, "provisional_acceptance") is None \
+        and bool(_required_scope_tokens(
+            preflight.get("capabilities", {}),
+            _first(events, "handoff")))
+
+
 def _check_acceptance_event(events, accept_at, required, problems):
     event = events[accept_at]
     if not _approver_named(event, "accepted_by"):
@@ -928,6 +950,14 @@ def _linear(channel):
     return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
 
 
+def _encode(value):
+    """Linear 0..1 back to an sRGB 0..255 channel, clipped."""
+    value = max(0.0, min(1.0, value))
+    encoded = value * 12.92 if value <= 0.0031308 \
+        else 1.055 * value ** (1 / 2.4) - 0.055
+    return round(encoded * 255)
+
+
 def _luminance(rgb):
     r, g, b = (_linear(c) for c in rgb)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -942,11 +972,9 @@ def contrast_ratio(fg_hex, bg_hex):
 
 
 def _simulate_cvd(hex_value, kind):
-    rgb = _parse_hex(hex_value)
-    out = []
-    for row in _CVD_MATRICES[kind]:
-        value = sum(row[i] * rgb[i] for i in range(3))
-        out.append(max(0, min(255, round(value))))
+    rgb = [_linear(channel) for channel in _parse_hex(hex_value)]
+    out = [_encode(sum(row[i] * rgb[i] for i in range(3)))
+           for row in _CVD_MATRICES[kind]]
     return "#{:02x}{:02x}{:02x}".format(*out)
 
 
@@ -1753,6 +1781,23 @@ def _version_tuple(value):
     return tuple(int(part) for part in parts)
 
 
+def _is_older(version, floor):
+    width = max(len(version), len(floor))
+    return ((version + (0,) * width)[:width]
+            < (floor + (0,) * width)[:width])
+
+
+def _expected_search_version(note):
+    """The log is model-written: it may raise the floor, not lower it."""
+    declared = str(note.get("expected_version")
+                   or EXPECTED_SEARCH_VERSION)
+    parsed = _version_tuple(declared)
+    if parsed is not None and \
+            parsed < _version_tuple(EXPECTED_SEARCH_VERSION):
+        return EXPECTED_SEARCH_VERSION
+    return declared
+
+
 def _rl_attestation(typed, problems):
     events = [e for e, t, k in typed
               if t == "event" and k == "attestation"]
@@ -1765,8 +1810,7 @@ def _rl_attestation(typed, problems):
     note = events[-1]
     loaded = str(note.get("skill_version")
                  or note.get("version") or "")
-    expected = str(note.get("expected_version")
-                   or EXPECTED_SEARCH_VERSION)
+    expected = _expected_search_version(note)
     loaded_t, expected_t = _version_tuple(loaded), _version_tuple(expected)
     if loaded_t is None or expected_t is None:
         problems.append(
@@ -1775,14 +1819,16 @@ def _rl_attestation(typed, problems):
             "(skill_version_attestation floor)")
         return loaded, expected, False, True, str(
             note.get("enforcement") or "").strip().lower()
-    width = max(len(loaded_t), len(expected_t))
-    stale = ((loaded_t + (0,) * width)[:width]
-             < (expected_t + (0,) * width)[:width])
+    stale = _is_older(loaded_t, expected_t)
     if stale:
         problems.append(
             f"round_log skill version {loaded} stale below "
             f"expected {expected} (skill_version_attestation "
             "floor; stale copy is provisional and blocks)")
+    return _rl_enforcement(note, loaded, expected, stale, problems)
+
+
+def _rl_enforcement(note, loaded, expected, stale, problems):
     enforcement = str(note.get("enforcement") or "").strip().lower()
     if enforcement not in ("none", "hook"):
         problems.append(
@@ -3947,8 +3993,28 @@ def _validate_packaging(events, base_dir, problems, capabilities,
                checker_skips, attestation_partial)
 
 
+def _acceptance_command(paths):
+    pending = len(paths) == 1 \
+        and acceptance_pending(load_events(paths[0]))
+    print("pending" if pending else "not pending")
+    return 0 if pending else 1
+
+
+def _print_result(problems, receipts_only, through):
+    if problems:
+        for problem in problems:
+            print(f"BLOCKED: {problem}")
+        return 1
+    print("OK: receipt valid" if receipts_only
+          else "OK: packaging allowed" if through is None
+          else f"OK: may proceed past {through}")
+    return 0
+
+
 def main(argv):
     args = argv[1:]
+    if args[:1] == ["--acceptance-pending"]:
+        return _acceptance_command(args[1:])
     through = None
     receipts_only = "--receipts" in args
     args = [a for a in args if a != "--receipts"]
@@ -3969,14 +4035,7 @@ def main(argv):
     else:
         problems = validate(load_events(args[0]), through=through,
                             base_dir=base_dir)
-    if problems:
-        for problem in problems:
-            print(f"BLOCKED: {problem}")
-        return 1
-    print("OK: receipt valid" if receipts_only
-          else "OK: packaging allowed" if through is None
-          else f"OK: may proceed past {through}")
-    return 0
+    return _print_result(problems, receipts_only, through)
 
 
 if __name__ == "__main__":

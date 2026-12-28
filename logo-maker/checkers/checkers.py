@@ -24,6 +24,13 @@ def _linear(channel):
     return s / 12.92 if s <= 0.03928 else ((s + 0.055) / 1.055) ** 2.4
 
 
+def _encode(value):
+    """Linear 0..1 back to an sRGB 0..255 channel, clipped."""
+    value = max(0.0, min(1.0, value))
+    encoded = value * 12.92 if value <= 0.0031308 else 1.055 * value ** (1 / 2.4) - 0.055
+    return round(encoded * 255)
+
+
 def relative_luminance(rgb):
     r, g, b = (_linear(c) for c in rgb)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -41,11 +48,12 @@ def meets_contrast(fg_hex, bg_hex, minimum):
     return contrast_ratio(fg_hex, bg_hex) >= minimum
 
 
-# Machado et al. (2009) severity-1.0 simulation matrices (commonly published values).
+# Machado et al. (2009) severity-1.0 matrices.
+# They apply to linear RGB, not to gamma-encoded hex values.
 _CVD_MATRICES = {
-    "protanopia": ((0.567, 0.433, 0.0), (0.558, 0.442, 0.0), (0.0, 0.242, 0.758)),
-    "deuteranopia": ((0.625, 0.375, 0.0), (0.7, 0.3, 0.0), (0.0, 0.3, 0.7)),
-    "tritanopia": ((0.95, 0.05, 0.0), (0.0, 0.433, 0.567), (0.0, 0.475, 0.525)),
+    "protanopia": ((0.152286, 1.052583, -0.204868), (0.114503, 0.786281, 0.099216), (-0.003882, -0.048116, 1.051998)),
+    "deuteranopia": ((0.367322, 0.860646, -0.227968), (0.280085, 0.672501, 0.047413), (-0.011820, 0.042940, 0.968881)),
+    "tritanopia": ((1.255528, -0.076749, -0.178779), (-0.078411, 0.930809, 0.147602), (0.004733, 0.691367, 0.303900)),
 }
 
 
@@ -54,11 +62,9 @@ def simulate_cvd(hex_color, kind):
     Anomalous trichromacy and individual variation are not modelled."""
     if kind not in _CVD_MATRICES:
         raise ValueError(f"unknown CVD kind: {kind!r}")
-    rgb = parse_hex(hex_color)
-    out = []
-    for row in _CVD_MATRICES[kind]:
-        v = sum(row[i] * rgb[i] for i in range(3))
-        out.append(max(0, min(255, round(v))))
+    rgb = [_linear(channel) for channel in parse_hex(hex_color)]
+    out = [_encode(sum(row[i] * rgb[i] for i in range(3)))
+           for row in _CVD_MATRICES[kind]]
     return "#{:02x}{:02x}{:02x}".format(*out)
 
 

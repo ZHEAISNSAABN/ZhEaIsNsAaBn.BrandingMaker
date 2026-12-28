@@ -1,0 +1,14 @@
+# SkillSpector baseline - findings listed here are suppressed on future scans.
+# Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
+version: 2
+scanner_version: 2.14.0
+rules: []
+fingerprints:
+- hash: sha256:aa3a80729ac334d48273afe1147617b1349deb7123a872d988d3ebdb0d4506cd
+  rule_id: BH1
+  file: hooks/hooks.json
+  reason: 'BH1 accepted: the PreToolUse hook starts only the bundled run_hook.sh; it can deny a tool call and never approves one'
+- hash: sha256:89f337835c75b8a3260179436f5d55d0860cfacd29b5384e3c5f6c0f08a6d4bc
+  rule_id: PE1
+  file: SKILL.md
+  reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts'

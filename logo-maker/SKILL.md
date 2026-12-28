@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.23.0
+version: 0.24.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.23)
+## Consumer entrypoint (read first, v0.24)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags, --ledger) creates .branding-run/state.json
@@ -76,7 +76,7 @@ permissions: [network, file_read, file_write]
    trade-off subtitle, tap reply, one decision per card), recorded
    as a decision_picker presentation event; plain text only as a
    named fallback with the reason recorded.
-8. SearchUnsearchable 2.3.6 adoption (Prod f7f10983): Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+8. SearchUnsearchable 2.3.6 or newer (2.3.6 is f7f10983; floors added later are not checked here): Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
    Prior 2.3.5 floors still apply: Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
    Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.6.
    Prior 2.3.4 floors still apply: Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
@@ -169,7 +169,7 @@ permissions: [network, file_read, file_write]
 12. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
-# Logo / Identity Maker - v0.7 train stops
+# Logo / Identity Maker - train stops
 
 One consumer package in the Branding Maker family. Spec: `SPEC.md` (accepted 2026-12-22).
 Hero-first (v0.5 AI-hero): AI generates hero form from full signed brief,
@@ -316,3 +316,8 @@ file (brief picker through G2, no tool tag needed), parent-
 folder marker search, SendUserFile side door closed, direct
 state writes denied, stage cards replace whole-SPEC reading,
 hook-fire test (run.py start --test-hook). See SPEC v0.23.
+v0.24: truth fix - the hook only denies, so the host's permission
+prompts stay; it covers shell and MCP tools, direction and acceptance pickers no
+longer deadlock, pick sheet renders real sizes and one-colour,
+correct Machado CVD matrices, naming validator wired through
+run.py --naming. See SPEC v0.24.
