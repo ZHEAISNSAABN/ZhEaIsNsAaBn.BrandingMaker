@@ -1442,7 +1442,8 @@ def _write_export(state, body, plan, destination, judge=False,
         shutil.copyfile(source, target)
         files.append({
             "role": role,
-            "source_rel": os.path.relpath(source, state["root"]),
+            "source_rel": judge_export.relative_to(
+                source, state["root"]),
             "export_rel": export_rel,
             "sha256": _sha256_file(target),
             "bytes": os.path.getsize(target)})

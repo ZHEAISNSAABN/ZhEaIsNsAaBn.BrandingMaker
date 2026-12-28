@@ -17,12 +17,22 @@ WITHHELD = re.compile(r"secret|credential|\.env|\.pem$|\.key$",
 STATE_FOLDERS = (".branding-run", ".logo-run", "export")
 
 
+def relative_to(path, root):
+    """Path inside root, or the full path when Windows keeps the
+    two on different drives and no relative path exists."""
+    try:
+        return os.path.relpath(path, root)
+    except ValueError:
+        return os.path.abspath(path)
+
+
 def is_exportable(root, path):
     """Inside the run folder, not run state, not a key."""
     real_root = os.path.realpath(root)
-    relative = os.path.relpath(os.path.realpath(path), real_root)
+    relative = relative_to(os.path.realpath(path), real_root)
     parts = relative.split(os.sep)
-    return os.path.isfile(path) and parts[0] != os.pardir \
+    return os.path.isfile(path) and not os.path.isabs(relative) \
+        and parts[0] != os.pardir \
         and parts[0] not in STATE_FOLDERS \
         and not WITHHELD.search(relative)
 

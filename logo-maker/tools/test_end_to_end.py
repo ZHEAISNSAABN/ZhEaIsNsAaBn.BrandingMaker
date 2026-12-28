@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 import uuid
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 # sibling tool import after sys.path setup
@@ -294,6 +295,15 @@ class JudgeFileTest(unittest.TestCase):
                               path.read_text(encoding="utf-8"))
                 self.assertLess(path.stat().st_size, 400_000)
                 self.assertEqual(session.send(path), "allow")
+
+    def test_file_on_another_windows_drive_is_not_a_crash(self):
+        with mock.patch.object(judge_export.os.path, "relpath",
+                               side_effect=ValueError("drives")):
+            self.assertFalse(judge_export.is_exportable(
+                str(TOOLS), str(TOOLS / "run.py")))
+            self.assertEqual(
+                judge_export.relative_to(str(TOOLS), "D:/x"),
+                str(TOOLS))
 
     def test_code_fence_survives_backticks_in_a_file(self):
         text = judge_export._code(FENCE + "\nx", "md")

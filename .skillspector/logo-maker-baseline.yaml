@@ -28,27 +28,27 @@ fingerprints:
   rule_id: AST4
   file: tools/present.py
   reason: 'AST4 accepted: present.py runs only the bundled gate_validator.py with an explicit argument list and shell=False before rendering the sheet'
-- hash: sha256:a4dc196dfa6ec377d650f654d88d5acea1a9eabed31522f3cdc1c69970fb0255
+- hash: sha256:160173056e08186fa195c3307d9466b9811e81a39f3c5bddc6d5291d0833cc57
   rule_id: AST3
   file: tools/run.py
   reason: 'AST3 accepted: loads only the bundled tools/approval.py and tools/judge_export.py by a path fixed next to this file; no name or path comes from input'
-- hash: sha256:b96f1b8feda00274ca9a09a279270ee8f507b48a588e4ade60f42b37090371a4
+- hash: sha256:d4cc8df79e6c2704b40e2cbb5083b539dee79d5ec20be31b18bae1f8f0879946
   rule_id: AST3
   file: tools/run.py
   reason: 'AST3 accepted: loads only the bundled tools/approval.py and tools/judge_export.py by a path fixed next to this file; no name or path comes from input'
-- hash: sha256:8541085498b669d744741ab62f3b887d4b6ac76bb0d7ac7941b793a969b3d73c
+- hash: sha256:c37151f62cb12383828ede5bd303678dff631433b116eb517994cb3abd59b888
   rule_id: AST4
   file: tools/run.py
   reason: 'AST4 accepted: run.py runs only the two bundled validators (gate_validator.py, run_validator.py) with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:3b2165b61594b0214b2e529f25bf00f44894de26d933ba00eba215b7d3a2f6d9
+- hash: sha256:b3f446e9f67a379f8f806664bf732a8ce864f739dbb5b3025909a0ea0753938d
   rule_id: AST7
   file: tools/run.py
   reason: 'AST7 accepted: run.py runs only the bundled gate_validator.py with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:e5ba2a15e677c2d421e3aa50caf8ca5ade5e9252d12cf9a8d83ab65ec6540b4c
+- hash: sha256:0113f93ec15fb97cdd9b7bb63fac20804806905a80da029088d07ec2f41afa84
   rule_id: AST4
   file: tools/test_end_to_end.py
   reason: 'AST4 accepted: test starts the bundled run.py and run_hook.sh with an explicit argument list and shell=False'
-- hash: sha256:a3c9c18c9e96a4b6b6baa42396a55cede98a64c2393ad84c097201ea1581e1de
+- hash: sha256:bed2c2d19dd5712a787e1eecd48550de9f58685b380bb5844776952919085aa9
   rule_id: AST4
   file: tools/test_end_to_end.py
   reason: 'AST4 accepted: test starts the bundled run.py and run_hook.sh with an explicit argument list and shell=False'
@@ -56,7 +56,7 @@ fingerprints:
   rule_id: AST4
   file: tools/test_run.py
   reason: 'AST4 accepted: test starts the bundled run_hook.sh with an explicit argument list and shell=False to check its real output'
-- hash: sha256:1f4cfe605b7ee61132e19c9c0b8f3041dc059445ef1aacbd2a5d27b3bc96c411
+- hash: sha256:71d69258f758f2e82c33a47dff96c9e62562b519c75e6ad66e921a9c162c45b7
   rule_id: TT2
   file: tools/test_end_to_end.py
   reason: 'TT2 accepted: test overwrites its own export in a temporary folder to prove an edited file is denied'
