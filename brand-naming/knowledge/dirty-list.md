@@ -12,7 +12,7 @@ Stale cell (past re-verify date) downgrades to unknown.
   re-verify 2027-06-22. Egyptian dialect: no maintained lexicon
   verified 2026-12-22, status unknown, native check required.
 - regulated, claim, sacred: authored seed v0.2 (2026-12-28) in
-  knowledge/flag-terms.json, en + ar. Flag only, never a kill. Not a legal
+  knowledge/flag-terms.json, en + ar. Flag only, never a kill. Provisional authored seed, native-speaker review required before clearance claim. Not a legal
   list; provisional until a native speaker and local counsel review it.
 - political per jurisdiction: empty. The checker reports it in empty_cells.
 - Arabic script profanity: no list vendored. The checker returns "unknown"

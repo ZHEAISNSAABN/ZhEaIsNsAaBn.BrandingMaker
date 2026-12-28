@@ -8,7 +8,7 @@ fingerprints:
   rule_id: BH1
   file: hooks/hooks.json
   reason: 'BH1 accepted: the PreToolUse hook starts only the bundled run_hook.sh; it can deny a tool call and never approves one'
-- hash: sha256:89f337835c75b8a3260179436f5d55d0860cfacd29b5384e3c5f6c0f08a6d4bc
+- hash: sha256:d6d56aabfab03c7f23796a1427b20ba0e2cd6adb115e20ee63397106690a1feb
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts'
