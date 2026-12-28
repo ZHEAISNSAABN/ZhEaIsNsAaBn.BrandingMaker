@@ -13,7 +13,7 @@ from gate_validator import (  # noqa: E402
 
 SHA = "a" * 64
 FIXTURE = pathlib.Path(tempfile.mkdtemp(prefix="logo-ledger-"))
-PALETTE = {"ink": "#111111", "ground": "#ffffff", "accent": "#c62828"}
+PALETTE = {"ink": "#111111", "ground": "#ffffff", "accent": "#d84315"}
 
 
 def write_artifact(name, data):
@@ -144,7 +144,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.22.0",
+    "decision": "select-finalist", "validator_version": "0.24.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -160,7 +160,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.22.0",
+    "decision": "select-finalist", "validator_version": "0.24.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -1570,6 +1570,7 @@ class GateValidatorTest(unittest.TestCase):
             for e in entries:
                 if e.get("kind") == "attestation":
                     e["skill_version"] = "2.3.0"
+                    e["expected_version"] = "2.3.0"
         problems = self._round_log_variant(mutate, "rl-stale.jsonl")
         self.assertTrue(any("stale below expected" in p
                             for p in problems), problems)
@@ -1637,7 +1638,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.22.0",
+                "validator_version": "0.24.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1687,7 +1688,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.22.0",
+                "validator_version": "0.24.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})

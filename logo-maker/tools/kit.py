@@ -5,13 +5,15 @@ generate the delivery inventory, DTCG-style design tokens, a guidelines
 markdown skeleton, and a provenance ledger template.
 
 Honest limits: this generates inventories and documents, not artwork.
-It does not render logos, convert colour spaces (CMYK/Pantone values are
+The inventory is the list of files the kit needs; missing_files() says
+which of them do not exist yet. It does not render logos, convert colour spaces (CMYK/Pantone values are
 caller-supplied approximations needing proofing), check licences, or
 clear trademarks. DTCG tokens follow the 2025.10 Community Group format
 ($value/$type) - a stable community format, not a W3C Recommendation.
 """
 
 import json
+import pathlib
 import re
 
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
@@ -42,16 +44,37 @@ def file_inventory(manifest):
     return rows
 
 
+def missing_files(inventory, directory):
+    """Inventory files that are absent or empty in the kit folder."""
+    root = pathlib.Path(directory)
+    return [row["file"] for row in inventory
+            if not (root / row["file"]).is_file()
+            or not (root / row["file"]).stat().st_size]
+
+
+def _colour_value(hex_value):
+    """DTCG 2025.10 colour object; components are 0..1 sRGB."""
+    channels = [int(hex_value[i : i + 2], 16) / 255 for i in (1, 3, 5)]
+    return {
+        "colorSpace": "srgb",
+        "components": [round(c, 4) for c in channels],
+        "hex": hex_value.lower(),
+    }
+
+
 def design_tokens(palette, typography):
-    """DTCG-style tokens: colour roles + type roles, $value/$type."""
+    """DTCG tokens: colour roles + font family/weight per type role.
+
+    Not a composite typography token: that also needs size, line height
+    and letter spacing, which this tool is not given."""
     _check_palette(palette)
     tokens = {"color": {}, "font": {}}
     for role, value in palette.items():
-        tokens["color"][role] = {"$value": value.upper(), "$type": "color"}
+        tokens["color"][role] = {"$value": _colour_value(value), "$type": "color"}
     for role, spec in (typography or {}).items():
         tokens["font"][role] = {
-            "$value": {"family": spec["family"], "weight": spec.get("weight", 400)},
-            "$type": "typography",
+            "family": {"$value": spec["family"], "$type": "fontFamily"},
+            "weight": {"$value": spec.get("weight", 400), "$type": "fontWeight"},
         }
     return tokens
 

@@ -3,8 +3,8 @@
 M4 enforcement (v0.21): presentation is a gated step, not prose.
 present.py runs the gate validator through G6 itself and refuses
 on failure, renders the visual sheet from the candidate files
-(each mark at 64/32/16px plus one-colour, open defect flags
-printed on the sheet), and writes a receipt hashing the sheet,
+(each mark as an image at 64/32/16px plus a derived one-colour
+version, open defect flags printed on the sheet), and writes a receipt hashing the sheet,
 each candidate, the evidence log, the open flags, and the
 validator version. The finalist picker and the enforcement hook
 recompute that receipt; a stale receipt blocks.
@@ -18,13 +18,16 @@ the receipt artifact path+sha256, and a visual_pick_sheet event
 with the sheet artifact, before the finalist picker.
 """
 import argparse
+import base64
 import hashlib
+import html
 import json
 import os
+import re
 import subprocess
 import sys
 
-VALIDATOR_VERSION = "0.22.0"
+VALIDATOR_VERSION = "0.24.0"
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "gate_validator.py")
 
@@ -120,6 +123,52 @@ def _read_candidate(entry, base_dir):
         return path, b""
 
 
+SHEET_SIZES = (64, 32, 16)
+IMAGE_TYPES = {".svg": "image/svg+xml", ".png": "image/png",
+               ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+               ".webp": "image/webp"}
+_PAINT = re.compile(
+    r"""(?P<head>\b(?:fill|stroke|stop-color|color)\s*(?:=\s*["']|:)\s*)"""
+    r"""(?P<paint>#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|[a-zA-Z]+)""")
+_KEEP_PAINT = {"none", "transparent", "inherit", "url", "white",
+               "#fff", "#ffffff"}
+
+
+def one_colour_svg(text):
+    """Every paint becomes black; white stays as the knockout."""
+    def flat(match):
+        paint = match["paint"]
+        return match[0] if paint.lower() in _KEEP_PAINT \
+            else match["head"] + "#000000"
+    return _PAINT.sub(flat, text)
+
+
+def _image(data, mime, size, alt):
+    """An image tag also keeps scripts inside an SVG from running."""
+    encoded = base64.b64encode(data).decode("ascii")
+    return (f'<img src="data:{mime};base64,{encoded}" '
+            f'width="{size}" height="{size}" alt="{alt}">')
+
+
+def _mark_lines(label, path, data):
+    mime = IMAGE_TYPES.get(os.path.splitext(path)[1].lower())
+    if not data or mime is None:
+        return ["not rendered: candidate file is missing or is "
+                "not an image"]
+    name = html.escape(label, quote=True)
+    lines = [f"{size}px: " + _image(data, mime, size,
+                                    f"{name} at {size}px")
+             for size in SHEET_SIZES]
+    if mime != "image/svg+xml":
+        return [*lines, "one-colour: not rendered (raster file; "
+                        "needs a vector)"]
+    flat = one_colour_svg(data.decode("utf-8", errors="replace"))
+    return [*lines, "one-colour: " + " ".join(
+        _image(flat.encode("utf-8"), mime, size,
+               f"{name} one-colour at {size}px")
+        for size in SHEET_SIZES)]
+
+
 def render_sheet(events, base_dir, decision):
     """Sheet text: marks first, flags printed, never hidden."""
     flags = open_flags(events)
@@ -138,10 +187,9 @@ def render_sheet(events, base_dir, decision):
         candidates[label] = digest
         lines.append(f"## {label} - {entry.get('design_type', 'mark')}")
         lines.append(f"artifact: {path} sha256: {digest}")
-        lines.append("sizes: 64px 32px 16px; one-colour: shown")
-        if path.lower().endswith(".svg") and data:
-            lines.append(data.decode("utf-8", errors="replace"))
         lines.append("")
+        for line in _mark_lines(label, path, data):
+            lines += [line, ""]
     return "\n".join(lines), candidates, flags
 
 

@@ -1,9 +1,15 @@
-"""Validate naming run ledger; block delivery missing gates."""
+"""Validate naming run ledger; block delivery missing gates.
+
+Usage: python3 run_validator.py <run.json>
+Exit 0 = passed. Exit 1 = blocked, one "BLOCKED: reason" line each.
+Exit 2 = wrong usage. Artifact paths resolve from the record's folder.
+"""
 
 import hashlib
 import json
 import os
 import pathlib
+import sys
 
 REQUIRED = [
     "intake",
@@ -16,6 +22,22 @@ REQUIRED = [
     "decision",
     "skipped_gates_disclosure",
 ]
+
+
+def missing_evidence(run):
+    """validate() reads some files only if they exist; a gate that is
+    skipped when its file is absent is not a gate."""
+    errors = []
+    base_path = pathlib.Path(run.get("artifact_base", "."))
+    acceptance = run.get("provisional_acceptance")
+    accepted = acceptance.get("gaps", []) if isinstance(acceptance, dict) else []
+    if run.get("mode") != "pre_pick" and not run.get("winner"):
+        errors.append("winner missing")
+    searched = run.get("capabilities", {}).get("search")
+    if searched and "round_log" not in accepted \
+            and not (base_path / "round-log.jsonl").is_file():
+        errors.append("round log missing: searches cannot be proven")
+    return errors
 
 
 def validate(run):
@@ -157,3 +179,29 @@ def validate(run):
     if run.get("label") == "provisional" and isinstance(run.get("provisional_acceptance"), dict) and not accepted:
         errors.append("provisional gaps not named")
     return {"ok": not errors, "errors": errors, "block_delivery": bool(errors)}
+
+
+def main(argv):
+    if len(argv) != 2:
+        print("usage: run_validator.py <run.json>")
+        return 2
+    record = pathlib.Path(argv[1])
+    try:
+        run = json.loads(record.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"BLOCKED: run record unreadable: {error}")
+        return 1
+    if not isinstance(run, dict):
+        print("BLOCKED: run record is not a JSON object")
+        return 1
+    run["artifact_base"] = str(record.parent / run.get("artifact_base", "."))
+    errors = validate(run)["errors"] + missing_evidence(run)
+    for error in errors:
+        print(f"BLOCKED: {error}")
+    if not errors:
+        print("OK: naming delivery allowed")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

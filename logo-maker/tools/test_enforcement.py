@@ -34,7 +34,7 @@ class PresentTest(unittest.TestCase):
             problems, body = present_tool.present(
                 ledger, sheet, receipt)
             self.assertEqual(problems, [])
-            self.assertEqual(body["validator_version"], "0.22.0")
+            self.assertEqual(body["validator_version"], "0.24.0")
             self.assertEqual(body["open_flags"], [])
             self.assertEqual(
                 body["candidates"]["A"],
@@ -42,7 +42,19 @@ class PresentTest(unittest.TestCase):
             sheet_text = pathlib.Path(sheet).read_text(
                 encoding="utf-8")
             self.assertIn("Open defect flags: none", sheet_text)
-            self.assertIn("16px", sheet_text)
+            for size in (64, 32, 16):
+                self.assertIn(f'width="{size}"', sheet_text)
+            self.assertIn("A one-colour at 16px", sheet_text)
+
+    def test_one_colour_flattens_paint_and_keeps_knockout(self):
+        flat = present_tool.one_colour_svg(
+            '<g fill="#c62828" stroke="rgb(1,2,3)">'
+            '<path style="fill:teal" stroke="none"/>'
+            '<path fill="#ffffff"/><path fill="url(#g)"/></g>')
+        self.assertEqual(
+            flat, '<g fill="#000000" stroke="#000000">'
+            '<path style="fill:#000000" stroke="none"/>'
+            '<path fill="#ffffff"/><path fill="url(#g)"/></g>')
 
     def test_present_refuses_failing_ledger(self):
         events = [e for e in fixture.full_events()

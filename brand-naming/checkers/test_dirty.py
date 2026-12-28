@@ -17,6 +17,24 @@ class DirtyTest(unittest.TestCase):
         cells = {"en": {"badword": 2}}
         self.assertEqual(check("Badword", cells)["verdict"], "kill-review")
 
+    def test_uncovered_script_is_unknown_not_clean(self):
+        result = check("نور")
+        self.assertEqual(result["verdict"], "unknown")
+        self.assertEqual(result["scripts_without_list"], ["ARABIC"])
+
+    def test_franco_digits_are_letters(self):
+        cells = {"ar-latn": {"3ars": 2}}
+        self.assertEqual(check("3ars", cells)["verdict"], "kill-review")
+        self.assertEqual(check("Ars", cells)["verdict"], "no-hit")
+
+    def test_regulated_term_only_flags(self):
+        self.assertEqual(check("BankFlow")["verdict"], "flag")
+        self.assertEqual(check("بنك النور")["verdict"], "flag")
+        self.assertEqual(check("Secure")["verdict"], "no-hit")
+
+    def test_empty_cells_reported(self):
+        self.assertIn("political", check("Erraseal")["empty_cells"])
+
     def test_sureness_zero_ignored(self):
         cells = {"en": {"adult": 0}}
         self.assertEqual(check("Adult", cells)["verdict"], "no-hit")

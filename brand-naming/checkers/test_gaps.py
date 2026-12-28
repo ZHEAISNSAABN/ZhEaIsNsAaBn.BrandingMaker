@@ -26,6 +26,15 @@ class TestGaps(unittest.TestCase):
         with self.assertRaises(ValueError):
             clocks.docket("unknown", "2026-01-01", 6, "2026-02-01")
 
+    def test_months_are_calendar_months(self):
+        self.assertEqual(
+            clocks.paris_priority("2026-09-01", "2026-10-01")["priority_deadline_approx"],
+            "2027-03-01")
+        self.assertEqual(
+            clocks.docket("filing", "2026-01-31", 1, "2026-02-01")["due"], "2026-02-28")
+        self.assertEqual(
+            clocks.docket("filing", "2026-12-15", 12, "2027-01-01")["due"], "2027-12-15")
+
     def test_arabic_normalize(self):
         self.assertEqual(arabic.normalize_ar("أحمد"), "احمد")
         self.assertEqual(arabic.normalize_ar("مدرسة"), "مدرسه")

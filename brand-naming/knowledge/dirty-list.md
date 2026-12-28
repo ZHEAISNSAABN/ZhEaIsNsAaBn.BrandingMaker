@@ -11,8 +11,12 @@ Stale cell (past re-verify date) downgrades to unknown.
 - ar-latn profanity/slang: source pending audit (cuss ar-latn),
   re-verify 2027-06-22. Egyptian dialect: no maintained lexicon
   verified 2026-12-22, status unknown, native check required.
-- sacred/political per jurisdiction: authored cell, empty v0.1.
-- regulated/claim words: authored cell, empty v0.1.
+- regulated, claim, sacred: authored seed v0.2 (2026-12-28) in
+  knowledge/flag-terms.json, en + ar. Flag only, never a kill. Provisional authored seed, native-speaker review required before clearance claim. Not a legal
+  list; provisional until a native speaker and local counsel review it.
+- political per jurisdiction: empty. The checker reports it in empty_cells.
+- Arabic script profanity: no list vendored. The checker returns "unknown"
+  for Arabic-script names, never "no-hit".
 - competitor roots: per-case cell, built in field audit.
 
 ## Seed audit 2026-12-22
