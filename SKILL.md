@@ -1,11 +1,12 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.11
+version: 0.1.12
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
 Given repo URL as skill: do not improvise sequencing.
+0 Start the run before anything else: `python3 logo-maker/tools/run.py start` (`python` on Windows) in the working folder. Quick first ideas asked for: `--mode sketch` (short brief the user approves, three labelled sketches, no kit). Anything else: the capability flags for the real pipeline. Unclear which: ask in plain text. Never skip the start because the pipeline looks long; sketch mode is the short route. With the plugin's hooks, pickers, delivery and logo drawing stay blocked until this is done; without hooks, follow the same order yourself and say enforcement none.
 1 Combined capability preflight rooms search network AI generation human testing. Missing capability: STOP and ask Approver; provisional only after Approver explicit acceptance recorded, never self-granted.
 2 Naming: read brand-naming/SKILL.md run full pipeline, validator pass, Hassan/Approver picks name.
 3 Handoff gate artifact required before logo: approved name, meaning hierarchy, knockout status, forbidden meanings, pronunciation, descriptor. Provisional handoff: concept exploration allowed, kit packaging blocked.
@@ -30,7 +31,7 @@ Visual picks show the marks first: sheet/images before the picker, options refer
 Dependency update: stale SearchUnsearchable dependency must be announced loudly and user asked approve update before continuing; refusal means named provisional or stop, never silent old version.
 
 Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
-Enforcement limits: the hook covers the logo run that run.py started, on hosts with hooks. The naming validator runs when run.py start gets --naming <run.json>, or by hand: `python3 brand-naming/checkers/run_validator.py <run.json>`. The ledger is written by the model: the validator checks that it is consistent and opens the artifacts it binds, it cannot prove who wrote an entry.
+Enforcement limits: the hook arms when this skill is loaded (Skill tool or slash command) and covers the session until run.py start, then the run, on hosts with hooks. Drawing is recognised from SVG text, image file names and image tools, so a script that draws can be missed. The naming validator runs when run.py start gets --naming <run.json>, or by hand: `python3 brand-naming/checkers/run_validator.py <run.json>`. The ledger is written by the model: the validator checks that it is consistent and opens the artifacts it binds, it cannot prove who wrote an entry.
 
 Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
 

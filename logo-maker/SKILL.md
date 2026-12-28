@@ -1,18 +1,20 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.25.0
+version: 0.26.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.25)
+## Consumer entrypoint (read first, v0.26)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags, --ledger) creates .branding-run/state.json
    and picks concept/full mode; `run.py card` prints only the
    current stage card (cards/<stage>.md), `run.py submit`
    computes stage evidence and advances, `run.py report`
-   writes disclosure. Read this file, the current card, and
+   writes disclosure. Quick first ideas use `start --mode
+   sketch`: approved short brief, three sketches, one labelled
+   sheet, never a candidate, never a kit. Read this file, the current card, and
    modules/09; SPEC.md is the reference the cards point into.
    The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
 2. Run capability preflight (module 09) and record it in the run ledger
@@ -329,3 +331,7 @@ script, parent_log branch inheritance, robots fail-closed
 named gaps, missing provisional ledger fails unless
 --allow-missing declares none. Expected version 2.3.9.
 See SPEC v0.25.
+v0.26: no silent skip - loading the skill arms the hook, drawing
+waits for the signed brief, a new start cannot replace an active
+run, `run.py stop` asks the user, and sketch mode is the short
+labelled route. See SPEC v0.26.
