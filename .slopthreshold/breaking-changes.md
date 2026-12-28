@@ -1,5 +1,13 @@
 # Breaking changes
 
+## logo-maker 0.27.0 (2026-12-28)
+
+- SearchUnsearchable 2.3.9 round logs are stale; expected 2.4.0.
+- A logo round log must declare mode full before the first
+  query; undeclared/skip/light or lowered-without-reason blocks.
+- Validator version is 0.27.0: receipts written by 0.25.0 must
+  be re-made with present.py.
+
 ## 0.1.12 / logo-maker 0.26.0 (2026-12-28)
 
 - Loading the skill arms the hook: pickers, delivery and logo drawing
