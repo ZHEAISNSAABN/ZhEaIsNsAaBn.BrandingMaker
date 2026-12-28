@@ -1117,3 +1117,31 @@ because the hook slept until run.py created a run.
 - Limits: the check reads tool names and text. A script that draws
   without naming an image file is missed, the approval words are
   typed by the model, and hosts without hooks enforce nothing.
+
+## v0.27 amendment - SearchUnsearchable 2.4.0 adoption (2026-12-28)
+
+Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
+
+- Expected SearchUnsearchable version 2.4.0 (Prod 0445519a);
+  a round log may raise the floor, never lower it. A 2.3.9
+  attestation now reads stale.
+- Trigger mode is declared first: `round_log.py event mode
+  full` starts the log and arms the search hooks (WebSearch
+  denied until a mode is declared; stuffed queries denied in
+  every mode, skip included). A logo design round is full
+  mode: undeclared, skip, or light mode, a bad mode value, a
+  mode lowered without a recorded reason, or a query before
+  the mode event blocks as provisional. Latest mode wins.
+  Upstream only shows undeclared; the logo floor is stricter
+  because the diagnostic artifact backs a design decision.
+- Before each layer/category, declare it
+  (`event category "<name>" --category "<name>" --depth N`)
+  so the recorder stamps searches that follow. Hooks see only
+  WebSearch/WebFetch; shell/connector searches are logged by
+  hand and stay model-typed evidence.
+- Enforcement hook is declared only after a signed event is
+  seen; hook declared with no signed event blocks. Signature
+  presence only is checked here, as in v0.25.
+- Claimed mode, mode_history, and mode_problems are
+  recomputed; disagreement blocks. Validator version is
+  0.27.0: receipts written by 0.25.0 must be re-made.

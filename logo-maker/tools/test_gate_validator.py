@@ -44,7 +44,8 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.3.9 round_log format: type query/page/
+# Real SearchUnsearchable 2.4.0 round_log format: mode full
+# declared first (arms hooks), then attestation;: type query/page/
 # event, kind is a subfield, every event seq/at/depth and the one
 # generated invocation_id for the whole log, queries carry
 # results + executed_at execution evidence, timestamps sequential
@@ -72,10 +73,12 @@ def round_log_entries():
         entries.append(entry)
         return entry
 
+    add({"type": "event", "kind": "mode", "mode": "full",
+         "message": "full"})
     add({"type": "event", "kind": "attestation",
-         "skill_version": "2.3.9", "expected_version": "2.3.9",
+         "skill_version": "2.4.0", "expected_version": "2.4.0",
          "audience": "ai_consumer", "enforcement": "hook",
-         "message": "loaded 2.3.9"})
+         "message": "loaded 2.4.0"})
     add({"type": "event", "kind": "sections_read",
          "sections": ["trigger_modes", "presentation_contract",
                       "phase_0", "phase_1", "phase_2", "phase_3",
@@ -145,7 +148,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.25.0",
+    "decision": "select-finalist", "validator_version": "0.27.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -161,7 +164,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.25.0",
+    "decision": "select-finalist", "validator_version": "0.27.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -1639,7 +1642,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.25.0",
+                "validator_version": "0.27.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1689,7 +1692,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.25.0",
+                "validator_version": "0.27.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -1811,7 +1814,7 @@ class GateValidatorTest(unittest.TestCase):
                     e["skill_version"] = "2.3.6"
                     e["expected_version"] = "2.3.6"
         problems = self._round_log_variant(mutate, "rl-stale239.jsonl")
-        self.assertTrue(any("stale below" in p and "2.3.9" in p
+        self.assertTrue(any("stale below" in p and "2.4.0" in p
                             for p in problems), problems)
 
     def test_browser_load_supported_ceiling_no_extract_script(self):
@@ -1864,6 +1867,62 @@ class GateValidatorTest(unittest.TestCase):
                     break
         problems = self._round_log_variant(mutate, "rl-depth5.jsonl")
         self.assertTrue(any("depth_override" in p
+                            for p in problems), problems)
+
+    # --- v0.27 SearchUnsearchable 2.4.0 mode/arm adoption ---
+    def test_undeclared_mode_blocks(self):
+        def mutate(entries):
+            entries[:] = [e for e in entries
+                          if e.get("kind") != "mode"]
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+        problems = self._round_log_variant(mutate, "rl-nomode.jsonl")
+        self.assertTrue(any("mode_problems" in p
+                            and "undeclared" in p
+                            for p in problems), problems)
+
+    def test_light_mode_blocks_design_round(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "mode":
+                    e["mode"] = "light"
+                    e["message"] = "light"
+        problems = self._round_log_variant(mutate, "rl-light.jsonl")
+        self.assertTrue(any("mode_problems" in p
+                            for p in problems), problems)
+
+    def test_mode_lowered_without_reason_blocks(self):
+        def mutate(entries):
+            entries.append({
+                "type": "event", "kind": "mode", "mode": "light",
+                "message": "light",
+                "invocation_id": "inv-rl-round-1",
+                "at": entries[-1]["at"], "depth": 1})
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+        problems = self._round_log_variant(mutate, "rl-lowered.jsonl")
+        self.assertTrue(any("lowered" in p
+                            for p in problems), problems)
+
+    def test_mode_after_first_query_blocks(self):
+        def mutate(entries):
+            mode = [e for e in entries if e.get("kind") == "mode"][0]
+            entries.remove(mode)
+            entries.append(mode)
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+        problems = self._round_log_variant(mutate, "rl-latemode.jsonl")
+        self.assertTrue(any("after the first query" in p
+                            for p in problems), problems)
+
+    def test_hook_declared_without_signed_event_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                e.pop("sig", None)
+                if e.get("source") == "hook_recorder":
+                    e["source"] = "typed"
+        problems = self._round_log_variant(mutate, "rl-nosig.jsonl")
+        self.assertTrue(any("no signed" in p
                             for p in problems), problems)
 
     # --- Claude review fixes on PR #103 (distinct evidence) ---
@@ -1997,7 +2056,7 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.25.0" in p
+                            or "validator 0.27.0" in p
                             for p in problems), problems)
 
 

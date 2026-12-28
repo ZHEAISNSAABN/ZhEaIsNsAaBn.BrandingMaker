@@ -1,5 +1,15 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.27: SearchUnsearchable 2.4.0 adoption (Prod 0445519a).
+Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
+A logo design round declares mode full (round_log.py event mode
+full) before the first query; undeclared, skip, or light mode,
+a bad mode value, a mode lowered without a reason, or a query
+before the mode event blocks as provisional. Claimed mode,
+mode_history, and mode_problems are recomputed. Expected
+version is 2.4.0 or newer; the log may raise the floor, never
+lower it.
+
 v0.25: SearchUnsearchable 2.3.9 adoption (Prod b31b0bf6).
 Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine.
 Hook enforcement requires recorder-signed query and host-page
@@ -253,7 +263,7 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.25.0"
+VALIDATOR_VERSION = "0.27.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -1916,7 +1926,7 @@ CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
                  "phase_1", "phase_2", "phase_3", "phase_4",
                  "phase_5", "provisional_ledger",
                  "merged_intake_extraction")
-EXPECTED_SEARCH_VERSION = "2.3.9"
+EXPECTED_SEARCH_VERSION = "2.4.0"
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
 
@@ -2155,10 +2165,78 @@ def _signed(entry):
         and bool(str(entry.get("sig") or "").strip())
 
 
+SEARCH_MODES = ("skip", "light", "full")
+
+
+def _mode_value(entry):
+    return str(entry.get("mode") or entry.get("message")
+               or "").strip().lower()
+
+
+def _mode_step(entry, index, first_query, history):
+    """One mode event: (mode or None, issues)."""
+    mode = _mode_value(entry)
+    if mode not in SEARCH_MODES:
+        return None, [f"mode {mode!r} is not skip, light, or full"]
+    issues = []
+    if history and SEARCH_MODES.index(mode) < \
+            SEARCH_MODES.index(history[-1]) and not str(
+                entry.get("reason") or "").strip():
+        issues.append(f"mode lowered from {history[-1]} to "
+                      f"{mode} without a reason")
+    if first_query is not None and index > first_query \
+            and not history:
+        issues.append(
+            "mode declared after the first query (mode arms "
+            "the round: declare mode full before searching)")
+    return mode, issues
+
+
+def _rl_mode(typed, problems):
+    """2.4.0 trigger mode: declared first, arms the hooks.
+
+    Mirrors upstream mode_evidence (latest wins, bad value and
+    lowered-without-reason are problems), plus the logo floor:
+    a design round is full mode declared before searching, so
+    undeclared/skip/light or a query before the mode event is
+    provisional here even though upstream only shows undeclared.
+    """
+    history, issues = [], []
+    first_query = next((i for i, (_e, t, _k) in enumerate(typed)
+                        if t == "query"), None)
+    for index, (entry, entry_type, kind) in enumerate(typed):
+        if entry_type != "event" or kind != "mode":
+            continue
+        mode, step = _mode_step(entry, index, first_query, history)
+        issues.extend(step)
+        if mode:
+            history.append(mode)
+    mode = history[-1] if history else "undeclared"
+    if mode != "full":
+        issues.append(
+            f"mode {mode} is not full (a logo design round "
+            "declares mode full before searching; skip/light/"
+            "undeclared stays provisional)")
+    if issues:
+        problems.append(
+            "round_log mode_problems floor: " + "; ".join(issues)
+            + " (Search mode arms the round: mode full is "
+            "declared before searching, a lowered mode needs a "
+            "reason, and enforcement hook is declared only "
+            "after a signed event is seen)")
+    return mode, history, issues
+
 def _rl_hook_evidence(typed, enforcement, problems):
     """2.3.9 hook_evidence_source: hook mode signs evidence."""
     if enforcement != "hook":
         return []
+    if not any(_signed(entry) for entry, _t, _k in typed):
+        issues = ["enforcement hook declared but no signed "
+                  "event seen (declare hook only after a "
+                  "recorder-signed event)"]
+        problems.append(
+            "round_log hook_evidence_source floor: " + issues[0])
+        return issues
     issues = [
         f"event {index} {entry_type} unsigned in hook mode"
         for index, (entry, entry_type, _k) in enumerate(typed, 1)
@@ -2200,7 +2278,7 @@ def _rl_parent_log(typed, problems, file_issues=()):
 
 def _check_round_log_236(entries, counts, pages_opened, problems,
                          log_dir=".", base_dir="."):
-    """SearchUnsearchable 2.3.9 floors recomputed from round_log."""
+    """SearchUnsearchable 2.4.0 floors recomputed from round_log."""
     typed = _rl_typed(entries)
     parent_layers, parent_file_issues = _parent_layers(
         typed, log_dir, base_dir)
@@ -2217,6 +2295,7 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
     missing = _rl_scripts(typed, problems)
     loaded, expected, stale, attest_bad, enforcement = \
         _rl_attestation(typed, problems)
+    mode, mode_history, mode_issues = _rl_mode(typed, problems)
     hook_issues = _rl_hook_evidence(typed, enforcement, problems)
     parent_issues = _rl_parent_log(
         typed, problems, parent_file_issues)
@@ -2233,7 +2312,7 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
         typed, problems, audience)
     provisional = bool(evidence_provisional or audience_issues
                        or presentation_issues or hook_issues
-                       or parent_issues)
+                       or parent_issues or mode_issues)
     _rl_claimed(counts, {
         "logged_queries": logged,
         "executed_queries": executed,
@@ -2265,6 +2344,9 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
         "uniform_spacing_dodge": any(
             "uniform_spacing_dodge" in p for p in problems),
         "hook_evidence_problems": hook_issues,
+        "mode": mode,
+        "mode_history": mode_history,
+        "mode_problems": mode_issues,
         "parent_log_problems": parent_issues,
     }, problems)
 
@@ -2822,15 +2904,22 @@ def _computed_diagnostic(events, base_dir):
     _aud, _present, _status, _opt, audience_issues = \
         _rl_audience(typed, evidence_provisional, sink,
                      page_ceiling)
-    presentation_issues = _rl_presentation(
-        typed, sink, _aud)
-    hook_issues = _rl_hook_evidence(typed, enforcement, sink)
-    parent_issues = _rl_parent_log(
-        typed, sink, parent_file_issues)
+    extra = _diagnostic_extra_issues(
+        typed, sink, _aud, enforcement, parent_file_issues)
     provisional = bool(evidence_provisional or audience_issues
-                       or presentation_issues or hook_issues
-                       or parent_issues)
+                       or extra)
     return ("provisional" if provisional else "evidenced"), batch
+
+
+def _diagnostic_extra_issues(typed, sink, audience, enforcement,
+                             parent_file_issues):
+    lists = [
+        _rl_presentation(typed, sink, audience),
+        _rl_hook_evidence(typed, enforcement, sink),
+        _rl_mode(typed, sink)[2],
+        _rl_parent_log(typed, sink, parent_file_issues),
+    ]
+    return [issue for items in lists for issue in items]
 
 
 def _computed_blind(event, events):
