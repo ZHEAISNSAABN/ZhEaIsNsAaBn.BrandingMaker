@@ -28,11 +28,11 @@ fingerprints:
   rule_id: LP1
   file: hooks/enforcement_hook.py
   reason: 'LP1 accepted: shell capability is the enforcement hook running the bundled validator; no other command is executed'
-- hash: sha256:cae8d3b312e95f10af1f7bf34debcecac7ec1495b16bd0dab2221dd183b6c12e
+- hash: sha256:ba7f6b99a45cb1227a3012e2f7b6a887c187863380050c3d09b034f23dfdbfb0
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:bbaf95a7481c5241310bb40054c09a49f16036ee18ae6b633d4150ddc6dd761d
+- hash: sha256:24286e847cf58db9290375f4e89ab91c9541f553d6dfc7ed45158fa3806cd78a
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -40,7 +40,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:0b4003c453965f0756d0f333867e17c723983bacf26899bb4b852c3fc0b98724
+- hash: sha256:dab79012327cedb6cbcf615a720df28c14327087c62736b1038d1ea069f00b72
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'

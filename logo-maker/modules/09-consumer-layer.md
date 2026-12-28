@@ -471,3 +471,15 @@ The run is owned by code: run.py creates the state, hooks read the stage from th
   condition for leaving `judges`; without it the report says so.
 - The ledger is written by the model. Hashes show that a bound file
   changed; they do not prove who wrote an entry.
+
+## v0.25 SearchUnsearchable 2.3.9 shapes
+
+Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. Fetch Prod 2.3.9 (b31b0bf6). In hook mode do
+not type query/page evidence: the recorder signs it
+(source hook_recorder, sig); declare enforcement hook only
+after seeing a signed event. Page method extract_page,
+host_fetch, or browser_load; host pages cap at supported.
+Depth N needs N categories, N pages, N-2 relations, a query
+per layer, depth_override above 4. Branch logs carry
+parent_log or stay provisional. Robots failures are blocked
+gaps. Ledger check without a ledger needs --allow-missing.

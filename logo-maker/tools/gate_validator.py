@@ -1,5 +1,22 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.25: SearchUnsearchable 2.3.9 adoption (Prod b31b0bf6).
+Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared.
+Hook enforcement requires recorder-signed query and host-page
+events (source hook_recorder plus sig); unsigned or typed
+duplicates block as hook_evidence_source, and pre-2.3.9 unsigned
+hook rounds read provisional, never back-signed. browser_load
+pages need no extract_page and cap at supported like host_fetch.
+Computed depth scales: depth N needs N categories, N opened
+pages, N-2 relations, an executed query at every layer, and a
+recorded depth_override above 4. vocabulary_orbit never requires
+phonetic_orbit. A branch log referencing parent_log without
+inherited attestation/sections/audience is provisional. Robots
+failures are named blocked gaps; a missing provisional ledger
+fails the spend/spec-lock check unless --allow-missing declares
+no provisional claims. Expected version is 2.3.9 or newer; the
+log may raise the floor, never lower it.
+
 v0.22: SearchUnsearchable 2.3.6 adoption (Prod f7f10983).
 Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
 The round-log invocation_id is one generated id per log file,
@@ -1615,7 +1632,16 @@ def _rl_invocation(typed, problems):
     return (ids[0] if len(ids) == 1 else ""), ids, issues
 
 
-PAGE_METHODS = ("extract_page", "host_fetch")
+PAGE_METHODS = ("extract_page", "host_fetch", "browser_load")
+HOST_PAGE_METHODS = ("host_fetch", "browser_load")
+
+
+def _page_opened(entry):
+    return str(entry.get("status") or "opened").lower() == "opened"
+
+
+def _page_method(entry):
+    return str(entry.get("method") or "")
 
 
 def _rl_page_methods(typed, problems):
@@ -1623,7 +1649,7 @@ def _rl_page_methods(typed, problems):
     pages = [e for e, t, _k in typed if t == "page"]
     issues = [
         f"page {i} method {e.get('method')!r} is not "
-        "extract_page or host_fetch"
+        "extract_page, host_fetch, or browser_load"
         for i, e in enumerate(pages, start=1)
         if e.get("method")
         and str(e["method"]) not in PAGE_METHODS]
@@ -1632,27 +1658,52 @@ def _rl_page_methods(typed, problems):
             "round_log page_method_labelled floor: "
             + "; ".join(issues)
             + " (page method is extract_page or host_fetch)")
-    opened = [e for e in pages
-              if str(e.get("status") or "opened").lower()
-              == "opened"]
+    opened = [e for e in pages if _page_opened(e)]
     host_fetch = sum(1 for e in opened
-                     if str(e.get("method") or "") == "host_fetch")
+                     if _page_method(e) == "host_fetch")
+    host_pages = sum(1 for e in opened
+                     if _page_method(e) in HOST_PAGE_METHODS)
     ceiling = ("supported" if opened
-               and host_fetch == len(opened) else "verified")
+               and host_pages == len(opened) else "verified")
     return host_fetch, ceiling, issues
 
 
 def _rl_computed_depth(executed, categories, pages_opened, relations):
+    """Scaled depth (2.3.8): depth N needs N categories, N pages,
+    and N-2 relations (depth 8: 8/8/6)."""
     if not executed and not pages_opened:
         return 0
     depth = 1
-    if categories >= 2 and pages_opened >= 2:
-        depth = 2
-    if categories >= 3 and pages_opened >= 3 and relations >= 1:
-        depth = 3
-    if categories >= 4 and pages_opened >= 4 and relations >= 2:
-        depth = 4
+    while (categories >= depth + 1 and pages_opened >= depth + 1
+           and relations >= max(0, depth - 1)):
+        depth += 1
     return depth
+
+
+def _depth_problems(typed, asserted, computed, problems):
+    if asserted > computed:
+        problems.append(
+            f"round_log asserted search depth {asserted} above "
+            f"computed depth {computed} (computed depth evidence: "
+            "depth N needs N categories, N opened pages, N-2 "
+            "relations; asserted above computed is provisional "
+            "and blocks)")
+    layers = {e["depth"] for e, t, _k in typed if t == "query"
+              and isinstance(e.get("depth"), int)}
+    missing_layers = [n for n in range(1, asserted + 1)
+                      if n not in layers]
+    if asserted > 1 and missing_layers:
+        problems.append(
+            "round_log depth layers without an executed query: "
+            + ", ".join(str(n) for n in missing_layers)
+            + " (every layer 1..asserted needs its own query)")
+    if asserted > 4 and not any(
+            k == "depth_override" for _e, t, k in typed
+            if t == "event"):
+        problems.append(
+            f"round_log asserted depth {asserted} above soft cap "
+            "4 without a recorded depth_override event (warning "
+            "plus explicit go-ahead, or provisional)")
 
 
 def _rl_depth(typed, executed, pages_opened, counts, problems):
@@ -1669,36 +1720,30 @@ def _rl_depth(typed, executed, pages_opened, counts, problems):
     claimed = counts.get("asserted_depth")
     if isinstance(claimed, int) and claimed > asserted:
         asserted = claimed
-    if asserted > computed:
-        problems.append(
-            f"round_log asserted search depth {asserted} above "
-            f"computed depth {computed} (computed depth evidence: "
-            "depth derives from category/page/relation evidence; "
-            "asserted above computed is provisional and blocks)")
+    _depth_problems(typed, asserted, computed, problems)
     return asserted, computed
 
 
-def _rl_scripts(typed, problems):
+def _required_scripts(typed):
     queries = [e for e, t, _k in typed if t == "query"]
     pages = [e for e, t, _k in typed if t == "page"]
-    required = []
-    if queries:
-        required.extend(["query_intake", "round_log"])
-    if any(str(p.get("status") or "opened").lower() == "opened"
-           and str(p.get("method") or "extract_page")
-           != "host_fetch" for p in pages):
-        # host_fetch pages are host evidence at supported
-        # ceiling; they do not require extract_page (2.3.6).
+    required = ["query_intake", "round_log"] if queries else []
+    if any(_page_opened(p) and (_page_method(p) or "extract_page")
+           not in HOST_PAGE_METHODS for p in pages):
         required.append("extract_page")
     blob = " ".join(str(e.get(f, "")) for e, _t, _k in typed
                     for f in ("message", "category", "query")).lower()
-    if "orbit" in blob or "phonetic" in blob:
+    if "phonetic" in blob:  # vocabulary_orbit is not name work
         required.append("phonetic_orbit")
-    if "axis pack" in blob or "axis_pack" in blob \
-            or "mode full" in blob:
+    if any(term in blob for term in
+           ("axis pack", "axis_pack", "mode full")):
         required.append("axis_pack_check")
     if any(k == "provisional" for _e, t, k in typed if t == "event"):
         required.append("provisional_ledger")
+    return required
+
+
+def _evidenced_scripts(typed):
     evidenced = ["round_log"] if typed else []
     for entry, _t, kind in typed:
         if kind != "script":
@@ -1709,7 +1754,13 @@ def _rl_scripts(typed, problems):
             if name.strip() else ""
         if name and name not in evidenced:
             evidenced.append(name)
-    missing = [name for name in required if name not in evidenced]
+    return evidenced
+
+
+def _rl_scripts(typed, problems):
+    evidenced = _evidenced_scripts(typed)
+    missing = [name for name in _required_scripts(typed)
+               if name not in evidenced]
     if missing:
         problems.append(
             "round_log missing_scripts: " + ", ".join(missing)
@@ -1767,7 +1818,7 @@ CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
                  "phase_1", "phase_2", "phase_3", "phase_4",
                  "phase_5", "provisional_ledger",
                  "merged_intake_extraction")
-EXPECTED_SEARCH_VERSION = "2.3.6"
+EXPECTED_SEARCH_VERSION = "2.3.9"
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
 
@@ -1993,8 +2044,62 @@ def _evidence_provisional(typed, batch, missing, executed, logged,
                        if t == "event"))
 
 
+def _needs_signature(entry, entry_type):
+    return entry_type == "query" or (
+        entry_type == "page" and str(entry.get("method") or "")
+        in HOST_PAGE_METHODS)
+
+
+def _signed(entry):
+    return str(entry.get("source") or "") == "hook_recorder" \
+        and bool(str(entry.get("sig") or "").strip())
+
+
+def _rl_hook_evidence(typed, enforcement, problems):
+    """2.3.9 hook_evidence_source: hook mode signs evidence."""
+    if enforcement != "hook":
+        return []
+    issues = [
+        f"event {index} {entry_type} unsigned in hook mode"
+        for index, (entry, entry_type, _k) in enumerate(typed, 1)
+        if _needs_signature(entry, entry_type)
+        and not _signed(entry)]
+    if issues:
+        problems.append(
+            "round_log hook_evidence_source floor: "
+            + "; ".join(issues[:6])
+            + " (hook mode requires recorder-signed events, "
+            "source hook_recorder plus sig; typed duplicates and "
+            "pre-2.3.9 unsigned hook rounds are provisional, "
+            "never back-signed)")
+    return issues
+
+
+def _rl_parent_log(typed, problems):
+    """2.3.8 branch logs inherit parent events by reference."""
+    refs = [str(e.get("parent_log")) for e, _t, _k in typed
+            if e.get("parent_log")]
+    if not refs:
+        return []
+    kinds = {k for _e, t, k in typed if t == "event"}
+    missing = [k for k in ("attestation", "sections_read")
+               if k not in kinds]
+    if not _declared_audience(typed):
+        missing.append("audience")
+    issues = []
+    if missing:
+        issues.append(
+            "branch log references parent_log but inherited "
+            + ", ".join(missing) + " not present in this log")
+        problems.append(
+            "round_log parent_log_problems: " + issues[0]
+            + " (check with the parent log or the branch round "
+            "is provisional)")
+    return issues
+
+
 def _check_round_log_236(entries, counts, pages_opened, problems):
-    """SearchUnsearchable 2.3.6 floors recomputed from round_log."""
+    """SearchUnsearchable 2.3.9 floors recomputed from round_log."""
     typed = _rl_typed(entries)
     _rl_integrity(typed, problems)
     logged, executed = _rl_execution(typed, problems)
@@ -2008,6 +2113,8 @@ def _check_round_log_236(entries, counts, pages_opened, problems):
     missing = _rl_scripts(typed, problems)
     loaded, expected, stale, attest_bad, enforcement = \
         _rl_attestation(typed, problems)
+    hook_issues = _rl_hook_evidence(typed, enforcement, problems)
+    parent_issues = _rl_parent_log(typed, problems)
     with_intake, intake_issues = _rl_intake(typed, problems)
     sections_read, sections_unread = _rl_sections(typed, problems)
     evidence_provisional = _evidence_provisional(
@@ -2020,7 +2127,8 @@ def _check_round_log_236(entries, counts, pages_opened, problems):
     presentation_issues = _rl_presentation(
         typed, problems, audience)
     provisional = bool(evidence_provisional or audience_issues
-                       or presentation_issues)
+                       or presentation_issues or hook_issues
+                       or parent_issues)
     _rl_claimed(counts, {
         "logged_queries": logged,
         "executed_queries": executed,
@@ -2051,6 +2159,8 @@ def _check_round_log_236(entries, counts, pages_opened, problems):
         "page_method_problems": page_issues,
         "uniform_spacing_dodge": any(
             "uniform_spacing_dodge" in p for p in problems),
+        "hook_evidence_problems": hook_issues,
+        "parent_log_problems": parent_issues,
     }, problems)
 
 
@@ -2592,8 +2702,11 @@ def _computed_diagnostic(events, base_dir):
                      page_ceiling)
     presentation_issues = _rl_presentation(
         typed, sink, _aud)
+    hook_issues = _rl_hook_evidence(typed, enforcement, sink)
+    parent_issues = _rl_parent_log(typed, sink)
     provisional = bool(evidence_provisional or audience_issues
-                       or presentation_issues)
+                       or presentation_issues or hook_issues
+                       or parent_issues)
     return ("provisional" if provisional else "evidenced"), batch
 
 

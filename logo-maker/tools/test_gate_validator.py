@@ -44,7 +44,7 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.3.6 round_log format: type query/page/
+# Real SearchUnsearchable 2.3.9 round_log format: type query/page/
 # event, kind is a subfield, every event seq/at/depth and the one
 # generated invocation_id for the whole log, queries carry
 # results + executed_at execution evidence, timestamps sequential
@@ -73,9 +73,9 @@ def round_log_entries():
         return entry
 
     add({"type": "event", "kind": "attestation",
-         "skill_version": "2.3.6", "expected_version": "2.3.6",
+         "skill_version": "2.3.9", "expected_version": "2.3.9",
          "audience": "ai_consumer", "enforcement": "hook",
-         "message": "loaded 2.3.6"})
+         "message": "loaded 2.3.9"})
     add({"type": "event", "kind": "sections_read",
          "sections": ["trigger_modes", "presentation_contract",
                       "phase_0", "phase_1", "phase_2", "phase_3",
@@ -92,7 +92,8 @@ def round_log_entries():
              "kind": "chart" if i % 2 else "text", "words": 3,
              "category": "letterform" if i % 2 else "emblem",
              "results": 9, "executed_at": at,
-             "intake_gate": "passed"})
+             "intake_gate": "passed",
+             "source": "hook_recorder", "sig": "sig-fixture"})
     for i in range(9):
         add({"type": "page", "url": f"https://example.invalid/{i}",
              "status": "opened", "method": "extract_page"})
@@ -1731,6 +1732,8 @@ class GateValidatorTest(unittest.TestCase):
                 pass
             if e["type"] == "page" and e.get("status") == "opened":
                 e["method"] = "host_fetch"
+                e["source"] = "hook_recorder"
+                e["sig"] = "sig-fixture"
             if e.get("kind") == "human_summary":
                 e["conclusions_status"] = "verified"
                 e["message"] = "Logo types mapped."
@@ -1747,6 +1750,8 @@ class GateValidatorTest(unittest.TestCase):
             if entry["type"] == "page" \
                     and entry.get("status") == "opened":
                 entry["method"] = "host_fetch"
+                entry["source"] = "hook_recorder"
+                entry["sig"] = "sig-fixture"
         problems = self._with_round_log(
             "round-log-hostfetch-noscript.jsonl", entries)
         self.assertFalse(any("missing_scripts" in p
@@ -1777,6 +1782,89 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "search_diagnostic")["round_log"] = \
             round_log_artifact("round-log-alias.jsonl", entries)
         self.assertEqual(validate(rechain(events)), [])
+
+    # --- v0.25 SearchUnsearchable 2.3.9 adoption ---
+    def test_unsigned_hook_query_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e.pop("sig", None)
+                    break
+        problems = self._round_log_variant(mutate, "rl-unsigned.jsonl")
+        self.assertTrue(any("hook_evidence_source" in p
+                            for p in problems), problems)
+
+    def test_typed_duplicate_in_hook_mode_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e["source"] = "typed"
+                    break
+        problems = self._round_log_variant(mutate, "rl-typed.jsonl")
+        self.assertTrue(any("hook_evidence_source" in p
+                            for p in problems), problems)
+
+    def test_stale_236_below_239_floor_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "attestation":
+                    e["skill_version"] = "2.3.6"
+                    e["expected_version"] = "2.3.6"
+        problems = self._round_log_variant(mutate, "rl-stale239.jsonl")
+        self.assertTrue(any("stale below" in p and "2.3.9" in p
+                            for p in problems), problems)
+
+    def test_browser_load_supported_ceiling_no_extract_script(self):
+        entries = [e for e in round_log_entries()
+                   if e.get("script") != "extract_page"]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+            if entry["type"] == "page" \
+                    and entry.get("status") == "opened":
+                entry["method"] = "browser_load"
+                entry["source"] = "hook_recorder"
+                entry["sig"] = "sig-fixture"
+        problems = self._with_round_log(
+            "round-log-browserload.jsonl", entries)
+        self.assertFalse(any("missing_scripts" in p
+                             or "page_method" in p
+                             for p in problems), problems)
+
+    def test_vocabulary_orbit_needs_no_phonetic_script(self):
+        def mutate(entries):
+            entries.append({
+                "type": "event", "kind": "vocabulary_orbit",
+                "message": "vocabulary orbit synonyms tried"})
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+                entry.setdefault("invocation_id", "inv-rl-round-1")
+                entry.setdefault("at", entries[-2]["at"])
+                entry.setdefault("depth", 1)
+        problems = self._round_log_variant(mutate, "rl-vocab.jsonl")
+        self.assertFalse(any("phonetic_orbit" in p
+                             for p in problems), problems)
+
+    def test_branch_log_parent_ref_without_parent_events_blocks(self):
+        def mutate(entries):
+            entries[:] = [e for e in entries
+                          if e.get("kind") not in
+                          ("attestation", "sections_read")]
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+                entry["parent_log"] = "parent.jsonl"
+        problems = self._round_log_variant(mutate, "rl-branch.jsonl")
+        self.assertTrue(any("parent_log_problems" in p
+                            for p in problems), problems)
+
+    def test_depth_above_four_without_override_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e["depth"] = 5
+                    break
+        problems = self._round_log_variant(mutate, "rl-depth5.jsonl")
+        self.assertTrue(any("depth_override" in p
+                            for p in problems), problems)
 
 if __name__ == "__main__":
     unittest.main()

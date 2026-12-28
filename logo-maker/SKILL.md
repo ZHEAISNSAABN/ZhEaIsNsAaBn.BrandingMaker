@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.24.0
+version: 0.25.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.24)
+## Consumer entrypoint (read first, v0.25)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags, --ledger) creates .branding-run/state.json
@@ -76,12 +76,12 @@ permissions: [network, file_read, file_write]
    trade-off subtitle, tap reply, one decision per card), recorded
    as a decision_picker presentation event; plain text only as a
    named fallback with the reason recorded.
-8. SearchUnsearchable 2.3.6 or newer (2.3.6 is f7f10983; floors added later are not checked here): Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+8. SearchUnsearchable 2.3.9 (Prod b31b0bf6): Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. Hook mode requires recorder-signed query and host-page events (source hook_recorder plus sig); typed duplicates and pre-2.3.9 unsigned hook rounds are provisional, never back-signed, and a signature is tamper-evident, not proof of execution. Prior 2.3.6 floors still apply: Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
    Prior 2.3.5 floors still apply: Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
-   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.6.
+   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.9.
    Prior 2.3.4 floors still apply: Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
    Attestation, intake, and sections floors are recomputed from the round_log; stale/missing attestation, a query without intake_gate passed, or unread core sections block as provisional. Prior 2.3.3 floors still apply: SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
-   The search_diagnostic round_log is recomputed against the 2.3.6
+   The search_diagnostic round_log is recomputed against the 2.3.9
    floors (its round-log-schema, diagnostic, and depth
    references): seq/at/depth integrity, execution_evidence,
    computed depth, one generated invocation_id on every event
@@ -89,9 +89,9 @@ permissions: [network, file_read, file_write]
    is honest, not a batch), timestamp batch detection (more
    than 5 queries in one second, page events within 0.2s,
    uniform-spacing sleep-paced gaps), page method labelled
-   extract_page or host_fetch (host_fetch needs no
-   extract_page script and caps conclusions at supported;
-   verified over host_fetch-only pages blocks), attestation
+   extract_page, host_fetch, or browser_load (host pages need
+   no extract_page script and cap conclusions at supported;
+   verified over host-only pages blocks), attestation
    enforcement declared none or hook (undeclared blocks; none
    keeps diagnostic_status provisional and kit blocked),
    required-scripts evidence with missing_scripts named, and
@@ -321,3 +321,11 @@ prompts stay; it covers shell and MCP tools, direction and acceptance pickers no
 longer deadlock, pick sheet renders real sizes and one-colour,
 correct Machado CVD matrices, naming validator wired through
 run.py --naming. See SPEC v0.24.
+v0.25: SearchUnsearchable 2.3.9 adoption - signed hook
+evidence (unsigned/typed hook events block, never back-sign),
+browser_load supported ceiling, scaled computed depth with
+depth_override above 4, vocabulary_orbit without phonetic
+script, parent_log branch inheritance, robots fail-closed
+named gaps, missing provisional ledger fails unless
+--allow-missing declares none. Expected version 2.3.9.
+See SPEC v0.25.
