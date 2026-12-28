@@ -22,7 +22,7 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 Every pull request to `Dev`, `UAT` or `Prod` must pass both gates; no path filter may skip them:
 
-- **SlopThreshold** (`zh check`, pinned `slopthreshold==2.6.1`) — workflow `.github/workflows/slopthreshold.yml`.
+- **SlopThreshold** (`zh check`, pinned `slopthreshold==2.9.0`) — workflow `.github/workflows/slopthreshold.yml`.
 - **SkillSpector** (pinned `skillspector==2.14.0`, `--fail-on-findings --fail-on-incomplete`; scans both skills; the root skill and hook config are scanned with `--fail-on-findings` only) — workflow `.github/workflows/skillspector.yml`.
 
 A red or skipped gate blocks merge. Repo owner: also mark both checks as required in branch protection for `Dev` (Settings → Branches) so GitHub enforces it server-side.
