@@ -1293,7 +1293,7 @@ def _ledger_prefix_matches(ledger_path, evidence):
             if byte == 10] + [len(data)]
     return any(hashlib.sha256(data[:cut]).hexdigest() == evidence
                or hashlib.sha256(
-                   data[:cut].rstrip(b"\n")).hexdigest() == evidence
+                   data[:cut].rstrip(b"\r\n")).hexdigest() == evidence
                for cut in cuts)
 
 

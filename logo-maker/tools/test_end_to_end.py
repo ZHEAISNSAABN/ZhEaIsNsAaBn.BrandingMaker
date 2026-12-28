@@ -254,6 +254,7 @@ class JudgeFileTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             session = Session(folder)
             session.run("start")
+            outside = str(TOOLS / "present.py")
             for name in ("kept.md", "changed.md", "api-secret.md"):
                 (session.root / name).write_text("body of " + name)
             secret = (session.root / ".branding-run/prompt-secret"
@@ -262,13 +263,13 @@ class JudgeFileTest(unittest.TestCase):
                 {"path": name, "sha256": fixture.SHA}
                 for name in ("changed.md", "api-secret.md",
                              "gone.md", ".branding-run/prompt-secret",
-                             "/etc/hostname")]})
+                             outside)]})
             [path] = self._export(session)
             text = path.read_text(encoding="utf-8")
             self.assertIn("CHANGED: changed.md", text)
             self.assertIn("body of changed.md", text)
             self.assertIn("MISSING: gone.md", text)
-            self.assertIn("NOT SHOWN: /etc/hostname", text)
+            self.assertIn("NOT SHOWN: " + outside, text)
             self.assertNotIn("body of api-secret.md", text)
             self.assertNotIn(secret, text)
 

@@ -27,7 +27,7 @@ def write_ledger(directory, events=None):
     path = pathlib.Path(directory) / "run.jsonl"
     rows = events if events is not None else fixture.full_events()
     path.write_text("\n".join(json.dumps(e) for e in rows),
-                    encoding="utf-8")
+                    encoding="utf-8", newline="\n")
     witness_dir = pathlib.Path(directory) / ".branding-run"
     witness_dir.mkdir(parents=True, exist_ok=True)
     (witness_dir / "user-prompts.jsonl").write_text(
@@ -959,6 +959,18 @@ class ExportTest(unittest.TestCase):
         state["mode"] = mode
         state_path.write_text(json.dumps(state), encoding="utf-8")
         return str(state_path)
+
+    def test_windows_line_ends_after_the_receipt_are_not_an_edit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = pathlib.Path(tmp) / "run.jsonl"
+            for before in (b'{"a": 1}\r\n{"b": 2}', b'{"a": 1}\r\n'):
+                evidence = hashlib.sha256(before).hexdigest()
+                path.write_bytes(before + b'\r\n{"c": 3}\r\n')
+                self.assertTrue(run_tool._ledger_prefix_matches(
+                    str(path), evidence))
+                path.write_bytes(b'{"x": 1}\r\n{"c": 3}\r\n')
+                self.assertFalse(run_tool._ledger_prefix_matches(
+                    str(path), evidence))
 
     def test_export_copies_with_manifest_and_preserves_old(self):
         with tempfile.TemporaryDirectory() as tmp:
