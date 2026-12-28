@@ -257,6 +257,17 @@ licence, and source. Size proofs at 16px and 32px are required. Hash
 chain: each event may carry `hash` = sha256(prev_hash + canonical
 JSON without hash); kit packaging requires a verified chain.
 
+v0.30: pair roles, evidence-hash validates, witnessed approval.
+Contrast/CVD floor applies to touching, meaning, and undeclared
+pairs; a pair declared decorative with a reason is listed and
+recomputed but not floored (identical roles in both checker
+events, every colour floored against at least one partner).
+--evidence-hash validates before printing a binding and refuses
+an invalid ledger. Approvals are witnessed, not typed: record
+writes picker and acceptance events, a typed approval matches a
+hook-witnessed user prompt or the run stays provisional, and kit
+files live only in out/kit at full deliver.
+
 Usage: python3 gate_validator.py [--through Gx] <run-ledger.jsonl>
        python3 gate_validator.py --evidence-hash [--through Gx] <run-ledger.jsonl>
 Artifact paths resolve relative to the ledger file. Exit 0 = allowed.
@@ -275,7 +286,7 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.28.0"
+VALIDATOR_VERSION = "0.30.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -720,7 +731,7 @@ def _open_artifact_dict(artifact, base_dir, problems, label):
     return data
 
 
-def _check_gates(events, problems, through_idx):
+def _check_gates(events, problems, through_idx, pending_gate=None):
     passed = set()
     for index, event in enumerate(events):
         if event.get("kind") != "gate" or event.get("status") != "pass":
@@ -738,6 +749,8 @@ def _check_gates(events, problems, through_idx):
     required = REQUIRED_GATES if through_idx is None \
         else REQUIRED_GATES[:through_idx + 1]
     for gate in required:
+        if gate == pending_gate:
+            continue
         if gate not in passed:
             problems.append(f"gate {gate} missing pass with artifact")
 
@@ -1206,6 +1219,33 @@ def _label(colours, hex_value):
     return f"{names[0]} ({hex_value})" if names else hex_value
 
 
+PAIR_ROLES = {"touching", "meaning", "decorative"}
+
+
+def _pair_role(pair, name, colours, key, problems):
+    """Declared pair role; undeclared pairs stay floored."""
+    role = pair.get("role")
+    if role is None:
+        return "touching"
+    if role not in PAIR_ROLES:
+        fg, bg = sorted(key)
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} role {role!r} is not touching, "
+            "meaning, or decorative (pair role is declared "
+            "exactly, or the pair stays floored)")
+        return "touching"
+    if role == "decorative" and not str(
+            pair.get("reason") or "").strip():
+        fg, bg = sorted(key)
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} declared decorative without a "
+            "reason (a decorative pair names why the colours "
+            "never touch and carry no meaning distinction)")
+    return role
+
+
 def _recompute_checker(event, name, colours, problems):
     ratio = contrast_ratio if name == "contrast" else cvd_ratio
     listed = _listed_pairs(event, name, colours, problems)
@@ -1224,14 +1264,42 @@ def _recompute_checker(event, name, colours, problems):
             f"checker {name} pair {fg} on {bg} not in palette/SVG "
             "artifacts (hand-filled pair list)")
     worst = None
+    roles = {}
+    floored_colours = set()
     for key, pair in listed.items():
+        role = _pair_role(pair, name, colours, key, problems)
+        roles[key] = role
         recomputed = _pair_problems(pair, key, name, colours, ratio,
-                                    problems)
-        worst = recomputed if worst is None else min(worst, recomputed)
+                                    problems, floored=role != "decorative")
+        if role != "decorative":
+            floored_colours |= set(key)
+            worst = recomputed if worst is None else min(
+                worst, recomputed)
+    _pair_coverage_problems(name, colours, listed, worst,
+                            floored_colours, problems)
     _declared_worst(event, name, worst, problems)
+    return roles
 
 
-def _pair_problems(pair, key, name, colours, ratio, problems):
+def _pair_coverage_problems(name, colours, listed, worst,
+                            floored_colours, problems):
+    if not listed:
+        return
+    if worst is None:
+        problems.append(
+            f"checker {name} every pair declared decorative "
+            "(at least one touching or meaning pair is floored; "
+            "wholesale decorative exemption blocks)")
+    for hex_value in sorted(set(colours.values()) - floored_colours):
+        problems.append(
+            f"checker {name} colour {_label(colours, hex_value)} "
+            "declared decorative against every partner "
+            "(every colour touches something or the ground; "
+            "a colour floored nowhere blocks)")
+
+
+def _pair_problems(pair, key, name, colours, ratio, problems,
+                   floored=True):
     fg, bg = sorted(key)
     recomputed = ratio(fg, bg)
     declared = pair.get("value")
@@ -1246,7 +1314,7 @@ def _pair_problems(pair, key, name, colours, ratio, problems):
             f"{_label(colours, bg)} declared {declared} "
             f"but recomputed {recomputed:.2f} from artifacts "
             "(hand-filled checker values block)")
-    if recomputed < CHECKER_THRESHOLDS[name]:
+    if floored and recomputed < CHECKER_THRESHOLDS[name]:
         problems.append(
             f"checker {name} pair {_label(colours, fg)} on "
             f"{_label(colours, bg)} recomputed "
@@ -1262,7 +1330,8 @@ def _declared_worst(event, name, worst, problems):
     elif worst is not None and abs(declared - worst) > PAIR_TOLERANCE:
         problems.append(
             f"checker {name} claimed {declared} but worst recomputed "
-            f"pair is {worst:.2f} (false pass claim)")
+            f"floored pair is {worst:.2f} (false pass claim; "
+            "checker value is the worst touching/meaning pair)")
 
 
 def _valid_checker_skips(events, problems):
@@ -1394,10 +1463,20 @@ def _checker_candidate_coverage(event, name, comparison, problems):
             "picker, not only the recommended option)")
 
 
+def _role_divergence_problem(role_maps, problems):
+    if len(role_maps) == 2 and role_maps["contrast"] != \
+            role_maps["cvd"]:
+        problems.append(
+            "checker pair role declarations diverge between "
+            "contrast and cvd (identical role map in both checker "
+            "events; exempting a pair only where it fails blocks)")
+
+
 def _check_checkers(events, base_dir, problems, comparison=None):
     _check_separate_pair_lists(events, problems)
     skips = _valid_checker_skips(events, problems)
     colours = _artifact_colours(events, base_dir, problems)
+    role_maps = {}
     for name in CHECKER_THRESHOLDS:
         matches = [e for e in events if e.get("kind") == "checker"
                    and e.get("name") == name]
@@ -1427,7 +1506,9 @@ def _check_checkers(events, base_dir, problems, comparison=None):
                                     problems)
         _checker_before_selection(events, name, problems)
         if len(set(colours.values())) >= 2:
-            _recompute_checker(matches[0], name, colours, problems)
+            role_maps[name] = _recompute_checker(
+                matches[0], name, colours, problems)
+    _role_divergence_problem(role_maps, problems)
     _check_construction_checker(events, base_dir, problems, skips,
                                 comparison)
     return skips
@@ -3938,18 +4019,131 @@ def _check_fonts(events, problems):
                 problems.append(f"font event missing {field}")
 
 
+APPROVAL_KINDS = ("provisional_acceptance", "brief_signoff",
+                  "selection", "depth_permission")
+
+
+def _witness_index(user_prompts):
+    witnesses = {}
+    for entry in user_prompts or []:
+        if isinstance(entry, dict) and entry.get("prompt_sha256"):
+            witnesses.setdefault(
+                str(entry["prompt_sha256"]), []).append(entry)
+    return witnesses
+
+
+def _typed_approval_problem(kind, approval, hooks_claimed,
+                            user_prompts, problems):
+    if hooks_claimed and user_prompts is not None:
+        problems.append(
+            f"{kind} approval is typed, not witnessed "
+            "(enforcement hooks are claimed, so approval "
+            "must match a hook-witnessed user prompt; "
+            "record it with run.py record --approval-text "
+            "after the user answers)")
+    elif hooks_claimed and isinstance(approval, dict):
+        problems.append(
+            f"{kind} approval is typed, not witnessed "
+            "(enforcement hooks are claimed; a typed "
+            "approval does not count)")
+
+
+def _witnessed_approval_problems(event, approval, witnesses,
+                                 used, problems):
+    kind = event.get("kind")
+    digest = str(approval.get("prompt_sha256") or "")
+    match = next((w for w in witnesses.get(digest, [])
+                  if id(w) not in used), None)
+    if match is None:
+        problems.append(
+            f"{kind} approval has no matching user-prompt "
+            "witness (typed approval text does not prove the "
+            "user said it; the UserPromptSubmit hook witness "
+            "must hold the prompt hash, unconsumed)")
+        return
+    used.add(id(match))
+    prompt_ts = approval.get("prompt_ts")
+    if prompt_ts and match.get("ts") and \
+            str(prompt_ts) != str(match["ts"]):
+        problems.append(
+            f"{kind} approval prompt_ts does not match the "
+            "witness timestamp (approval binds one witnessed "
+            "prompt)")
+    event_ts = _parse_ts(event.get("ts"))
+    witnessed_ts = _parse_ts(match.get("ts"))
+    if event_ts and witnessed_ts and witnessed_ts > event_ts:
+        problems.append(
+            f"{kind} approval witnessed after the acceptance "
+            "was recorded (approval precedes acceptance)")
+
+
+def _check_approvals(events, problems, capabilities, user_prompts):
+    """Approvals are witnessed, not typed.
+
+    An acceptance carrying approval source user_prompt_submit must
+    match an unconsumed hook witness entry (hash + timestamp).
+    Typed/unwitnessed approval on a host claiming enforcement
+    hooks blocks; on a host without hooks it stays provisional
+    and kit packaging is blocked in _check_kit. user_prompts=None
+    means no witness was supplied (library call): shape only.
+    """
+    hooks_claimed = bool((capabilities or {}).get(
+        "enforcement_hooks"))
+    witnesses = _witness_index(user_prompts)
+    used = set()
+    for event in events:
+        kind = event.get("kind")
+        if kind not in APPROVAL_KINDS:
+            continue
+        approval = event.get("approval")
+        if not isinstance(approval, dict) or \
+                approval.get("source") != "user_prompt_submit":
+            _typed_approval_problem(kind, approval, hooks_claimed,
+                                    user_prompts, problems)
+        elif user_prompts is None:
+            if not SHA256_RE.match(
+                    str(approval.get("prompt_sha256") or "")):
+                problems.append(
+                    f"{kind} approval prompt_sha256 is not a "
+                    "sha256 (witnessed approval binds the prompt "
+                    "hash)")
+        else:
+            _witnessed_approval_problems(
+                event, approval, witnesses, used, problems)
+
+
+def _kit_approval_problem(events, user_prompts, problems):
+    if user_prompts is None:
+        return
+    unwitnessed = any(
+        e.get("kind") in APPROVAL_KINDS and (
+            not isinstance(e.get("approval"), dict)
+            or e["approval"].get("source") != "user_prompt_submit")
+        for e in events)
+    if unwitnessed:
+        problems.append(
+            "kit packaging blocked: approval not witnessed "
+            "(typed approval on a host without a prompt witness "
+            "is provisional; it never packages a kit)")
+
+
+def _kit_capability_problems(capabilities, problems):
+    for capability in KIT_BLOCKING_MISSING:
+        if not capabilities.get(capability):
+            problems.append(
+                f"kit packaging blocked: capability {capability} missing")
+
+
 def _check_kit(events, problems, capabilities, handoff, chain_ok,
-               checker_skips=None, attestation_partial=False):
+               checker_skips=None, attestation_partial=False,
+               user_prompts=None):
     if not any(e.get("kind") == "package" and e.get("kit")
                for e in events):
         return
     if not chain_ok:
         problems.append("kit packaging blocked: ledger hash chain "
                         "missing or unverified")
-    for capability in KIT_BLOCKING_MISSING:
-        if not capabilities.get(capability):
-            problems.append(
-                f"kit packaging blocked: capability {capability} missing")
+    _kit_capability_problems(capabilities, problems)
     if handoff is not None and not handoff.get("approved"):
         problems.append("kit packaging blocked: handoff not approved")
     if attestation_partial:
@@ -3957,6 +4151,7 @@ def _check_kit(events, problems, capabilities, handoff, chain_ok,
             "kit packaging blocked: SPEC attestation is a "
             "partial read (part-read is provisional; finish "
             "reading before packaging a kit)")
+    _kit_approval_problem(events, user_prompts, problems)
     for tool in sorted(checker_skips or {}):
         problems.append(
             f"kit packaging blocked: checker {tool} skipped "
@@ -4461,7 +4656,8 @@ def _check_enforcement(events, base_dir, problems):
             "a kit)")
 
 
-def validate(events, through=None, base_dir="."):
+def validate(events, through=None, base_dir=".",
+             user_prompts=None, pending_gate=None):
     """Full validation, or mid-run stop check with through="Gx".
 
     Mid-run mode checks only what must already be true at that gate, so
@@ -4483,7 +4679,8 @@ def validate(events, through=None, base_dir="."):
         events, base_dir, problems)
     _check_invocation_batching(events, problems)
     _check_provisional_acceptance(events, problems, capabilities, handoff)
-    _check_gates(events, problems, through_idx)
+    _check_approvals(events, problems, capabilities, user_prompts)
+    _check_gates(events, problems, through_idx, pending_gate)
     _check_gate_sequence(events, problems)
     _check_validator_runs(events, problems, through_idx)
     _check_brief_signoff(events, problems, through_idx)
@@ -4506,7 +4703,7 @@ def validate(events, through=None, base_dir="."):
     if through_idx is None:
         _validate_packaging(events, base_dir, problems, capabilities,
                             handoff, chain_ok, provisional,
-                            attestation_partial)
+                            attestation_partial, user_prompts)
     else:
         _validate_mid_run(events, base_dir, problems, through_idx)
     return problems
@@ -4529,7 +4726,7 @@ def _validate_mid_run(events, base_dir, problems, through_idx):
 
 def _validate_packaging(events, base_dir, problems, capabilities,
                         handoff, chain_ok, provisional,
-                        attestation_partial=False):
+                        attestation_partial=False, user_prompts=None):
     comparison = _check_comparison(events, problems)
     checker_skips = _check_checkers(events, base_dir, problems,
                                     comparison)
@@ -4542,7 +4739,7 @@ def _validate_packaging(events, base_dir, problems, capabilities,
     if not any(e.get("kind") == "disclosure" for e in events):
         problems.append("skipped-gates disclosure missing")
     _check_kit(events, problems, capabilities, handoff, chain_ok,
-               checker_skips, attestation_partial)
+               checker_skips, attestation_partial, user_prompts)
 
 
 def _acceptance_command(paths):
@@ -4563,16 +4760,89 @@ def _print_result(problems, receipts_only, through):
     return 0
 
 
-def _evidence_hash_command(events, through):
-    prefix = events
+def _load_witness(path):
+    """User-prompt witness entries; missing file = no witness."""
+    entries = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    entries.append(json.loads(line))
+    except (OSError, ValueError):
+        return []
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def _witness_for(base_dir, explicit):
+    """Witness entries to check approvals against, or None.
+
+    Explicit --user-prompts always counts (missing file = empty
+    witness, approvals block). Otherwise a ledger in a run root
+    (.branding-run/ beside it) uses its witness file; a
+    standalone ledger gets shape-only approval checks.
+    """
+    if explicit:
+        return _load_witness(explicit)
+    run_dir = os.path.join(base_dir, ".branding-run")
+    if os.path.isdir(run_dir):
+        return _load_witness(
+            os.path.join(run_dir, "user-prompts.jsonl"))
+    return None
+
+
+def _evidence_hash_command(events, through, base_dir, user_prompts):
+    """Validate first; only a passing ledger earns a binding."""
     if through is not None:
         gate_at = _gate_index(events, through)
-        if gate_at is not None:
-            prefix = events[:gate_at + 1]
+        if gate_at is None:
+            print(f"BLOCKED: gate {through} pass not recorded; "
+                  "--evidence-hash --through binds the prefix "
+                  "through a recorded gate, never the whole "
+                  "ledger by fallback")
+            return 1
+        problems = validate(events, through=through,
+                            base_dir=base_dir,
+                            user_prompts=user_prompts)
+        prefix = events[:gate_at + 1]
+    else:
+        pending = next(
+            (gate for gate in REQUIRED_GATES
+             if _gate_index(events, gate) is None), None)
+        if pending is None:
+            problems = validate(events, base_dir=base_dir,
+                                user_prompts=user_prompts)
+        else:
+            problems = validate(events, through=pending,
+                                base_dir=base_dir,
+                                user_prompts=user_prompts,
+                                pending_gate=pending)
+        prefix = events
+    if problems:
+        for problem in problems:
+            print(f"BLOCKED: {problem}")
+        return 1
     print(json.dumps({
         "validator_version": VALIDATOR_VERSION,
         "evidence_sha256": evidence_sha256(prefix)}, sort_keys=True))
     return 0
+
+
+def _take_flag(args, flag):
+    """(value, rest) for --flag value; value None when absent."""
+    if flag not in args:
+        return "", args
+    pos = args.index(flag)
+    if pos + 1 >= len(args):
+        return None, args
+    return args[pos + 1], args[:pos] + args[pos + 2:]
+
+
+def _usage_error(argv, args, witness_path, through,
+                 evidence_hash, receipts_only):
+    return witness_path is None or (
+        through is None and "--through" in argv) or \
+        len(args) != 1 or (evidence_hash and receipts_only)
 
 
 def main(argv):
@@ -4581,28 +4851,35 @@ def main(argv):
         return _acceptance_command(args[1:])
     evidence_hash = "--evidence-hash" in args
     args = [a for a in args if a != "--evidence-hash"]
-    through = None
     receipts_only = "--receipts" in args
     args = [a for a in args if a != "--receipts"]
-    if "--through" in args:
-        pos = args.index("--through")
-        if pos + 1 >= len(args):
-            print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
-            return 2
-        through = args[pos + 1]
-        args = args[:pos] + args[pos + 2:]
-    if len(args) != 1:
-        print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
+    witness_path, args = _take_flag(args, "--user-prompts")
+    through, args = _take_flag(args, "--through")
+    through = through or None
+    if _usage_error(argv, args, witness_path, through,
+                    evidence_hash, receipts_only):
+        print("usage: gate_validator.py [--through Gx] "
+              "[--evidence-hash | --receipts] "
+              "[--user-prompts <witness.jsonl>] <ledger.jsonl>")
         return 2
-    base_dir = os.path.dirname(os.path.abspath(args[0]))
+    return _run_cli(args[0], through, evidence_hash, receipts_only,
+                    witness_path)
+
+
+def _run_cli(ledger, through, evidence_hash, receipts_only,
+             witness_path):
+    base_dir = os.path.dirname(os.path.abspath(ledger))
+    user_prompts = _witness_for(base_dir, witness_path)
     if evidence_hash:
-        return _evidence_hash_command(load_events(args[0]), through)
+        return _evidence_hash_command(load_events(ledger), through,
+                                      base_dir, user_prompts)
     if receipts_only:
         problems = validate_present_receipts(
-            load_events(args[0]), base_dir=base_dir)
+            load_events(ledger), base_dir=base_dir)
     else:
-        problems = validate(load_events(args[0]), through=through,
-                            base_dir=base_dir)
+        problems = validate(load_events(ledger), through=through,
+                            base_dir=base_dir,
+                            user_prompts=user_prompts)
     return _print_result(problems, receipts_only, through)
 
 

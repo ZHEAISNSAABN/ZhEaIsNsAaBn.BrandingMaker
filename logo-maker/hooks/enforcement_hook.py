@@ -32,14 +32,31 @@ typed slash command). While armed without a run, pickers,
 delivery and logo drawing are denied until `run.py start`.
 Drawing also waits for the signed brief inside a run. Sketch
 mode is the short honest route; `run.py stop` asks the user.
+
+v0.30: approvals witnessed, kit folder reserved, stop variables.
+UserPromptSubmit records a hash-only witness of the user's real
+prompt in .branding-run/user-prompts.jsonl (never raw text);
+record/validator match typed approval against it. Kit files
+live only in out/kit at full deliver with validator + receipt
+passing; write/shell kit paths elsewhere deny. run.py stop via
+a variable executable or variable subcommand still asks.
+Approvals are witnessed, not typed: record writes picker and
+acceptance events, a typed approval matches a hook-witnessed
+user prompt or the run stays provisional, and kit files live
+only in out/kit at full deliver.
 """
+import datetime
+import hashlib
+import hmac
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 
 VALIDATOR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "tools",
@@ -90,8 +107,15 @@ def _run_validator(arguments):
         capture_output=True, text=True, check=False, shell=False)
 
 
+def _witness_path(ledger):
+    return os.path.join(os.path.dirname(os.path.abspath(ledger)),
+                        ".branding-run", "user-prompts.jsonl")
+
+
 def _validator_problems(ledger, gate, receipt):
-    commands = [(["--through", gate] if gate else []) + [ledger]]
+    witness = ["--user-prompts", _witness_path(ledger)]
+    commands = [witness + (["--through", gate] if gate else [])
+                + [ledger]]
     if receipt:
         commands.append(["--receipts", ledger])
     problems = []
@@ -228,10 +252,45 @@ def _delivered_paths(payload):
     return [str(path) for path in paths if path]
 
 
+def _kit_segment(segment):
+    return segment == "kit" or segment.endswith("-kit") \
+        or segment.startswith("kit-")
+
+
 def _looks_like_kit(path):
-    name = os.path.basename(path.replace("\\", "/")).lower()
+    parts = [part for part in
+             path.replace("\\", "/").lower().split("/") if part]
+    if any(_kit_segment(part) for part in parts):
+        return True
+    name = parts[-1] if parts else ""
     return name.endswith((".zip", ".tar", ".gz", ".7z")) \
         or "kit" in re.split(r"[^a-z0-9]+", name)
+
+
+def _marker_ledger(marker):
+    ledger = str(marker.get("ledger") or "")
+    root = str(marker.get("root") or "")
+    if not ledger and root:
+        ledger = os.path.join(root, "run.jsonl")
+    if ledger and not os.path.isabs(ledger) and root:
+        ledger = os.path.join(root, ledger)
+    return ledger
+
+
+def _kit_allowed(marker):
+    """Kit files only at full deliver, validator + receipt pass."""
+    if not marker or marker.get("mode") != "full" \
+            or marker.get("stage") not in ("deliver", "done"):
+        return False
+    ledger = _marker_ledger(marker)
+    if not ledger or not os.path.isfile(ledger):
+        return False
+    return not _validator_problems(ledger, None, True)
+
+
+KIT_DENY = ("kit files live only in out/kit at full deliver "
+            "with validator and receipt passing; concept and "
+            "sketch never package a kit")
 
 
 def _concept_report(marker, stage):
@@ -385,7 +444,30 @@ def _armed_decide(payload):
         "longer wants branding work, `run.py stop` asks them")
 
 
-def _write_decide(payload):
+_VARIABLE = re.compile(
+    r"^(\$\{[^}]+\}|\$env:[a-z_][\w]*|\$[a-z_][\w]*"
+    r"|%[a-z_][\w]*%)$")
+
+
+def _stop_command(command):
+    """run.py stop, including variable executable/subcommand."""
+    text = command.replace("\\", "").replace('"', " ") \
+        .replace("'", " ").casefold()
+    for segment in re.split(r";|&&|\|\||\||\n", text):
+        tokens = segment.split()
+        for index, token in enumerate(tokens):
+            following = tokens[index + 1] if index + 1 < len(tokens) \
+                else ""
+            if token.endswith("run.py") and (
+                    following == "stop"
+                    or _VARIABLE.match(following)):
+                return True
+            if _VARIABLE.match(token) and following == "stop":
+                return True
+    return False
+
+
+def _write_decide(payload, marker=None):
     tool_input = payload.get("tool_input") or {}
     target = str(tool_input.get("file_path")
                  or tool_input.get("notebook_path")
@@ -393,19 +475,33 @@ def _write_decide(payload):
     if any(name in target for name in STATE_DIRS):
         return _deny("run state is owned by run.py: direct "
                      "writes to .branding-run/.logo-run denied")
+    if _looks_like_kit(target) and not _kit_allowed(marker):
+        return _deny(KIT_DENY)
     return _allow("write outside run state")
 
 
-def _shell_decide(payload):
+_SHELL_KIT = re.compile(
+    r"(?:^|[\s\"\'=])(?:[^\s\"\']*/)?"
+    r"(?:kit|[\w.-]*-kit|kit-[\w.-]*)(?:/|\b|\.)")
+_SHELL_MUTATING = re.compile(
+    r"\b(mkdir|cp|mv|zip|tar|7z|tee|touch|install|rsync)\b"
+    r"|>|generate_kit|kit\.py")
+
+
+def _shell_decide(payload, marker=None):
     tool_input = payload.get("tool_input") or {}
     command = str(tool_input.get("command") or "")
-    if STOP_COMMAND.search(command):
+    if _stop_command(command):
         return _ask("Stop the Branding Maker run? Its gates no "
                     "longer apply after this.")
     if any(name in command for name in STATE_DIRS):
         return _deny("run state is owned by run.py: use `run.py "
                      "status`, `card` or `submit` instead of a "
                      "shell command on .branding-run/.logo-run")
+    if _SHELL_KIT.search(command.casefold()) \
+            and _SHELL_MUTATING.search(command.casefold()) \
+            and not _kit_allowed(marker):
+        return _deny(KIT_DENY)
     return _allow("shell command outside run state")
 
 
@@ -427,9 +523,9 @@ def decide(payload, marker):
 
 def _gated_decide(payload, marker, kind):
     if kind == "write":
-        return _write_decide(payload)
+        return _write_decide(payload, marker)
     if kind == "shell":
-        return _shell_decide(payload)
+        return _shell_decide(payload, marker)
     if marker.get("test_mode") == "always_deny":
         return _deny("enforcement hook test mode: always_deny "
                      "(proving the host blocks picker/delivery)")
@@ -490,10 +586,77 @@ def _read_payload():
     return payload if isinstance(payload, dict) else {}
 
 
+def _prompt_digest(secret, prompt):
+    normalized = unicodedata.normalize(
+        "NFC", str(prompt or "").replace("\r\n", "\n")).strip()
+    return hmac.new(secret.encode(), normalized.encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _prompt_secret(run_dir):
+    secret_path = os.path.join(run_dir, "prompt-secret")
+    if os.path.isfile(secret_path):
+        with open(secret_path, encoding="utf-8") as handle:
+            return handle.read().strip()
+    secret = secrets.token_hex(32)
+    with open(secret_path, "w", encoding="utf-8") as handle:
+        handle.write(secret + "\n")
+    return secret
+
+
+def _append_witness(run_dir, entry):
+    witness_path = os.path.join(run_dir, "user-prompts.jsonl")
+    needs_newline = os.path.isfile(witness_path) \
+        and os.path.getsize(witness_path) > 0
+    if needs_newline:
+        with open(witness_path, "rb") as handle:
+            handle.seek(-1, os.SEEK_END)
+            needs_newline = handle.read() != b"\n"
+    with open(witness_path, "a", encoding="utf-8") as handle:
+        if needs_newline:
+            handle.write("\n")
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
+def _record_user_prompt(payload):
+    """Hash-only witness of a real user prompt; never raw text."""
+    cwd = str(payload.get("cwd") or os.getcwd())
+    marker_path = find_marker(cwd)
+    if marker_path is None:
+        return _allow("no active run; prompt not witnessed")
+    marker = _load_marker(payload)
+    if not marker or marker.get("stage") in FINISHED:
+        return _allow("run finished; prompt not witnessed")
+    run_dir = os.path.join(
+        os.path.dirname(os.path.dirname(
+            os.path.abspath(marker_path))), ".branding-run")
+    os.makedirs(run_dir, exist_ok=True)
+    entry = {
+        "ts": datetime.datetime.now(
+            datetime.timezone.utc).isoformat(),
+        "run_id": marker.get("run_id", ""),
+        "session_id_sha256": hashlib.sha256(
+            str(payload.get("session_id") or "").encode()
+        ).hexdigest(),
+        "prompt_sha256": _prompt_digest(
+            _prompt_secret(run_dir), payload.get("prompt")),
+        "stage": marker.get("stage", ""),
+    }
+    _append_witness(run_dir, entry)
+    return _allow("prompt witnessed (hash only)")
+
+
 def _guarded_decide(payload):
     """A hook that crashes must not open the gate during a run."""
     marker = None
     try:
+        if payload.get("hook_event_name") == "UserPromptSubmit":
+            # Fail open for the prompt itself; a missing witness
+            # fails closed later at record/validator.
+            try:
+                return _record_user_prompt(payload)
+            except Exception:  # noqa: BLE001 - never block user
+                return _allow("prompt witness failed")
         if _loads_skill(payload):
             _arm(payload)
             return _allow("armed for this session")

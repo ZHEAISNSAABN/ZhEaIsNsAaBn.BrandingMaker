@@ -509,7 +509,7 @@ Validator boundaries hold: only a validator-bound pass counts, sketches never be
 
 - Gate: `{"kind":"gate","gate":"G0","status":"pass",
   "artifact":{"path":"...","sha256":"..."},
-  "validator_version":"0.28.0","evidence_sha256":"..."}`
+  "validator_version":"0.30.0","evidence_sha256":"..."}`
   where evidence_sha256 is printed by
   `gate_validator.py --evidence-hash ledger.jsonl` before
   appending the gate (exact prefix before the gate).
@@ -543,3 +543,22 @@ Start creates the ledger: run.py start records a ledger it created or verified, 
   creating/recording `run.jsonl`; a non-empty unrecorded
   `run.jsonl` blocks with the stop/restart recovery instead
   of silent adoption. Sketch mode creates no ledger.
+
+## v0.30 witnessed-approval shapes
+
+Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+
+- Picker: `run.py record picker --decision
+  provisional-acceptance|brief-signoff|direction|
+  select-finalist --title ... --status-line ...
+  --option 'label|tradeoff|recommended' --option ...`
+  before presenting it; visual decisions need the sheet first.
+- Acceptance: `run.py record brief-signoff|provisional-
+  acceptance --by <Approver> --approval-text "<user's exact
+  words>"` after the user answers in a real prompt. Code
+  derives scope_tokens and the brief sha256; approval binds
+  the witness prompt_sha256 + prompt_ts.
+- Checker pair: `{"fg":"yellow","bg":"bone","value":1.47,
+  "role":"decorative","reason":"never adjacent in A or B"}`
+  identical in contrast and cvd; undeclared pairs are floored.
+- Kit: write kit files only under out/kit, full deliver only.

@@ -40,3 +40,5 @@ The run is owned by code: run.py creates the state, hooks read the stage from th
 Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
 
 Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+
+Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.

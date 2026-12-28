@@ -11,6 +11,14 @@ creates run.jsonl in the run folder; an explicit --ledger must
 already exist and be writable, or start refuses with the
 instruction instead of creating a run submit cannot pass.
 
+v0.30: record + witnessed approval. Approvals are witnessed,
+not typed: record writes picker and acceptance events, a typed
+approval matches a hook-witnessed user prompt or the run stays
+provisional, and kit files live only in out/kit at full deliver.
+run.py record picker|brief-signoff|provisional-acceptance
+derives seq/ts/hash/scope/artifact hash itself; hand-written
+G0 JSON is no longer needed.
+
 Commands:
   start   test capabilities, pick concept/full mode, create
           .branding-run/state.json (+ .logo-run/active.json
@@ -41,12 +49,16 @@ missing checks listed and never packages a kit.
 """
 import argparse
 import datetime
+import hashlib
+import hmac
 import glob
 import json
 import os
+import secrets
 import subprocess
 import sys
 import time
+import unicodedata
 import uuid
 
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -218,7 +230,7 @@ def start(directory, capabilities, ledger="", mode="auto",
     if problems:
         return None, problems
     state = {
-        "version": "0.29.0",
+        "version": "0.30.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -237,6 +249,11 @@ def start(directory, capabilities, ledger="", mode="auto",
         state["test_mode"] = "always_deny"
     state_path = os.path.join(root, ".branding-run", "state.json")
     save_state(state_path, state)
+    secret_path = os.path.join(root, ".branding-run",
+                               "prompt-secret")
+    if not os.path.isfile(secret_path):
+        with open(secret_path, "w", encoding="utf-8") as handle:
+            handle.write(secrets.token_hex(32) + "\n")
     marker = {"ledger": ledger, "state": state_path,
               "stage": "brief", "mode": chosen}
     if test_hook:
@@ -377,7 +394,10 @@ def _validator_problems(state):
                 "re-run start without --ledger to create "
                 + DEFAULT_LEDGER]
     gate = stage_row(state)[1]
-    arguments = ["--through", gate] if gate else []
+    witness = os.path.join(state["root"], ".branding-run",
+                           "user-prompts.jsonl")
+    arguments = ["--user-prompts", witness] + \
+        (["--through", gate] if gate else [])
     result = _run_bundled(VALIDATOR, *arguments, ledger)
     return [line[len("BLOCKED: "):]
             for line in result.stdout.splitlines()
@@ -477,6 +497,328 @@ def submit(state_path, approved=""):
     return state, problems
 
 
+
+SELF_ACCEPTORS = {"consumer", "model", "self", "agent", "ai",
+                  "claude", "orchestrator", "generator"}
+RECORD_DECISIONS = {"provisional-acceptance", "brief-signoff",
+                    "direction", "select-finalist"}
+VISUAL_DECISIONS = {"direction", "select-finalist"}
+
+
+def _event_hash(event, prev_hash):
+    payload = {k: v for k, v in event.items() if k != "hash"}
+    canonical = json.dumps(payload, sort_keys=True,
+                           separators=(",", ":"))
+    return hashlib.sha256(
+        (prev_hash + canonical).encode()).hexdigest()
+
+
+def _read_ledger(path):
+    events = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                if line.strip():
+                    events.append(json.loads(line))
+    except (OSError, ValueError) as error:
+        return None, [f"ledger is not readable JSONL: {error}; "
+                      "record never repairs evidence silently"]
+    return events, []
+
+
+def _ledger_events(state):
+    ledger = state.get("ledger") or ""
+    if not ledger:
+        return None, ["no ledger recorded; run.py start first"]
+    path = ledger if os.path.isabs(ledger) else os.path.join(
+        state["root"], ledger)
+    if not os.path.isfile(path):
+        return None, ["ledger cannot be opened: " + path]
+    events, problems = _read_ledger(path)
+    if problems:
+        return None, problems
+    for index, event in enumerate(events):
+        if event.get("seq") != index + 1:
+            return None, [
+                f"ledger seq gap at event {index + 1}; record "
+                "refuses to append onto broken evidence"]
+    return (path, events), []
+
+
+def _next_ts(events):
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if events:
+        try:
+            last = datetime.datetime.fromisoformat(
+                str(events[-1].get("ts")).replace("Z", "+00:00"))
+        except ValueError:
+            last = None
+        if last is not None and now <= last:
+            now = last + datetime.timedelta(milliseconds=1)
+    return now.isoformat()
+
+
+def _first_event(events, kind):
+    return next((e for e in events if e.get("kind") == kind), None)
+
+
+def _required_tokens(events):
+    preflight = _first_event(events, "preflight") or {}
+    capabilities = preflight.get("capabilities") or {}
+    handoff = _first_event(events, "handoff")
+    tokens = set()
+    if handoff is not None and not handoff.get("approved"):
+        tokens.add("provisional_handoff")
+    for capability in ("subagents", "ai_hero", "search",
+                       "human_approver", "network", "tools"):
+        if capabilities and not capabilities.get(capability):
+            tokens.add(f"degraded:{capability}")
+    return tokens, capabilities
+
+
+def _prompt_digest(state, text):
+    secret_path = os.path.join(state["root"], ".branding-run",
+                               "prompt-secret")
+    if not os.path.isfile(secret_path):
+        return ""
+    with open(secret_path, encoding="utf-8") as handle:
+        secret = handle.read().strip()
+    normalized = unicodedata.normalize(
+        "NFC", str(text or "").replace("\r\n", "\n")).strip()
+    return hmac.new(secret.encode(), normalized.encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _used_prompt_digests(events):
+    return {str((e.get("approval") or {}).get("prompt_sha256"))
+            for e in events if isinstance(e.get("approval"), dict)}
+
+
+def _witness_match(state, events, picker, digest):
+    witness_path = os.path.join(state["root"], ".branding-run",
+                                "user-prompts.jsonl")
+    if not digest or not os.path.isfile(witness_path):
+        return None
+    if digest in _used_prompt_digests(events):
+        return None
+    for entry in _witness_entries(witness_path):
+        if entry.get("prompt_sha256") == digest and \
+                str(entry.get("ts") or "") > \
+                str(picker.get("ts") or ""):
+            return entry
+    return None
+
+
+def _witness_entries(witness_path):
+    entries = []
+    with open(witness_path, encoding="utf-8") as handle:
+        for line in handle:
+            if line.strip():
+                entries.append(json.loads(line))
+    return entries
+
+
+def _approval(state, events, picker, approval_text, capabilities):
+    """Match typed approval text to a hook witness, or refuse."""
+    hooks_claimed = bool(capabilities.get("enforcement_hooks"))
+    digest = _prompt_digest(state, approval_text) \
+        if approval_text.strip() else ""
+    match = _witness_match(state, events, picker, digest)
+    if match is not None:
+        return {"source": "user_prompt_submit",
+                "prompt_sha256": digest,
+                "prompt_ts": match.get("ts")}, []
+    if hooks_claimed:
+        return None, [
+            "approval is typed, not witnessed: no unconsumed "
+            "UserPromptSubmit witness matches --approval-text "
+            "after the picker; the user must answer in a real "
+            "prompt first (hooks are claimed in preflight)"]
+    return {"source": "typed_unwitnessed"}, []
+
+
+def _picker_options(options):
+    parsed = []
+    for raw in options.get("option") or []:
+        parts = [part.strip() for part in raw.split("|")]
+        if len(parts) < 2 or not parts[0] or not parts[1]:
+            return None, ["each --option is "
+                          "'label|tradeoff|recommended'"]
+        parsed.append({
+            "label": parts[0], "tradeoff": parts[1],
+            "recommended": len(parts) > 2
+            and parts[2].lower() == "recommended"})
+    if len(parsed) < 2 or sum(
+            1 for o in parsed if o["recommended"]) != 1:
+        return None, ["picker needs at least two options and "
+                      "exactly one recommended"]
+    return parsed, []
+
+
+def _picker_presentation(options):
+    presentation = options.get("presentation") or "host_picker"
+    if presentation != "host_picker" and not str(
+            options.get("fallback_reason") or "").strip():
+        return None, ["fallback presentation needs "
+                      "--fallback-reason"]
+    return presentation, []
+
+
+def _visual_picker_fields(decision, events, options, capabilities):
+    if decision not in VISUAL_DECISIONS:
+        return {}, []
+    if not any(e.get("kind") == "visual_pick_sheet"
+               and e.get("decision") == decision for e in events):
+        return None, [f"visual decision {decision} needs a "
+                      "visual_pick_sheet event first; marks are "
+                      "seen before the picker"]
+    if capabilities.get("image_options"):
+        return {"image_options": True}, []
+    reason = str(options.get("image_fallback_reason") or "").strip()
+    if reason:
+        return {"image_fallback_reason": reason}, []
+    return None, ["visual picker needs image options or "
+                  "--image-fallback-reason"]
+
+
+def _record_picker(state, events, options):
+    decision = options.get("decision") or ""
+    if decision not in RECORD_DECISIONS:
+        return None, [f"decision {decision!r} is not one of "
+                      f"{sorted(RECORD_DECISIONS)}"]
+    if not str(options.get("status_line") or "").strip():
+        return None, ["picker needs --status-line naming "
+                      "provisional/blocked state"]
+    parsed, problems = _picker_options(options)
+    if problems:
+        return None, problems
+    presentation, problems = _picker_presentation(options)
+    if problems:
+        return None, problems
+    tokens, capabilities = _required_tokens(events)
+    visual, problems = _visual_picker_fields(
+        decision, events, options, capabilities)
+    if problems:
+        return None, problems
+    return _picker_event(state, decision, presentation, options,
+                         parsed, visual, tokens), []
+
+
+def _picker_event(state, decision, presentation, options, parsed,
+                  visual, tokens):
+    event = {
+        "kind": "decision_picker", "decision": decision,
+        "presentation": presentation,
+        "title": options.get("title") or decision,
+        "status_line": options["status_line"],
+        "provisional_visible": bool(tokens)
+        or state.get("mode") == "concept",
+        "options": parsed,
+    }
+    event.update(visual)
+    if presentation == "host_picker":
+        event["tap_reply"] = True
+    else:
+        event["fallback_reason"] = options["fallback_reason"]
+    return event
+
+
+def _acceptance_picker(events, kind, options):
+    decision = kind
+    event_kind = {"brief-signoff": "brief_signoff",
+                  "provisional-acceptance":
+                  "provisional_acceptance"}[kind]
+    if _first_event(events, event_kind) is not None:
+        return None, [f"{event_kind} already recorded; a second "
+                      "acceptance is never appended silently"]
+    picker = next((e for e in reversed(events)
+                   if e.get("kind") == "decision_picker"
+                   and e.get("decision") == decision), None)
+    if picker is None:
+        return None, [f"record picker --decision {decision} "
+                      "before the acceptance it presents"]
+    by = str(options.get("by") or "").strip()
+    if not by or by.lower() in SELF_ACCEPTORS:
+        return None, ["acceptance needs --by <named Approver>"]
+    return (picker, by), []
+
+
+def _brief_signoff_event(state, options, by, approval):
+    brief = options.get("brief") or "out/brief.md"
+    path = brief if os.path.isabs(brief) else os.path.join(
+        state["root"], brief)
+    if not os.path.isfile(path):
+        return None, [f"brief file {brief} does not exist; "
+                      "sign-off binds the brief artifact"]
+    with open(path, "rb") as handle:
+        digest = hashlib.sha256(handle.read()).hexdigest()
+    return {"kind": "brief_signoff", "signed_by": by,
+            "artifact": {"path": brief, "sha256": digest},
+            "scope_tokens": ["brief"], "approval": approval}, []
+
+
+def _record_acceptance(state, events, kind, options):
+    found, problems = _acceptance_picker(events, kind, options)
+    if problems:
+        return None, problems
+    picker, by = found
+    tokens, capabilities = _required_tokens(events)
+    approval, problems = _approval(
+        state, events, picker,
+        options.get("approval_text") or "", capabilities)
+    if problems:
+        return None, problems
+    if kind == "brief-signoff":
+        return _brief_signoff_event(state, options, by, approval)
+    if not tokens:
+        return None, ["no provisional scope required; "
+                      "provisional acceptance is not recorded "
+                      "for a full run"]
+    return {"kind": "provisional_acceptance", "accepted_by": by,
+            "scope_tokens": sorted(tokens),
+            "approval": approval}, []
+
+
+def record(state_path, kind, options):
+    """Append one picker/acceptance event; code fills evidence."""
+    state = load_state(state_path)
+    if state.get("mode") == "sketch":
+        return None, ["sketch mode has no ledger; brief approval "
+                      "is submit --approved"]
+    if state.get("stage") in FINISHED:
+        return None, [f"run already {state.get('stage')}"]
+    found, problems = _ledger_events(state)
+    if problems:
+        return None, problems
+    path, events = found
+    if kind == "picker":
+        event, problems = _record_picker(state, events, options)
+    else:
+        event, problems = _record_acceptance(
+            state, events, kind, options)
+    if problems:
+        return None, problems
+    _append_event(path, events, event)
+    return event, []
+
+
+def _append_event(path, events, event):
+    event["seq"] = len(events) + 1
+    event["ts"] = _next_ts(events)
+    event["invocation_id"] = uuid.uuid4().hex
+    prev = str(events[-1].get("hash") or "") if events else ""
+    event["hash"] = _event_hash(event, prev)
+    needs_newline = os.path.getsize(path) > 0
+    if needs_newline:
+        with open(path, "rb") as handle:
+            handle.seek(-1, os.SEEK_END)
+            needs_newline = handle.read() != b"\n"
+    with open(path, "a", encoding="utf-8") as handle:
+        if needs_newline:
+            handle.write("\n")
+        handle.write(json.dumps(event, sort_keys=True) + "\n")
+
+
 def report_text(state):
     lines = [
         f"Run {state.get('run_id')} mode={state.get('mode')} "
@@ -539,6 +881,27 @@ def _parser():
     for name in CAPABILITIES:
         start_parser.add_argument("--" + name,
                                   action="store_true")
+    record_parser = sub.add_parser("record")
+    record_parser.add_argument(
+        "record_kind",
+        choices=["picker", "brief-signoff",
+                 "provisional-acceptance"])
+    record_parser.add_argument("--dir", default=".")
+    record_parser.add_argument("--decision", default="")
+    record_parser.add_argument("--title", default="")
+    record_parser.add_argument("--status-line", default="")
+    record_parser.add_argument(
+        "--presentation",
+        choices=["host_picker", "numbered_list", "plain_text"],
+        default="host_picker")
+    record_parser.add_argument("--fallback-reason", default="")
+    record_parser.add_argument("--image-fallback-reason",
+                               default="")
+    record_parser.add_argument("--option", action="append",
+                               default=[])
+    record_parser.add_argument("--by", default="")
+    record_parser.add_argument("--brief", default="out/brief.md")
+    record_parser.add_argument("--approval-text", default="")
     for name in ("card", "submit", "report", "status", "stop"):
         item = sub.add_parser(name)
         item.add_argument("--dir", default=".")
@@ -549,6 +912,39 @@ def _parser():
         if name == "stop":
             item.add_argument("--reason", default="")
     return parser
+
+
+def _blocked(problems):
+    print("\n".join("BLOCKED: " + p for p in problems))
+    return 1
+
+
+def _record_command(state_path, args):
+    event, problems = record(state_path, args.record_kind, {
+        "decision": args.decision, "title": args.title,
+        "status_line": args.status_line,
+        "presentation": args.presentation,
+        "fallback_reason": args.fallback_reason,
+        "image_fallback_reason": args.image_fallback_reason,
+        "option": args.option, "by": args.by,
+        "brief": args.brief,
+        "approval_text": args.approval_text})
+    if problems:
+        return _blocked(problems)
+    print(f"Recorded {event['kind']} seq {event['seq']}")
+    if (event.get("approval") or {}).get("source") == \
+            "typed_unwitnessed":
+        print("Approval typed, not witnessed: provisional, "
+              "kit blocked (host without prompt witness).")
+    return 0
+
+
+def _submit_command(state_path, args):
+    state, problems = submit(state_path, args.approved)
+    if problems:
+        return _blocked(problems)
+    print(card_text(state))
+    return 0
 
 
 def main(argv):
@@ -577,13 +973,10 @@ def main(argv):
         print("BLOCKED: no .branding-run/state.json found in "
               "this folder or any parent; run `run.py start`")
         return 1
+    if args.command == "record":
+        return _record_command(state_path, args)
     if args.command == "submit":
-        state, problems = submit(state_path, args.approved)
-        if problems:
-            print("\n".join("BLOCKED: " + p for p in problems))
-            return 1
-        print(card_text(state))
-        return 0
+        return _submit_command(state_path, args)
     state = load_state(state_path)
     print(report_text(state) if args.command in
           ("report", "status") else card_text(state))

@@ -21,6 +21,16 @@
         ],
         "matcher": "^(.*:)?branding-maker$"
       }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ]
+      }
     ]
   }
 }

@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.29.0
+version: 0.30.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.29)
+## Consumer entrypoint (read first, v0.30)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags; omit --ledger and start creates
@@ -33,8 +33,9 @@ permissions: [network, file_read, file_write]
    Gates are sequential, never batched in one invocation. Packaging
    is blocked until the full validator passes: it opens the palette
    and SVG artifacts, recomputes every contrast/CVD pair itself
-   (omitted/separate pair lists and any pair below 3.0 block;
-   dark-line separation does not exempt), and checks the
+   (omitted/separate pair lists block; touching, meaning, and
+   undeclared pairs below 3.0 block; a decorative pair declared
+   with a reason in both checker events is disclosed, not floored), and checks the
    SearchUnsearchable diagnostic artifact, equal-fidelity
    comparison, exact approval scope_tokens, rich decision picker,
    and Approver selection. Accepting the brief accepts only the
@@ -191,7 +192,14 @@ permissions: [network, file_read, file_write]
     with no ledger recorded recovers at submit: run.py
     creates and records run.jsonl, then the validator blocks
     on the missing evidence itself, not on a dead end.
-14. Final report must include the skipped-gates disclosure (module 09).
+14. Witnessed approval (v0.30): Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+    Record pickers/acceptances with `tools/run.py record
+    picker|brief-signoff|provisional-acceptance` (code derives
+    seq/ts/hash/scope/artifact hash); --approval-text must match
+    an unconsumed UserPromptSubmit witness when hooks are
+    claimed, else the run stays provisional and kit blocked.
+    --evidence-hash validates before printing a binding.
+15. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - train stops
@@ -374,3 +382,11 @@ Omit --ledger and start creates run.jsonl; explicit missing
 ledger refuses at start; legacy no-ledger state recovers at
 submit. Validator version stays 0.28.0, receipts remain
 valid. See SPEC v0.29.
+
+v0.30: Dev review bugs 1-6 - Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+Pair roles (touching/meaning/decorative+reason, identical in
+contrast+CVD, every colour floored somewhere), evidence-hash
+validates first, run.py record, prompt witness, kit folder
+reserved to out/kit at full deliver, stop variable forms ask.
+Validator version is 0.30.0: receipts written by 0.28.0 must be
+re-made with present.py. See SPEC v0.30.

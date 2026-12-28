@@ -27,6 +27,15 @@ def write_ledger(directory, events=None):
     rows = events if events is not None else fixture.full_events()
     path.write_text("\n".join(json.dumps(e) for e in rows),
                     encoding="utf-8")
+    witness_dir = pathlib.Path(directory) / ".branding-run"
+    witness_dir.mkdir(parents=True, exist_ok=True)
+    (witness_dir / "user-prompts.jsonl").write_text(
+        "\n".join(json.dumps(entry) for entry in (
+            {"prompt_sha256": "b" * 64,
+             "ts": "2026-12-23T08:10:30+02:00"},
+            {"prompt_sha256": "c" * 64,
+             "ts": "2026-12-23T08:37:30+02:00"})) + "\n",
+        encoding="utf-8")
     return str(path)
 
 
@@ -510,6 +519,152 @@ class NamingValidatorTest(unittest.TestCase):
             state, _ = run_tool.start(tmp, ALL)
             self.assertIn("Naming validator: not run",
                           run_tool.report_text(state))
+
+
+class DevReviewHookTest(unittest.TestCase):
+    """Bugs 3-6: record, prompt witness, kit folder, stop variables."""
+
+    def _state(self, tmp, stage, mode="full"):
+        state = {"stage": stage, "mode": mode, "root": tmp,
+                 "ledger": "run.jsonl", "run_id": "run-1"}
+        folder = pathlib.Path(tmp) / ".branding-run"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "state.json").write_text(json.dumps(state),
+                                           encoding="utf-8")
+        return state
+
+    def test_kit_folder_write_denied_outside_full_deliver(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            for stage, mode in (("deliver", "concept"),
+                                ("done", "sketch"),
+                                ("logo-checks", "full")):
+                marker = self._state(tmp, stage, mode)
+                write_ledger(tmp, fixture.full_events())
+                result = hook.decide(
+                    {"tool_name": "Write",
+                     "tool_input": {"file_path": "out/kit/tokens.json"}},
+                    marker)
+                self.assertEqual(result["decision"], "deny",
+                                 (stage, mode, result))
+            marker = self._state(tmp, "deliver", "concept")
+            result = hook.decide(
+                {"tool_name": "SendUserFile",
+                 "tool_input": {"files": ["out/kit/guidelines.md"]}},
+                marker)
+            self.assertEqual(result["decision"], "deny", result)
+            result = hook.decide(
+                {"tool_name": "Bash",
+                 "tool_input": {"command":
+                                "zip -r out/brand-kit.zip out/kit"}},
+                marker)
+            self.assertEqual(result["decision"], "deny", result)
+            for path in ("out/report.md", "out/kitchen/notes.md"):
+                result = hook.decide(
+                    {"tool_name": "Write",
+                     "tool_input": {"file_path": path}}, marker)
+                self.assertEqual(result["decision"], "allow", path)
+
+    def test_kit_folder_write_allowed_full_deliver_valid(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = self._state(tmp, "deliver", "full")
+            write_ledger(tmp, fixture.full_events())
+            result = hook.decide(
+                {"tool_name": "Write",
+                 "tool_input": {"file_path": "out/kit/tokens.json"}},
+                marker)
+            self.assertEqual(result["decision"], "allow", result)
+
+    def test_stop_variable_forms_ask(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = self._state(tmp, "brief")
+            for command in ("$RUN stop", "${RUN} stop",
+                            '"$RUN" stop', "%RUN% stop",
+                            "$env:RUN stop", "python3 $RUN stop",
+                            'run.py "stop"', "run.py $CMD",
+                            "RUN.PY STOP", "~/tools/run.py stop"):
+                result = hook.decide(
+                    {"tool_name": "Bash",
+                     "tool_input": {"command": command}}, marker)
+                self.assertEqual(result["decision"], "ask", command)
+            for command in ("docker stop x", "echo stop",
+                            "$RUN submit"):
+                result = hook.decide(
+                    {"tool_name": "Bash",
+                     "tool_input": {"command": command}}, marker)
+                self.assertEqual(result["decision"], "allow", command)
+
+    def test_user_prompt_submit_witnesses_hash_not_text(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, ALL)
+            out = hook._guarded_decide({
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "s1", "cwd": tmp,
+                "prompt": "Accept provisional, go ahead"})
+            self.assertEqual(out["decision"], "allow")
+            witness = (pathlib.Path(tmp) / ".branding-run"
+                       / "user-prompts.jsonl")
+            self.assertTrue(witness.is_file())
+            body = witness.read_text(encoding="utf-8")
+            self.assertNotIn("Accept provisional", body)
+            entry = json.loads(body.strip())
+            self.assertIn("prompt_sha256", entry)
+            config = pathlib.Path(hook.__file__).parents[2] / "hooks"
+            rules = json.loads((config / "hooks.json").read_text(
+                encoding="utf-8"))["hooks"]
+            self.assertIn("UserPromptSubmit", rules)
+
+    def test_record_picker_and_provisional_acceptance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            caps = dict(ALL, image=False)
+            run_tool.start(tmp, caps)
+            events = fixture.full_events()[:3]
+            fixture.find(events, "preflight")["capabilities"][
+                "ai_hero"] = False
+            write_ledger(tmp, fixture.restamp(events))
+            code = run_tool.main([
+                "record", "picker", "--dir", tmp,
+                "--decision", "provisional-acceptance",
+                "--title", "Proceed provisional?",
+                "--status-line", "provisional: no image tool",
+                "--presentation", "host_picker",
+                "--option", "Proceed|concept only|recommended",
+                "--option", "Stop|wait for image tool|"])
+            self.assertEqual(code, 0)
+            # No witness yet: hooks claimed in fixture preflight, so
+            # typed approval must refuse and leave ledger unchanged.
+            before = (pathlib.Path(tmp) / "run.jsonl").read_bytes()
+            code = run_tool.main([
+                "record", "provisional-acceptance",
+                "--dir", tmp, "--by", "Hassan",
+                "--approval-text", "Accept provisional, go ahead"])
+            self.assertEqual(code, 1)
+            self.assertEqual(
+                (pathlib.Path(tmp) / "run.jsonl").read_bytes(), before)
+            hook._guarded_decide({
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "s1", "cwd": tmp,
+                "prompt": "Accept provisional, go ahead"})
+            code = run_tool.main([
+                "record", "provisional-acceptance",
+                "--dir", tmp, "--by", "Hassan",
+                "--approval-text", "Accept provisional, go ahead"])
+            self.assertEqual(code, 0)
+            rows = [json.loads(line) for line in
+                    (pathlib.Path(tmp) / "run.jsonl")
+                    .read_text(encoding="utf-8").splitlines()]
+            acceptance = rows[-1]
+            self.assertEqual(acceptance["kind"],
+                             "provisional_acceptance")
+            self.assertEqual(acceptance["scope_tokens"],
+                             ["degraded:ai_hero"])
+            self.assertEqual(acceptance["approval"]["source"],
+                             "user_prompt_submit")
+            self.assertEqual(acceptance["seq"], len(rows))
+            prev = rows[-2]["hash"]
+            self.assertEqual(
+                acceptance["hash"],
+                fixture.event_hash(acceptance, prev))
+
 
 
 if __name__ == "__main__":

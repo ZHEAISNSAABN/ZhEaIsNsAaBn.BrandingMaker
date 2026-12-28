@@ -314,3 +314,18 @@ omitted from decision = Measurement Validity kill of conclusion.
 112. SPEC part-read claimed as full, or partial attestation
     packaging a kit: blocks; named partial provisional
     disclosure proceeds only as provisional.
+
+113. Illustrated mark, decorative yellow/bone pair below 3.0
+    declared decorative with reason in both checker events,
+    ink pairs floored: passes; same pair undeclared, without
+    reason, role-divergent, or every pair decorative: blocks.
+114. --evidence-hash on an invalid ledger, or --through a gate
+    never recorded: exit 1, BLOCKED lines, no binding printed.
+115. Typed approval with hooks claimed and no prompt witness:
+    record refuses, validator blocks; witnessed approval
+    after the picker passes; witness reuse blocks.
+116. Kit files written to out/kit in concept/sketch/pre-deliver
+    full, or zipped by shell: hook denies; full deliver with
+    validator + receipt passing allows.
+117. run.py stop via $RUN stop / run.py $CMD: hook asks user;
+    docker stop and $RUN submit do not ask.

@@ -1209,3 +1209,41 @@ Start creates the ledger: run.py start records a ledger it created or verified, 
 - Validator version stays 0.28.0: validator rules did not
   change, so existing receipts and pass bindings remain
   valid.
+
+## v0.30 amendment - Dev review bugs 1-6 (2026-12-28)
+
+Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+
+- Pair roles: each contrast/CVD pair may declare
+  role touching|meaning|decorative. Floor 3.0 applies to
+  touching, meaning, and undeclared pairs. Decorative needs a
+  reason, identical role map in both checker events, every
+  colour floored against at least one partner, checker value
+  is the worst floored pair. All pairs still listed and
+  recomputed; adjacency is a declared fact the validator
+  cannot prove from hexes, disclosed in the ledger.
+- Evidence hash: --evidence-hash validates first (through the
+  named gate, or the next pending gate pre-gate) and refuses
+  an invalid ledger with exit 1 and no binding; a missing
+  gate never falls back to hashing the whole ledger.
+- Record: run.py record picker|brief-signoff|
+  provisional-acceptance appends one event with code-derived
+  seq, strictly increasing ts, invocation_id, hash chain,
+  exact scope_tokens, and brief artifact sha256. Duplicate or
+  picker-less acceptance refuses, ledger unchanged.
+- Witness: UserPromptSubmit hook appends hash-only entries
+  (HMAC with per-run secret, never raw prompt) to
+  .branding-run/user-prompts.jsonl during an active run.
+  Acceptance approval source user_prompt_submit must match an
+  unconsumed witness after its picker. Typed approval with
+  hooks claimed blocks; without hooks it is provisional and
+  kit packaging blocked. Picker taps are not prompts: tap
+  approval without a typed prompt stays unwitnessed.
+- Kit folder: out/kit is the only kit location. Write/edit/
+  shell kit paths deny except full mode at deliver/done with
+  full validator + receipt passing. Concept/sketch never.
+- Stop: run.py stop via variable executable ($RUN stop,
+  %RUN% stop, $env:RUN stop) or variable subcommand
+  (run.py $CMD) asks the user, like the literal form.
+- Validator version is 0.30.0: receipts written by 0.28.0
+  must be re-made with present.py.
