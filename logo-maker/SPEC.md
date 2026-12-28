@@ -1330,3 +1330,31 @@ Approvals are witnessed, not typed: a tap counts only on the recorded question's
   approval is still typed by the model (submit --approved).
 - Validator version is 0.33.0: receipts written by 0.32.0 must
   be re-made with present.py.
+
+## v0.34 amendment - remaining gaps (2026-12-28)
+
+Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+
+- Sketch approval: the hook leaves .branding-run/hook-seen when a
+  host runs it. Then `submit --approved` needs a witnessed tap on
+  "Approve this brief?" (options "Approve brief" / "Change it") or
+  a plain yes, given after brief.md was last saved. Without hooks
+  the approval is labelled typed by the model, not witnessed.
+- Run history: `start` moves the finished run's state, witnesses
+  and a copy of out/ to .branding-run/history/<run_id>/. The new
+  state lists it in previous_runs; start, report and the judge
+  file name it and say that a stopped run did not pass.
+- Sealed rooms: the first sub-agent (agent_id) to write a file in
+  out/rooms or out/judges owns it. Other sub-agents are denied
+  Read, Write, Grep, Glob and shell access. Rooms are sealed
+  during stage rooms; judges until deliver. The main conversation
+  has no agent_id and reads everything.
+- Drawing: a command that runs a script containing drawing code
+  counts as drawing. The brief sign-off (all modes) also refuses
+  while out/ holds image files made since start.
+- Stopped run: sending a file from its out/ asks the user first
+  and names the stage it stopped at.
+- Limits: names only. A shell wildcard over a parent folder, or a
+  script that opens another room's file, is not seen. Image dates
+  can be forged. Hosts that send no agent_id are not sealed.
+- Validator version stays 0.33.0.

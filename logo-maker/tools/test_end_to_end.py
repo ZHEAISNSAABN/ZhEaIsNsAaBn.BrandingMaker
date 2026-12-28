@@ -48,8 +48,10 @@ class Session:
     def hook(self, event, **payload):
         body = dict(payload, hook_event_name=event,
                     session_id=self.session_id, cwd=str(self.root))
+        read = payload.get("tool_name") in ("Read", "Grep", "Glob")
         result = subprocess.run(
-            ["sh", str(HOOK)], input=json.dumps(body), check=True,
+            ["sh", str(HOOK), *(["read"] if read else [])],
+            cwd=self.root, input=json.dumps(body), check=True,
             capture_output=True, text=True)
         found = re.search(r'"permissionDecision": "(\w+)"',
                           result.stdout)

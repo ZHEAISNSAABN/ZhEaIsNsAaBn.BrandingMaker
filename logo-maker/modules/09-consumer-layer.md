@@ -602,3 +602,12 @@ Approvals are witnessed, not typed: a tap counts only on the recorded question's
   candidate is the answer.
 - Judge file: `run.py export --judge` prints
   `Send this file to the user: .../judge-export.md`.
+
+## v0.34 run record
+
+Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+
+- Sketch: ask exactly "Approve this brief?" with "Approve brief"
+  and "Change it", then `run.py submit --approved "Approve brief"`.
+- Rooms/judges: one sub-agent per file; the file name is claimed by
+  whoever writes it first.

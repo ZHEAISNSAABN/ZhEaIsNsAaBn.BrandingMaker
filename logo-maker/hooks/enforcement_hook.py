@@ -56,6 +56,10 @@ v0.33: a tap is witnessed with the question it answered, so a tap
 on another question never approves this one. The Markdown file from
 `run.py export --judge` may be sent at any stage while its bytes
 match what run.py wrote; an edited one is denied.
+
+v0.34: rooms and judges run by sub-agents cannot read each other's
+files, a command that runs a drawing script counts as drawing, and
+sending a stopped run's files asks the user first.
 """
 import datetime
 import hashlib
@@ -71,14 +75,22 @@ import tempfile
 import time
 import unicodedata
 
-# Shared approval rules, loaded by path: never another package that
-# happens to be called approval, and it works under python -I.
-_SPEC = importlib.util.spec_from_file_location(
-    "branding_maker_approval", os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "..", "tools",
-        "approval.py"))
-approval_rules = importlib.util.module_from_spec(_SPEC)
-_SPEC.loader.exec_module(approval_rules)
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(name, *folder):
+    """A bundled module, by path: never another package with the
+    same name, and it works under python -I."""
+    spec = importlib.util.spec_from_file_location(
+        "branding_maker_" + name,
+        os.path.join(HERE, *folder, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+approval_rules = _load_sibling("approval", "..", "tools")
+room_seal = _load_sibling("room_seal")
 
 VALIDATOR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "tools",
@@ -331,15 +343,48 @@ def _concept_report(marker, stage):
 def _is_drawing(payload):
     """A tool call that makes a logo: SVG text or an image file.
 
-    Reads names and text only, so a script that draws is missed.
+    Also a command that runs a drawing script. A script that hides
+    what it does is missed here; run.py then finds the image files
+    when the brief is signed.
     """
     tool_input = payload.get("tool_input") or {}
     name = str(payload.get("tool_name") or "").lower()
     if any(word in name for word in IMAGE_TOOLS) \
             or "<svg" in json.dumps(tool_input).lower():
         return True
+    if name in SHELL_TOOLS and _runs_drawing_script(payload):
+        return True
     return isinstance(tool_input, dict) \
         and _names_image_file(name, tool_input)
+
+
+_SCRIPT_NAME = re.compile(
+    r"[^\s\"';|&<>()]+\.(?:py|js|mjs|ts|sh|rb)\b", re.IGNORECASE)
+_DRAWING_CODE = ("<svg", "svgwrite", "drawsvg", "cairosvg",
+                 "imagedraw", "image.new(", "savefig(")
+SCRIPT_READ_LIMIT = 1_000_000
+
+
+def _runs_drawing_script(payload):
+    """The command runs a script whose own text draws an image.
+
+    The plugin's own tools are not the user's logo script.
+    """
+    command = str((payload.get("tool_input") or {}).get("command")
+                  or "")
+    cwd = str(payload.get("cwd") or os.getcwd())
+    bundled = os.path.realpath(os.path.join(HERE, "..", ".."))
+    for name in _SCRIPT_NAME.findall(command):
+        path = os.path.realpath(os.path.join(cwd, name))
+        if path.startswith(bundled + os.sep) \
+                or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8",
+                  errors="replace") as handle:
+            text = handle.read(SCRIPT_READ_LIMIT).lower()
+        if any(sign in text for sign in _DRAWING_CODE):
+            return True
+    return False
 
 
 def _names_image_file(name, tool_input):
@@ -780,9 +825,8 @@ def _is_judge_export(payload, marker):
             or not any(word in name for word in FILE_SENDERS):
         return False
     cwd = str(payload.get("cwd") or os.getcwd())
-    root = os.path.dirname(os.path.dirname(find_marker(cwd)))
     try:
-        with open(os.path.join(root, ".branding-run",
+        with open(os.path.join(_run_root(payload), ".branding-run",
                                "judge-exports.json"),
                   encoding="utf-8") as handle:
             known = json.load(handle)
@@ -790,6 +834,52 @@ def _is_judge_export(payload, marker):
                    for path in paths)
     except (OSError, ValueError):
         return False
+
+
+def _run_root(payload):
+    marker_path = find_marker(
+        str(payload.get("cwd") or os.getcwd()))
+    return os.path.dirname(os.path.dirname(marker_path))
+
+
+def _note_hook_runs(payload, marker):
+    """Proof for run.py that this host really runs the hook."""
+    if payload.get("hook_event_name") != "PreToolUse" \
+            or marker.get("stage") in FINISHED:
+        return
+    run_dir = os.path.join(_run_root(payload), ".branding-run")
+    path = os.path.join(run_dir, "hook-seen")
+    if os.path.isdir(run_dir) and not os.path.isfile(path):
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("PreToolUse\n")
+
+
+def _stopped_delivery(payload, marker):
+    """Files of a stopped run go out only when the user says so."""
+    if marker.get("stage") != "stopped" \
+            or _tool_kind(payload.get("tool_name")) != "delivery":
+        return ""
+    cwd = str(payload.get("cwd") or os.getcwd())
+    out = os.path.realpath(os.path.join(_run_root(payload), "out"))
+    if not any(os.path.realpath(os.path.join(cwd, path)).startswith(
+            out + os.sep) for path in _delivered_paths(payload)):
+        return ""
+    history = marker.get("history") or [{}]
+    return ("This Branding Maker run was stopped at stage "
+            f"{history[-1].get('stage', 'unknown')}. This file did "
+            "not pass its checks. Send it anyway?")
+
+
+def _run_decide(payload, marker):
+    """Checks that need the run folder, then the stage rules."""
+    if not marker:
+        return decide(payload, marker)
+    _note_hook_runs(payload, marker)
+    question = _stopped_delivery(payload, marker)
+    if question:
+        return _ask(question)
+    refusal = room_seal.refusal(payload, marker, _run_root(payload))
+    return _deny(refusal) if refusal else decide(payload, marker)
 
 
 def _file_sha256(path):
@@ -822,7 +912,7 @@ def _guarded_decide(payload):
             return _allow("judge export, unchanged")
         if _needs_start(payload, marker):
             return _armed_decide(payload)
-        return decide(payload, marker)
+        return _run_decide(payload, marker)
     except Exception as error:  # noqa: BLE001 - fail closed in a run
         reason = f"enforcement hook failed: {error!r}"
         return _deny(reason + " (blocked)") if marker \
