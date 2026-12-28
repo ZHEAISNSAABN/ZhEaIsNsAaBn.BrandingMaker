@@ -5,7 +5,7 @@ scanner_version: 2.14.0
 rules:
 - rule_id: PE1
   file: SKILL.md
-  reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts' 
+  reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts'
 fingerprints:
 - hash: sha256:aa3a80729ac334d48273afe1147617b1349deb7123a872d988d3ebdb0d4506cd
   rule_id: BH1
