@@ -452,7 +452,7 @@ Search invocation is generated: one invocation_id on every round-log event, host
   blocks; none = diagnostic provisional, kit blocked.
 - Human opt-out: `{"type":"event","kind":
   "human_summary_opt_out"}` passes without human_summary.
-Fetch Prod f7f10983.
+Fetch Prod 2.3.9 (b31b0bf6) or newer (2.3.6 was the v0.22 pin).
 
 ## v0.23 run.py state machine
 
@@ -460,3 +460,29 @@ The run is owned by code: run.py creates the state, hooks read the stage from th
 `tools/run.py start`; follow `run.py card`; advance only via
 `run.py submit`; disclose via `run.py report`. Hook-fire test
 (--test-hook) before claiming enforcement on a new host.
+
+## v0.24 hook and run limits
+
+- The hook prints a decision only when it denies. Silence means the
+  host's own permission prompts apply.
+- Shell commands naming `.branding-run`/`.logo-run` are denied. The
+  check reads the command text, so it is a guard rail, not a sandbox.
+- `run.py start --naming run.json` makes the naming validator pass a
+  condition for leaving `judges`; without it the report says so.
+- The ledger is written by the model. Hashes show that a bound file
+  changed; they do not prove who wrote an entry.
+
+## v0.25 SearchUnsearchable 2.3.9 shapes
+
+Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine. Fetch Prod 2.3.9 (b31b0bf6). In hook mode do
+not type query/page evidence: the recorder signs it
+(source hook_recorder, sig); declare enforcement hook only
+after seeing a signed event. Page method extract_page,
+host_fetch, or browser_load; host pages cap at supported.
+Depth N needs N distinct categories (executed queries), N
+distinct opened page URLs, N-2 distinct relations, an
+executed query per layer, depth_override above 4. Repeated
+URLs, relations, or categories never inflate depth. Branch
+logs inherit parent executed layers when parent_log
+inheritance is present, or stay provisional. Robots failures are blocked
+gaps. Ledger check without a ledger needs --allow-missing.

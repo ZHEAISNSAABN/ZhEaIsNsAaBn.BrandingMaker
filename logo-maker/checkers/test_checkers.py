@@ -35,6 +35,13 @@ class TestCvd(unittest.TestCase):
         for kind in ("protanopia", "deuteranopia", "tritanopia"):
             parse_hex(simulate_cvd("#cc3322", kind))
 
+    def test_machado_keeps_greys_and_darkens_red(self):
+        for kind in ("protanopia", "deuteranopia", "tritanopia"):
+            self.assertEqual(simulate_cvd("#808080", kind), "#808080")
+        red = contrast_ratio(simulate_cvd("#c62828", "protanopia"),
+                             simulate_cvd("#111111", "protanopia"))
+        self.assertLess(red, 3.0)
+
     def test_unknown_kind(self):
         with self.assertRaises(ValueError):
             simulate_cvd("#cc3322", "nope")

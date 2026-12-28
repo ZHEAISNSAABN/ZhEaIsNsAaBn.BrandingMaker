@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+.mypy_cache/
+.ruff_cache/
+.branding-run/
+.logo-run/
+dist/
+*.zip

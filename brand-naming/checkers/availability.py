@@ -1,9 +1,12 @@
 """Deterministic availability checkers. Twelve statuses only; unknown honest.
 Network fetch injectable for tests. No status is a clearance claim."""
 
+import functools
+import http.client
 import json
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 
 STATUSES = {
@@ -37,8 +40,31 @@ def _fetch(url, fetch=None):
             return r.status, r.read().decode("utf-8", "replace")
     except urllib.error.HTTPError as e:
         return e.code, ""
-    except OSError:
+    except (OSError, http.client.HTTPException, ValueError):
         return None, ""
+
+
+RDAP_BOOTSTRAP = "https://data.iana.org/rdap/dns.json"
+
+
+def _parse_rdap_tlds(code, body):
+    if code != 200:
+        return None
+    try:
+        services = json.loads(body)["services"]
+        return frozenset(tld.lower() for entry in services for tld in entry[0])
+    except (ValueError, KeyError, TypeError, IndexError):
+        return None
+
+
+@functools.lru_cache(maxsize=1)
+def _live_rdap_tlds():
+    return _parse_rdap_tlds(*_fetch(RDAP_BOOTSTRAP))
+
+
+def _rdap_tlds(fetch=None):
+    """TLDs with a known RDAP server, or None when the list is unavailable."""
+    return _parse_rdap_tlds(*fetch(RDAP_BOOTSTRAP)) if fetch else _live_rdap_tlds()
 
 
 def _row(surface, string, status, signal, url):
@@ -54,7 +80,7 @@ def _row(surface, string, status, signal, url):
 
 
 def check_github(name, fetch=None):
-    url = f"https://api.github.com/users/{name}"
+    url = f"https://api.github.com/users/{urllib.parse.quote(name or '', safe='')}"
     if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?", name or ""):
         return _row("github-user", name, "invalid-format", "format", url)
     code, _ = _fetch(url, fetch)
@@ -72,15 +98,18 @@ def check_github(name, fetch=None):
 
 
 def check_registry(surface, name, fetch=None):
+    quoted = urllib.parse.quote(name or "", safe="")
     urls = {
-        "npm": f"https://registry.npmjs.org/{name}",
-        "pypi": f"https://pypi.org/pypi/{name}/json",
-        "nuget": f"https://api.nuget.org/v3-flatcontainer/{name.lower()}/index.json",
-        "crates": f"https://crates.io/api/v1/crates/{name}",
+        "npm": f"https://registry.npmjs.org/{quoted}",
+        "pypi": f"https://pypi.org/pypi/{quoted}/json",
+        "nuget": f"https://api.nuget.org/v3-flatcontainer/{quoted.lower()}/index.json",
+        "crates": f"https://crates.io/api/v1/crates/{quoted}",
     }
     if surface not in urls:
         return _row(surface, name, "not-applicable", "unknown surface", "")
     url = urls[surface]
+    if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?", name or ""):
+        return _row(surface, name, "invalid-format", "format", "")
     code, _ = _fetch(url, fetch)
     if code == 200:
         return _row(surface, name, "taken-active", "http 200", url)
@@ -95,25 +124,44 @@ def check_registry(surface, name, fetch=None):
     return _row(surface, name, "unknown", f"http {code}", url)
 
 
+def _ascii_domain(domain):
+    """Lower-case ASCII (punycode) form, or "" when not a domain name."""
+    try:
+        text = (domain or "").strip().encode("idna").decode("ascii").lower()
+    except UnicodeError:
+        return ""
+    label = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
+    tld = r"(?:[a-z]{2,}|xn--[a-z0-9-]+)"
+    return text if re.fullmatch(rf"(?:{label}\.)+{tld}", text) else ""
+
+
+def _domain_row_200(domain, body, url):
+    status = "taken-active"
+    try:
+        flags = json.loads(body).get("status", [])
+    except (ValueError, AttributeError):
+        flags = []
+    if any("hold" in flag or "redemption" in flag for flag in flags):
+        status = "held-cooldown"
+    elif any("inactive" in flag for flag in flags):
+        status = "taken-inactive"
+    return _row("domain-rdap", domain, status, "rdap 200", url)
+
+
 def check_domain_rdap(domain, fetch=None):
-    url = f"https://rdap.org/domain/{domain}"
-    if not re.fullmatch(
-        r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z]{2,})+", (domain or "").lower()
-    ):
-        return _row("domain-rdap", domain, "invalid-format", "format", url)
+    ascii_domain = _ascii_domain(domain)
+    if not ascii_domain:
+        return _row("domain-rdap", domain, "invalid-format", "format", "")
+    url = f"https://rdap.org/domain/{ascii_domain}"
     code, body = _fetch(url, fetch)
     if code == 200:
-        st = "taken-active"
-        try:
-            statuses = json.loads(body).get("status", [])
-            if any("hold" in s or "redemption" in s for s in statuses):
-                st = "held-cooldown"
-            elif any("inactive" in s for s in statuses):
-                st = "taken-inactive"
-        except (ValueError, AttributeError):
-            statuses = []
-        return _row("domain-rdap", domain, st, "rdap 200", url)
+        return _domain_row_200(domain, body, url)
     if code == 404:
+        # rdap.org also answers 404 for TLDs it has no server for.
+        tlds = _rdap_tlds(fetch)
+        if tlds is None or ascii_domain.rsplit(".", 1)[1] not in tlds:
+            return _row("domain-rdap", domain, "unknown",
+                        "rdap 404; TLD not confirmed in the RDAP registry", url)
         return _row(
             "domain-rdap",
             domain,

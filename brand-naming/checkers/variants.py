@@ -4,13 +4,16 @@ Retrieval only; guards judge. Arabic romanization variants included."""
 import re
 import unicodedata
 
+_ARABIC = {0x0629: 0x0647, 0x0649: 0x064A, 0x0640: None}
+
 
 def normalize(s):
     # Keep in sync with similarity.normalize (sibling import is not
-    # recognised as local by the deps gate).
-    s = unicodedata.normalize("NFKD", s or "")
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]", "", s.lower())
+    # recognised as local by the deps gate; a test compares the two).
+    marks_split = unicodedata.normalize("NFKD", s or "").lower()
+    kept = [c for c in marks_split.translate(_ARABIC) if c.isalnum()]
+    return "".join(c for c in kept if not unicodedata.combining(c))
+
 
 HOMOPHONES = {
     "ph": ["f"],

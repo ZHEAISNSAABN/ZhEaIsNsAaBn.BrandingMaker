@@ -14,6 +14,13 @@ def fake(code, body="{}"):
     return lambda url: (code, body)
 
 
+def rdap_404(url):
+    """404 for the domain; a bootstrap list that knows only .com."""
+    if url.endswith("dns.json"):
+        return 200, '{"services": [[["com"], ["https://rdap.example/"]]]}'
+    return 404, ""
+
+
 class T(unittest.TestCase):
     def test_github_taken(self):
         self.assertEqual(check_github("torvalds", fake(200))["status"], "taken-active")
@@ -43,9 +50,26 @@ class T(unittest.TestCase):
             "held-cooldown",
         )
 
+    def test_domain_404_unlisted_tld_unknown(self):
+        self.assertEqual(
+            check_domain_rdap("zz-nope-zz.eg", rdap_404)["status"], "unknown")
+
+    def test_domain_404_without_bootstrap_unknown(self):
+        self.assertEqual(
+            check_domain_rdap("zz-nope-zz.com", fake(404))["status"], "unknown")
+
+    def test_arabic_and_spaced_names_do_not_crash(self):
+        rows = surface_checklist("نور", fetch=rdap_404)["rows"]
+        by_surface = {row["surface"]: row for row in rows}
+        self.assertEqual(by_surface["npm"]["status"], "invalid-format")
+        self.assertIn("xn--", by_surface["domain-rdap"]["url"])
+        rows = surface_checklist("my brand", fetch=rdap_404)["rows"]
+        self.assertEqual({r["status"] for r in rows if r["surface"] == "domain-rdap"},
+                         {"invalid-format"})
+
     def test_domain_404_probably(self):
         self.assertEqual(
-            check_domain_rdap("zz-nope-zz.com", fake(404))["status"],
+            check_domain_rdap("zz-nope-zz.com", rdap_404)["status"],
             "not-found-probably-available",
         )
 

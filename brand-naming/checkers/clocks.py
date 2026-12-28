@@ -1,5 +1,6 @@
 """Priority, docketing, watch-acquiescence clocks. Dates ISO; computation only,
 legal rules labelled provisional until primary source per market."""
+import calendar
 import datetime
 
 
@@ -7,20 +8,28 @@ def _d(s):
     return datetime.date.fromisoformat(s)
 
 
+def _add_months(day, months):
+    """Same day N months on; clamped when that month is shorter."""
+    index = day.month - 1 + months
+    year, month = day.year + index // 12, index % 12 + 1
+    last = calendar.monthrange(year, month)[1]
+    return datetime.date(year, month, min(day.day, last))
+
+
 def paris_priority(first_filing, today):
-    deadline = _d(first_filing) + datetime.timedelta(days=182)
+    """Six calendar months, not a day count. Holiday extensions are
+    office rules and are not computed."""
+    deadline = _add_months(_d(first_filing), 6)
     return {"first_filing": first_filing, "priority_deadline_approx": deadline.isoformat(),
             "days_left": (deadline - _d(today)).days,
-            "status": "provisional-approx-6-months-verify-office"}
+            "status": "provisional-6-months-verify-office"}
 
 
 def docket(anchor_kind, anchor_date, months, today, grace_months=0):
     """Anchor kind must be explicit: filing/registration/receipt/issuance."""
     if anchor_kind not in ("filing", "registration", "receipt", "issuance", "awareness"):
         raise ValueError("anchor_kind required explicit")
-    a = _d(anchor_date)
-    month = a.month - 1 + months
-    due = a.replace(year=a.year + month // 12, month=month % 12 + 1)
+    due = _add_months(_d(anchor_date), months)
     return {"anchor_kind": anchor_kind, "anchor_date": anchor_date, "due": due.isoformat(),
             "grace_months_separate": grace_months, "days_left": (due - _d(today)).days,
             "grace_is_not_deadline": True}

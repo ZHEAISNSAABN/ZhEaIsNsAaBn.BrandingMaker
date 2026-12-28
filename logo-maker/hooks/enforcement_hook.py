@@ -15,9 +15,19 @@ are delivery (side door closed). Direct writes to
 .branding-run/ or .logo-run/ are denied; run.py owns state.
 Test mode always_deny proves the host hook really fires.
 A host without hooks is enforcement none and provisional.
+
+v0.24: the hook only ever objects. It prints a decision when it
+denies and prints nothing otherwise, so the host's own permission
+prompts still apply (an "allow" would skip them for every
+Write/Edit in every project). A crash during an active run
+denies; outside a run it stays silent. Shell commands that name
+the run-state folders are denied. That check reads the command
+text, so it stops accidents and shortcuts, not a determined
+bypass.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -26,17 +36,20 @@ VALIDATOR = os.path.join(
     "gate_validator.py")
 PICKER_MARKERS = ("askuserquestion", "ask_user", "picker",
                   "question", "choose")
+SHELL_TOOLS = ("bash", "powershell")
+STATE_DIRS = (".branding-run", ".logo-run")
 DELIVERY_MARKERS = ("senduserfile", "send_user_file",
                     "sendfile", "deliver", "package", "export",
                     "present", "publish", "download")
 WRITE_MARKERS = ("write", "edit", "create_file", "save_file")
 STAGE_GATES = {"logo-direction": "G4", "logo-finalist": "G6"}
 # state stage -> (validator gate or None=full, picker, delivery,
-#                 receipt required)
+#                 receipt required). rooms: the direction picker must
+#                 come before G4 passes, so it is checked through G3.
 STATE_STAGES = {
     "brief": ("G2", True, False, False),
     "research": ("G3", False, False, False),
-    "rooms": ("G4", False, False, False),
+    "rooms": ("G3", True, False, False),
     "judges": ("G5", False, False, False),
     "logo-brief": ("G3", True, False, False),
     "logo-drawing": ("G5", False, False, False),
@@ -47,18 +60,19 @@ STATE_STAGES = {
 }
 
 
+def _run_validator(arguments):
+    return subprocess.run(
+        [sys.executable, VALIDATOR, *arguments],
+        capture_output=True, text=True, check=False, shell=False)
+
+
 def _validator_problems(ledger, gate, receipt):
-    commands = [[sys.executable, VALIDATOR]
-                + (["--through", gate] if gate else [])
-                + [ledger]]
+    commands = [(["--through", gate] if gate else []) + [ledger]]
     if receipt:
-        commands.append([sys.executable, VALIDATOR,
-                         "--receipts", ledger])
+        commands.append(["--receipts", ledger])
     problems = []
     for command in commands:
-        result = subprocess.run(command, capture_output=True,
-                                text=True, check=False,
-                                shell=False)
+        result = _run_validator(command)
         problems += [line[len("BLOCKED: "):]
                      for line in result.stdout.splitlines()
                      if line.startswith("BLOCKED: ")]
@@ -69,8 +83,16 @@ def _validator_problems(ledger, gate, receipt):
     return problems
 
 
+def _acceptance_pending(ledger):
+    """True when the Approver must accept provisional work first."""
+    return _run_validator(
+        ["--acceptance-pending", ledger]).returncode == 0
+
+
 def _tool_kind(tool_name):
     name = str(tool_name or "").lower()
+    if name in SHELL_TOOLS:
+        return "shell"
     if any(marker in name for marker in PICKER_MARKERS):
         return "picker"
     if any(marker in name for marker in DELIVERY_MARKERS):
@@ -110,10 +132,10 @@ def _gate_problems(marker, gate, receipt, label, kind):
     ledger = str(marker.get("ledger") or "")
     if not ledger:
         return _deny("active-run marker carries no ledger path "
-                     "(onFailure: block)")
+                     "(blocked)")
     if not os.path.isfile(ledger):
         return _deny("run ledger cannot be read: " + ledger
-                     + " (onFailure: block)")
+                     + " (blocked)")
     problems = _validator_problems(ledger, gate, receipt)
     if problems:
         return _deny(f"validator blocks {label} {kind}: "
@@ -126,17 +148,32 @@ def _state_decide(payload, marker, kind):
     row = STATE_STAGES.get(stage)
     if row is None:
         return _deny(f"unknown run stage {stage!r} in state "
-                     "file (onFailure: block)")
-    gate, picker, delivery, receipt = row
-    if kind == "picker" and not picker:
-        return _deny(f"picker not allowed at stage {stage}: "
-                     "finish the stage, run.py submit first")
-    if kind == "delivery" and not delivery:
-        return _deny(f"delivery not allowed at stage {stage}: "
-                     "no side door, finish the stage first")
-    if _concept_kit_call(payload, marker, stage, kind):
-        return _deny("concept mode never packages a kit")
+                     "file (blocked)")
+    refusal = _stage_refusal(payload, marker, kind)
+    if refusal:
+        return _deny(refusal)
+    gate, _picker, _delivery, receipt = row
+    if marker.get("mode") == "concept" and gate is None:
+        return _concept_report(marker, stage)
+    if stage == "brief" and _acceptance_pending(
+            str(marker.get("ledger") or "")):
+        return _allow("provisional acceptance must be asked first")
     return _gate_problems(marker, gate, receipt, stage, kind)
+
+
+def _stage_refusal(payload, marker, kind):
+    """Why this stage never allows the call, or ""."""
+    stage = str(marker.get("stage"))
+    _gate, picker, delivery, _receipt = STATE_STAGES[stage]
+    if kind == "picker" and not picker:
+        return (f"picker not allowed at stage {stage}: "
+                "finish the stage, run.py submit first")
+    if kind == "delivery" and not delivery:
+        return (f"delivery not allowed at stage {stage}: "
+                "no side door, finish the stage first")
+    if _concept_kit_call(payload, marker, stage, kind):
+        return "concept mode never packages a kit"
+    return ""
 
 
 def _concept_kit_call(payload, marker, stage, kind):
@@ -146,27 +183,73 @@ def _concept_kit_call(payload, marker, stage, kind):
     if stage not in ("deliver", "done"):
         return False
     name = str(payload.get("tool_name") or "").lower()
-    return any(word in name
-               for word in ("package", "kit", "publish"))
+    if any(word in name for word in ("package", "kit", "publish")):
+        return True
+    return any(_looks_like_kit(path)
+               for path in _delivered_paths(payload))
+
+
+def _delivered_paths(payload):
+    tool_input = payload.get("tool_input") or {}
+    files = tool_input.get("files") or []
+    paths = [files] if isinstance(files, str) else list(files)
+    paths += [tool_input.get("file_path"), tool_input.get("path")]
+    return [str(path) for path in paths if path]
+
+
+def _looks_like_kit(path):
+    name = os.path.basename(path.replace("\\", "/")).lower()
+    return name.endswith((".zip", ".tar", ".gz", ".7z")) \
+        or "kit" in re.split(r"[^a-z0-9]+", name)
+
+
+def _concept_report(marker, stage):
+    """Concept delivery is the report: same rule as run.py submit."""
+    ledger = str(marker.get("ledger") or "")
+    if not os.path.isfile(ledger):
+        return _deny("run ledger cannot be read: " + ledger
+                     + " (blocked)")
+    problems = [p for p in _validator_problems(ledger, None, False)
+                if "kit" in p.lower()]
+    if problems:
+        return _deny(f"validator blocks {stage} delivery: "
+                     + "; ".join(problems[:5]))
+    return _allow("concept report delivery")
 
 
 def _write_decide(payload):
     tool_input = payload.get("tool_input") or {}
     target = str(tool_input.get("file_path")
+                 or tool_input.get("notebook_path")
                  or tool_input.get("path") or "")
-    if ".branding-run" in target or ".logo-run" in target:
+    if any(name in target for name in STATE_DIRS):
         return _deny("run state is owned by run.py: direct "
                      "writes to .branding-run/.logo-run denied")
     return _allow("write outside run state")
 
 
+def _shell_decide(payload):
+    tool_input = payload.get("tool_input") or {}
+    command = str(tool_input.get("command") or "")
+    if any(name in command for name in STATE_DIRS):
+        return _deny("run state is owned by run.py: use `run.py "
+                     "status`, `card` or `submit` instead of a "
+                     "shell command on .branding-run/.logo-run")
+    return _allow("shell command outside run state")
+
+
 def decide(payload, marker):
-    """Pure decision: payload + marker/state -> allow/deny."""
+    """Pure decision: payload + marker/state -> allow/deny.
+
+    "allow" means no objection; main() stays silent for it.
+    """
     kind = _tool_kind(payload.get("tool_name"))
     if kind is None or not marker:
         return _allow("outside an active logo run")
     if kind == "write":
         return _write_decide(payload)
+    if kind == "shell":
+        return _shell_decide(payload)
     if marker.get("test_mode") == "always_deny":
         return _deny("enforcement hook test mode: always_deny "
                      "(proving the host blocks picker/delivery)")
@@ -217,20 +300,35 @@ def _load_marker(payload):
     return marker
 
 
-def main(argv):
+def _read_payload():
     try:
         payload = json.load(sys.stdin)
     except ValueError:
-        payload = {}
-    if not isinstance(payload, dict):
-        payload = {}
-    result = decide(payload, _load_marker(payload))
-    print(json.dumps({"hookSpecificOutput": {
-        "hookEventName": "PreToolUse",
-        "permissionDecision": result["decision"],
-        "permissionDecisionReason": result["reason"]}}))
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+def _guarded_decide(payload):
+    """A hook that crashes must not open the gate during a run."""
+    marker = None
+    try:
+        marker = _load_marker(payload)
+        return decide(payload, marker)
+    except Exception as error:  # noqa: BLE001 - fail closed in a run
+        reason = f"enforcement hook failed: {error!r}"
+        return _deny(reason + " (blocked)") if marker \
+            else _allow(reason)
+
+
+def main():
+    result = _guarded_decide(_read_payload())
+    if result["decision"] == "deny":
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "deny",
+            "permissionDecisionReason": result["reason"]}}))
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv))
+    raise SystemExit(main())

@@ -1,0 +1,20 @@
+# Breaking changes
+
+## logo-maker 0.25.0 (2026-12-28)
+
+- SearchUnsearchable 2.3.6 round logs are stale; expected 2.3.9.
+- Unsigned hook-mode query/opened host-page events block; blocked
+  pages need no signature. Signature presence only is checked here;
+  HMAC verification is SearchUnsearchable round_log.py check.
+- Computed depth counts distinct categories, page URLs, and
+  relations; repeated evidence no longer inflates depth.
+- Validator version is 0.25.0: receipts written by 0.24.0 must be
+  re-made with present.py.
+
+## 0.1.11 / logo-maker 0.24.0 (2026-12-28)
+
+- Validator version is 0.24.0: receipts written by 0.22.0 must be re-made with present.py.
+- CVD screening uses corrected matrices: some palettes that passed now fail.
+- run_validator.py blocks a run without a winner, or without round-log.jsonl when search is claimed.
+- kit.py colour tokens are DTCG objects, not hex strings; type roles hold separate family and weight tokens.
+- dirty.py can return "unknown"; clocks.paris_priority status text changed.
