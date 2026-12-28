@@ -502,3 +502,27 @@ Search mode arms the round: mode full is declared before searching, a lowered mo
 category/layer before searching it. Undeclared/skip/light,
 lowered without reason, or query-before-mode blocks.
 Claimed mode/mode_history/mode_problems recomputed.
+
+## v0.28 validator boundary shapes
+
+Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+
+- Gate: `{"kind":"gate","gate":"G0","status":"pass",
+  "artifact":{"path":"...","sha256":"..."},
+  "validator_version":"0.28.0","evidence_sha256":"..."}`
+  where evidence_sha256 is printed by
+  `gate_validator.py --evidence-hash ledger.jsonl` before
+  appending the gate (exact prefix before the gate).
+- Validator run: same binding fields, printed by
+  `--evidence-hash --through G0` after the gate event
+  (exact prefix through the gate), recorded only after
+  `--through G0` actually passes.
+- Sketch: label sketch artefacts `source_tier:"sketch"`
+  (or keep them under out/sketches/); that tier/path/hash
+  must never appear as a comparison candidate, verdict
+  binding, sheet entry, or receipt candidate.
+- Checker: `{"kind":"checker","name":"contrast"|"cvd",
+  "tool":"checkers.py","artifact":{...},"result":"pass",
+  "candidates":["A","B"],"pairs":[...]}` covering every
+  finalist; artifact JSON records `"tool":"checkers.py"`.
+  Own-script tools and checker_skip do not satisfy finalists.

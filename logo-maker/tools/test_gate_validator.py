@@ -9,7 +9,8 @@ import unittest
 sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
 from gate_validator import (  # noqa: E402
-    contrast_ratio, cvd_ratio, event_hash, validate)
+    VALIDATOR_VERSION, contrast_ratio, cvd_ratio, event_hash,
+    evidence_sha256, validate)
 
 SHA = "a" * 64
 FIXTURE = pathlib.Path(tempfile.mkdtemp(prefix="logo-ledger-"))
@@ -18,6 +19,7 @@ PALETTE = {"ink": "#111111", "ground": "#ffffff", "accent": "#d84315"}
 
 def write_artifact(name, data):
     path = FIXTURE / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(data, (dict, list)):
         data = json.dumps(data)
     path.write_text(data, encoding="utf-8")
@@ -148,7 +150,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.27.0",
+    "decision": "select-finalist", "validator_version": "0.28.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -164,7 +166,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.27.0",
+    "decision": "select-finalist", "validator_version": "0.28.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -189,6 +191,7 @@ def checker_event(name, palette=PALETTE):
              for fg, bg in itertools.combinations(palette, 2)]
     return {"kind": "checker", "name": name, "tool": "checkers.py",
             "artifact": CHECKER_ARTIFACTS[name], "result": "pass",
+            "candidates": ["A", "B"],
             "value": min(pair["value"] for pair in pairs),
             "pairs": pairs}
 
@@ -328,12 +331,35 @@ def full_events():
     return restamp(raw)
 
 
+def _bind_pass(events, index, only_existing=False):
+    event = events[index]
+    if event.get("kind") == "gate" and event.get("status") == "pass":
+        if only_existing and "evidence_sha256" not in event:
+            return
+        event["validator_version"] = VALIDATOR_VERSION
+        event["evidence_sha256"] = evidence_sha256(events[:index])
+    elif event.get("kind") == "validator_run" and \
+            event.get("result") == "pass":
+        if only_existing and "evidence_sha256" not in event:
+            return
+        gate_at = next((i for i, e in enumerate(events[:index])
+                        if e.get("kind") == "gate"
+                        and e.get("gate") == event.get("through")
+                        and e.get("status") == "pass"), None)
+        if gate_at is None:
+            return
+        event["validator_version"] = VALIDATOR_VERSION
+        event["evidence_sha256"] = evidence_sha256(
+            events[:gate_at + 1])
+
+
 def restamp(events):
     prev = ""
     for i, event in enumerate(events):
         event["seq"] = i + 1
         event.setdefault("invocation_id", f"inv-{i + 1}")
         event["ts"] = f"2026-12-23T08:{i:02d}:00+02:00"
+        _bind_pass(events, i)
         event.pop("hash", None)
         event["hash"] = event_hash(event, prev)
         prev = event["hash"]
@@ -342,7 +368,8 @@ def restamp(events):
 
 def rechain(events):
     prev = ""
-    for event in events:
+    for i, event in enumerate(events):
+        _bind_pass(events, i, only_existing=True)
         event.pop("hash", None)
         event["hash"] = event_hash(event, prev)
         prev = event["hash"]
@@ -1642,7 +1669,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.27.0",
+                "validator_version": "0.28.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1692,12 +1719,130 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.27.0",
+                "validator_version": "0.28.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
         problems = validate(rechain(events))
         self.assertTrue(any("present_receipt candidate A" in p
+                            for p in problems), problems)
+
+    # --- v0.28 validator boundaries ---
+    def test_hand_written_gate_pass_blocks(self):
+        events = full_events()
+        gate = find(events, "gate", gate="G0")
+        gate.pop("validator_version")
+        gate.pop("evidence_sha256")
+        problems = validate(rechain(events))
+        self.assertTrue(any("gate G0 pass is not validator-bound"
+                            in p for p in problems), problems)
+
+    def test_stale_gate_evidence_binding_blocks(self):
+        events = full_events()
+        find(events, "gate", gate="G0")["evidence_sha256"] = SHA
+        problems = validate(events)
+        self.assertTrue(any("gate G0 pass evidence_sha256"
+                            in p for p in problems), problems)
+
+    def test_unbound_validator_run_blocks(self):
+        events = full_events()
+        run = find(events, "validator_run", through="G0")
+        run.pop("validator_version")
+        run.pop("evidence_sha256")
+        problems = validate(rechain(events))
+        self.assertTrue(any("validator_run --through G0 pass is "
+                            "not validator-bound" in p
+                            for p in problems), problems)
+
+    def test_sketch_tier_candidate_blocks(self):
+        events = full_events()
+        entry = find(events, "comparison")["candidates"][0]
+        entry["source_tier"] = "sketch"
+        problems = validate(rechain(events))
+        self.assertTrue(any("comparison candidate A is sketch tier"
+                            in p for p in problems), problems)
+
+    def test_sketch_path_candidate_blocks(self):
+        events = full_events()
+        sketch = write_artifact("out/sketches/a.svg",
+                                "<svg><rect fill='#111111'/></svg>")
+        find(events, "comparison")["candidates"][0]["artifact"] = \
+            sketch
+        problems = validate(rechain(events))
+        self.assertTrue(any("comparison candidate A is a sketch "
+                            "artefact" in p for p in problems),
+                        problems)
+
+    def test_sketch_verdict_and_receipt_targets_block(self):
+        events = full_events()
+        sketch = write_artifact("sketch-a.svg",
+                                "<svg><rect fill='#111111'/></svg>")
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "comparison")
+        events.insert(at, {"kind": "sketch", "artifact": sketch})
+        verdict = write_artifact("judge-verdict-sketch.json", {
+            "judge": "GuardSeat", "verdict": "A",
+            "ranking": ["A", "B"],
+            "candidate_sha256": {"A": sketch["sha256"],
+                                 "B": SVG_B["sha256"]}})
+        find(events, "judge_verdict")["verdict_artifact"] = verdict
+        receipt = write_artifact("present-receipt-sketch.json", {
+            "decision": "select-finalist",
+            "validator_version": VALIDATOR_VERSION,
+            "sheet": {"path": VISUAL_SHEET["path"],
+                      "sha256": VISUAL_SHEET["sha256"]},
+            "candidates": {"A": sketch["sha256"],
+                           "B": SVG_B["sha256"]},
+            "evidence_log_sha256": SHA, "open_flags": []})
+        find(events, "present_receipt")["artifact"] = receipt
+        problems = validate(restamp(events))
+        self.assertTrue(any("judge_verdict target A is a sketch"
+                            in p for p in problems), problems)
+        self.assertTrue(any("present_receipt candidate A is a "
+                            "sketch" in p for p in problems),
+                        problems)
+
+    def test_contrast_covering_only_b_blocks(self):
+        events = full_events()
+        find(events, "checker", name="contrast")["candidates"] = ["B"]
+        problems = validate(rechain(events))
+        self.assertTrue(any("checker contrast does not cover every "
+                            "finalist" in p and "A" in p
+                            for p in problems), problems)
+
+    def test_cvd_covering_only_b_blocks(self):
+        events = full_events()
+        find(events, "checker", name="cvd")["candidates"] = ["B"]
+        problems = validate(rechain(events))
+        self.assertTrue(any("checker cvd does not cover every "
+                            "finalist" in p and "A" in p
+                            for p in problems), problems)
+
+    def test_cvd_skip_never_satisfies_finalist(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "checker"
+                          and e["name"] == "cvd")]
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "comparison")
+        events.insert(at, {"kind": "checker_skip", "tool": "cvd",
+                           "reason": "checker unavailable",
+                           "provisional": True,
+                           "accepted_by": "Hassan"})
+        problems = validate(restamp(events))
+        self.assertTrue(any("checker cvd does not cover every "
+                            "finalist" in p for p in problems),
+                        problems)
+
+    def test_own_script_contrast_blocks(self):
+        events = full_events()
+        checker = find(events, "checker", name="contrast")
+        checker["tool"] = "my_contrast.py"
+        checker["artifact"] = write_artifact(
+            "checker-contrast-own.json",
+            {"tool": "my_contrast.py", "result": "pass"})
+        problems = validate(rechain(events))
+        self.assertTrue(any("checker contrast tool" in p
+                            and "not bundled checkers.py" in p
                             for p in problems), problems)
 
     # --- v0.22 SearchUnsearchable 2.3.6 adoption ---
@@ -2056,7 +2201,7 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.27.0" in p
+                            or "validator 0.28.0" in p
                             for p in problems), problems)
 
 

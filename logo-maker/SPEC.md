@@ -1145,3 +1145,36 @@ Search mode arms the round: mode full is declared before searching, a lowered mo
 - Claimed mode, mode_history, and mode_problems are
   recomputed; disagreement blocks. Validator version is
   0.27.0: receipts written by 0.25.0 must be re-made.
+
+## v0.28 amendment - validator boundaries (2026-12-28)
+
+Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+
+- Gate pass shape: artifact path+sha256 plus
+  validator_version and evidence_sha256 over the exact
+  ledger prefix before the gate. `gate_validator.py
+  --evidence-hash ledger.jsonl` prints the binding to
+  record. validator_run pass binds the prefix through its
+  gate (`--evidence-hash --through Gx`). A pass written
+  before/without that binding, or over changed earlier
+  evidence, is hand-written/stale and does not count; the
+  next gate and packaging block until the validator passes
+  over the bound evidence.
+- Sketch boundary: sketch tier/mode/source labels, paths
+  under sketch/sketches, and hashes of sketch-labelled
+  artefacts block in comparison candidates, judge verdict
+  bindings, visual sheet entries, and present receipts.
+  A sketch is inspiration for a new full run, never a
+  candidate promoted by copying or renaming it.
+- Finalist checkers: contrast and CVD events record
+  tool checkers.py (bundled), an artifact whose tool
+  matches, result pass, pairs, and candidates naming every
+  comparison finalist. Candidate SVG colours join palette
+  colours in the recomputed all-pairs floor. Covering only
+  the recommended finalist, an own-script contrast run, or
+  a checker_skip blocks the finalist picker; a skip remains
+  provisional exploration evidence only and blocks kit.
+- SPEC part-read remains explicit provisional disclosure,
+  never a full-read claim, and blocks kit packaging.
+- Validator version is 0.28.0: receipts written by 0.27.0
+  must be re-made with present.py.

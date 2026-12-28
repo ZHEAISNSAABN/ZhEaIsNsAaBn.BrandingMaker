@@ -1,5 +1,16 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.28: validator boundaries. Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+A gate pass binds validator_version plus evidence_sha256 over
+the exact ledger prefix before the gate; validator_run binds
+the prefix through the gate. Hand-written or stale passes do
+not count. Sketch-tier/path/sha artefacts block as comparison
+candidates, verdict targets, sheet entries, or receipt
+candidates. Contrast/CVD checker events use bundled
+checkers.py and name every comparison candidate; candidate
+SVG colours enter the recomputed all-pairs floor. A checker
+skip never satisfies a finalist picker.
+
 v0.27: SearchUnsearchable 2.4.0 adoption (Prod 0445519a).
 Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
 A logo design round declares mode full (round_log.py event mode
@@ -247,6 +258,7 @@ chain: each event may carry `hash` = sha256(prev_hash + canonical
 JSON without hash); kit packaging requires a verified chain.
 
 Usage: python3 gate_validator.py [--through Gx] <run-ledger.jsonl>
+       python3 gate_validator.py --evidence-hash [--through Gx] <run-ledger.jsonl>
 Artifact paths resolve relative to the ledger file. Exit 0 = allowed.
 Exit 1 = blocked, reasons on stdout.
 """
@@ -263,7 +275,7 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.27.0"
+VALIDATOR_VERSION = "0.28.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -332,6 +344,26 @@ def event_hash(event, prev_hash):
     payload = {k: v for k, v in event.items() if k != "hash"}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256((prev_hash + canonical).encode()).hexdigest()
+
+
+def evidence_sha256(events):
+    """Hash the exact ledger prefix a gate/validator pass binds."""
+    canonical = json.dumps(events, sort_keys=True,
+                           separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _binding_problem(event, prefix, label):
+    if event.get("validator_version") != VALIDATOR_VERSION:
+        return (f"{label} is not validator-bound: validator_version "
+                f"{event.get('validator_version')!r} does not match "
+                f"validator {VALIDATOR_VERSION} (a hand-written pass "
+                "does not count)")
+    if event.get("evidence_sha256") != evidence_sha256(prefix):
+        return (f"{label} evidence_sha256 does not match the exact "
+                "ledger prefix (hand-written or stale pass; record "
+                "the binding from gate_validator.py --evidence-hash)")
+    return None
 
 
 def load_events(path):
@@ -690,12 +722,17 @@ def _open_artifact_dict(artifact, base_dir, problems, label):
 
 def _check_gates(events, problems, through_idx):
     passed = set()
-    for event in events:
+    for index, event in enumerate(events):
         if event.get("kind") != "gate" or event.get("status") != "pass":
             continue
         if not _artifact_ok(event):
             problems.append(
                 f"gate {event.get('gate')} pass without artifact path+sha256")
+            continue
+        binding = _binding_problem(
+            event, events[:index], f"gate {event.get('gate')} pass")
+        if binding:
+            problems.append(binding)
             continue
         passed.add(event.get("gate"))
     required = REQUIRED_GATES if through_idx is None \
@@ -801,30 +838,41 @@ def _check_invocation_batching(events, problems):
                 "gaps)")
 
 
+def _validator_run_recorded(events, gate, gate_at, problems):
+    next_gate = min(
+        (i for i, e in enumerate(events)
+         if i > gate_at and e.get("kind") == "gate"
+         and e.get("status") == "pass"),
+        default=len(events))
+    recorded = False
+    for run in events[gate_at + 1:next_gate]:
+        if run.get("kind") != "validator_run" or \
+                run.get("through") != gate or \
+                run.get("result") != "pass":
+            continue
+        binding = _binding_problem(
+            run, events[:gate_at + 1],
+            f"validator_run --through {gate} pass")
+        if binding:
+            problems.append(binding)
+        else:
+            recorded = True
+    return recorded
+
+
 def _check_validator_runs(events, problems, through_idx):
-    if through_idx is None:
-        required = REQUIRED_GATES
-    else:
-        required = REQUIRED_GATES[:through_idx]
+    required = REQUIRED_GATES if through_idx is None \
+        else REQUIRED_GATES[:through_idx]
     for gate in required:
         gate_at = _gate_index(events, gate)
         if gate_at is None:
             continue
-        next_gate = min(
-            (i for i, e in enumerate(events)
-             if i > gate_at and e.get("kind") == "gate"
-             and e.get("status") == "pass"),
-            default=len(events))
-        recorded = any(
-            e.get("kind") == "validator_run"
-            and e.get("through") == gate and e.get("result") == "pass"
-            for e in events[gate_at + 1:next_gate])
-        if not recorded:
+        if not _validator_run_recorded(events, gate, gate_at,
+                                       problems):
             problems.append(
                 f"validator --through {gate} pass not recorded before "
                 "the next gate (per-gate validator execution required, "
                 "not a final-delivery run)")
-
 
 def _approver_named(event, field):
     name = str(event.get(field, "")).strip()
@@ -1053,15 +1101,30 @@ def _palette_from_bytes(data):
     return colours
 
 
+def _svg_colour_sources(events):
+    sources = [(f"{event.get('kind')} SVG", event.get("artifact") or {})
+               for event in events]
+    _comparison, entries = _comparison_candidates(events)
+    sources += [(f"comparison candidate {entry.get('candidate')} SVG",
+                 entry.get("artifact") or {}) for entry in entries]
+    seen, unique = set(), []
+    for label, artifact in sources:
+        key = (str(artifact.get("path", "")),
+               str(artifact.get("sha256", "")))
+        if key not in seen:
+            seen.add(key)
+            unique.append((label, artifact))
+    return unique
+
+
 def _svg_colours(events, base_dir, problems, colours):
     known = set(colours.values())
-    for event in events:
-        artifact = event.get("artifact") or {}
+    for label, artifact in _svg_colour_sources(events):
         path = str(artifact.get("path", ""))
-        if not path.lower().endswith(".svg") or not _artifact_ok(event):
+        if not path.lower().endswith(".svg") or not _artifact_ok(
+                {"artifact": artifact}):
             continue
-        data = _open_artifact(event, base_dir, problems,
-                              f"{event.get('kind')} SVG")
+        data = _open_artifact_dict(artifact, base_dir, problems, label)
         if data is None:
             continue
         for match in HEX_RE.findall(data.decode("utf-8", "replace")):
@@ -1240,6 +1303,12 @@ def _valid_checker_skips(events, problems):
 def _check_checker_run_evidence(event, name, base_dir, problems):
     """A checker pass is a recorded run, not hand-computed values."""
     tool = str(event.get("tool", "")).strip()
+    if os.path.basename(tool.replace("\\", "/")) != "checkers.py":
+        problems.append(
+            f"checker {name} tool {tool!r} is not bundled "
+            "checkers.py (an own-script checker run does not "
+            "satisfy a finalist; run logo-maker/checkers/checkers.py "
+            "or record a provisional checker_skip)")
     if not tool or event.get("result") != "pass" \
             or not _artifact_ok(event):
         problems.append(
@@ -1261,10 +1330,11 @@ def _check_checker_run_evidence(event, name, base_dir, problems):
             problems.append(
                 f"checker {name} artifact result is not pass "
                 "(the recorded run did not pass)")
-        if content.get("tool") not in (None, tool):
+        if content.get("tool") != tool:
             problems.append(
                 f"checker {name} artifact tool does not match the "
-                "ledger tool (checker-run evidence names one run)")
+                "ledger tool (checker-run evidence names one run; "
+                "the artifact records tool checkers.py)")
 
 
 def _checker_before_selection(events, name, problems):
@@ -1311,6 +1381,19 @@ def _check_construction_checker(events, base_dir, problems, skips,
             "selection)")
 
 
+def _checker_candidate_coverage(event, name, comparison, problems):
+    candidate_ids = {str(c.get("candidate")) for c in
+                     (comparison or {}).get("candidates", [])
+                     if isinstance(c, dict) and c.get("candidate")}
+    covered = {str(c) for c in event.get("candidates") or []}
+    if candidate_ids and not candidate_ids <= covered:
+        problems.append(
+            f"checker {name} does not cover every finalist "
+            f"(missing {sorted(candidate_ids - covered)}; every "
+            "finalist is contrast- and CVD-checked before the "
+            "picker, not only the recommended option)")
+
+
 def _check_checkers(events, base_dir, problems, comparison=None):
     _check_separate_pair_lists(events, problems)
     skips = _valid_checker_skips(events, problems)
@@ -1319,7 +1402,13 @@ def _check_checkers(events, base_dir, problems, comparison=None):
         matches = [e for e in events if e.get("kind") == "checker"
                    and e.get("name") == name]
         if not matches:
-            if name not in skips:
+            if comparison and comparison.get("candidates"):
+                problems.append(
+                    f"checker {name} does not cover every finalist "
+                    "(missing checker run; a checker_skip is "
+                    "provisional exploration only and never "
+                    "satisfies a finalist picker)")
+            elif name not in skips:
                 problems.append(
                     f"checker {name} missing (checker-run evidence: "
                     "tool + artifact path+sha256 + result before "
@@ -1334,6 +1423,8 @@ def _check_checkers(events, base_dir, problems, comparison=None):
                 "evade the floor)")
             continue
         _check_checker_run_evidence(matches[0], name, base_dir, problems)
+        _checker_candidate_coverage(matches[0], name, comparison,
+                                    problems)
         _checker_before_selection(events, name, problems)
         if len(set(colours.values())) >= 2:
             _recompute_checker(matches[0], name, colours, problems)
@@ -4222,7 +4313,141 @@ def _check_present_receipts(events, base_dir, problems):
                                           base_dir))
 
 
+SKETCH_LABEL_FIELDS = ("tier", "mode", "source_tier", "origin_tier",
+                       "artefact_tier", "artifact_tier", "source",
+                       "presented_as")
+
+
+def _sketch_labelled(value):
+    if not isinstance(value, dict):
+        return False
+    treatment = value.get("treatment") or {}
+    labels = [value.get(field) for field in SKETCH_LABEL_FIELDS]
+    labels.append(treatment.get("tier") if isinstance(
+        treatment, dict) else None)
+    return any(str(label or "").strip().lower().replace(
+        "-", "_") in ("sketch", "sketch_mode", "sketch_tier")
+        for label in labels)
+
+
+def _sketch_path(path):
+    parts = [part.lower() for part in str(path or "").replace(
+        "\\", "/").split("/") if part]
+    return "sketches" in parts or "sketch" in parts or (
+        bool(parts) and parts[-1] == "sketches.html")
+
+
+def _artifact_dicts(value):
+    if isinstance(value, dict):
+        if value.get("path") and value.get("sha256"):
+            yield value
+        for item in value.values():
+            yield from _artifact_dicts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _artifact_dicts(item)
+
+
+def _sketch_sha256s(events):
+    """Hashes of artefacts labelled sketch or stored as sketches."""
+    hashes = set()
+    for event in events:
+        kind = str(event.get("kind") or "").lower()
+        labelled = "sketch" in kind or _sketch_labelled(event)
+        for artifact in _artifact_dicts(event):
+            if labelled or _sketch_path(artifact.get("path")):
+                hashes.add(str(artifact.get("sha256")))
+    return hashes
+
+
+def _sketch_artifact_problem(label, artifact, sketch_hashes,
+                             problems):
+    artifact = artifact or {}
+    if _sketch_path(artifact.get("path")) or str(
+            artifact.get("sha256") or "") in sketch_hashes:
+        problems.append(
+            f"{label} is a sketch artefact (sketches never become "
+            "candidates; a sketch enters a real run as inspiration "
+            "only and must be redrawn through the full pipeline)")
+        return True
+    return False
+
+
+def _check_sketch_candidates(events, sketch_hashes, problems):
+    _comparison, entries = _comparison_candidates(events)
+    for entry in entries:
+        label = f"comparison candidate {entry.get('candidate')}"
+        if _sketch_labelled(entry):
+            problems.append(
+                f"{label} is sketch tier (sketches never become "
+                "candidates; redraw through the full pipeline)")
+        _sketch_artifact_problem(label, entry.get("artifact"),
+                                 sketch_hashes, problems)
+
+
+def _check_sketch_verdicts(events, base_dir, sketch_hashes,
+                           problems):
+    for event in events:
+        if event.get("kind") != "judge_verdict":
+            continue
+        fields = None
+        if _artifact_ok({"artifact": _verdict_artifact(event)}):
+            fields = _open_verdict_file(event, "judge_verdict",
+                                        base_dir, problems)
+        for label, sha in sorted(
+                _verdict_bindings(event, fields).items()):
+            if sha in sketch_hashes:
+                problems.append(
+                    f"judge_verdict target {label} is a sketch "
+                    "artefact (sketches never become candidates or "
+                    "verdict targets)")
+
+
+def _check_sketch_sheet(events, sketch_hashes, problems):
+    for event in events:
+        if event.get("kind") != "visual_pick_sheet":
+            continue
+        for entry in event.get("candidates") or []:
+            if not isinstance(entry, dict):
+                continue
+            label = entry.get("label") or entry.get("candidate")
+            if _sketch_labelled(entry):
+                problems.append(
+                    f"visual_pick_sheet candidate {label} is "
+                    "sketch tier (sketches never become candidates)")
+            _sketch_artifact_problem(
+                f"visual_pick_sheet candidate {label}",
+                entry.get("artifact"), sketch_hashes, problems)
+
+
+def _check_sketch_receipts(events, base_dir, sketch_hashes,
+                           problems):
+    for _at, receipt in _receipt_events(events):
+        data = _silent_artifact_bytes(receipt.get("artifact") or {},
+                                      base_dir)
+        try:
+            body = json.loads(data.decode("utf-8")) if data else {}
+        except (ValueError, UnicodeDecodeError):
+            body = {}
+        bound = _binding_map(body.get("candidates") or
+                             body.get("candidate_sha256"))
+        for label, sha in sorted(bound.items()):
+            if sha in sketch_hashes:
+                problems.append(
+                    f"present_receipt candidate {label} is a sketch "
+                    "artefact (sketches never become candidates)")
+
+
+def _check_sketch_boundary(events, base_dir, problems):
+    sketch_hashes = _sketch_sha256s(events)
+    _check_sketch_candidates(events, sketch_hashes, problems)
+    _check_sketch_verdicts(events, base_dir, sketch_hashes, problems)
+    _check_sketch_sheet(events, sketch_hashes, problems)
+    _check_sketch_receipts(events, base_dir, sketch_hashes, problems)
+
+
 def _check_enforcement(events, base_dir, problems):
+    _check_sketch_boundary(events, base_dir, problems)
     _check_stale_verdicts(events, base_dir, problems)
     _check_flag_disclosure(events, problems)
     _check_concept_only(events, problems)
@@ -4290,11 +4515,13 @@ def validate(events, through=None, base_dir="."):
 def _validate_mid_run(events, base_dir, problems, through_idx):
     if through_idx >= 5:
         _artifact_colours(events, base_dir, problems)
-    if through_idx >= 6:
+    comparison = _first(events, "comparison")
+    if through_idx >= 6 and comparison is not None:
+        _check_checkers(events, base_dir, problems, comparison)
+    elif through_idx >= 6:
         _check_construction_checker(
             events, base_dir, problems,
             _valid_checker_skips(events, problems), None)
-    comparison = _first(events, "comparison")
     if comparison is not None:
         _check_candidate_evidence(events, comparison, base_dir,
                                   problems)
@@ -4336,10 +4563,24 @@ def _print_result(problems, receipts_only, through):
     return 0
 
 
+def _evidence_hash_command(events, through):
+    prefix = events
+    if through is not None:
+        gate_at = _gate_index(events, through)
+        if gate_at is not None:
+            prefix = events[:gate_at + 1]
+    print(json.dumps({
+        "validator_version": VALIDATOR_VERSION,
+        "evidence_sha256": evidence_sha256(prefix)}, sort_keys=True))
+    return 0
+
+
 def main(argv):
     args = argv[1:]
     if args[:1] == ["--acceptance-pending"]:
         return _acceptance_command(args[1:])
+    evidence_hash = "--evidence-hash" in args
+    args = [a for a in args if a != "--evidence-hash"]
     through = None
     receipts_only = "--receipts" in args
     args = [a for a in args if a != "--receipts"]
@@ -4354,6 +4595,8 @@ def main(argv):
         print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
         return 2
     base_dir = os.path.dirname(os.path.abspath(args[0]))
+    if evidence_hash:
+        return _evidence_hash_command(load_events(args[0]), through)
     if receipts_only:
         problems = validate_present_receipts(
             load_events(args[0]), base_dir=base_dir)
