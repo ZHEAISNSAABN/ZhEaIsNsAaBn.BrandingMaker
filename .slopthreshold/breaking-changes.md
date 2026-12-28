@@ -1,5 +1,10 @@
 # Breaking changes
 
+## logo-maker 0.31.0 (2026-12-28)
+
+- run.py export added; hand-assembled delivery bundles are
+  no longer the route. Validator version stays 0.30.0.
+
 ## logo-maker 0.30.0 (2026-12-28)
 
 - Contrast/CVD floor applies to touching, meaning, and

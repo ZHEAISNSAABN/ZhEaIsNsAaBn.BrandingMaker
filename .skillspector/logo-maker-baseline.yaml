@@ -12,15 +12,15 @@ fingerprints:
   rule_id: AST4
   file: tools/present.py
   reason: 'AST4 accepted: present.py runs only the bundled gate_validator.py with an explicit argument list and shell=False before rendering the sheet'
-- hash: sha256:040a1d9cad9b33824c9f5648cfcb6932c21dbd126adefb60f9ecb8043ffb1427
+- hash: sha256:e260a71711682a403cb0c67498f3fa73d6a9570417ddacc0ab8538760b928e9a
   rule_id: AST4
   file: tools/run.py
   reason: 'AST4 accepted: run.py runs only the two bundled validators (gate_validator.py, run_validator.py) with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:8d92f6d47b0596ceb7ff05c92846401e7dc744dc6ffb1c8518e239c795e6f975
+- hash: sha256:642451941e7fd21a1c15f608ace9fcaa49ce37cf82f0843ef22cd6eedd1befe0
   rule_id: AST7
   file: tools/run.py
   reason: 'AST7 accepted: run.py runs only the bundled gate_validator.py with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:98d3df5be47eb159bd517c844affbe1a5ec8ddc2db55075739a93b3318d091ff
+- hash: sha256:31eaec0a7d724ff2023e2c6ae5058422e2aea6d6b5ebfd065efa8ed402d9fb4b
   rule_id: AST4
   file: tools/test_run.py
   reason: 'AST4 accepted: test starts the bundled run_hook.sh with an explicit argument list and shell=False to check its real output'
@@ -28,11 +28,11 @@ fingerprints:
   rule_id: LP1
   file: hooks/enforcement_hook.py
   reason: 'LP1 accepted: shell capability is the enforcement hook running the bundled validator; no other command is executed'
-- hash: sha256:c2f02199d0398c3b50a9e05fdb689e8fb87ca790cff9423f116d90e81de7510c
+- hash: sha256:c69f6da10198d874288124aff92f1c398897290ecf3542de105ab94c4500b4ea
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:935df28b4c256b9470f6be25f807984ad0469a464d13a833df3602d05f4ae499
+- hash: sha256:279ba29a64c49a5e65a082d6255abdbe12818f4180bcf38188c5a9efb9ee3e29
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -40,7 +40,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:693e447b7c103e0ec7be3cb72b8318b4af3854be829b473c4c90fe53075ca801
+- hash: sha256:93bb0b327f542c5fb7eec795d767ad62b8b6a91841141c6f7876d96783eabd0f
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'

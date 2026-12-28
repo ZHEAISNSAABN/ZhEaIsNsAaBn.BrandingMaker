@@ -562,3 +562,12 @@ Approvals are witnessed, not typed: record writes picker and acceptance events, 
   "role":"decorative","reason":"never adjacent in A or B"}`
   identical in contrast and cvd; undeclared pairs are floored.
 - Kit: write kit files only under out/kit, full deliver only.
+
+## v0.31 export shapes
+
+Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
+
+- Command: `run.py export [--dir .] [--out DIR]`; success
+  prints the manifest path and its sha256.
+- Bundle: neutral artefact names plus ledger.jsonl,
+  receipt.json, redacted state.json, export-manifest.json.

@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.30.0
+version: 0.31.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.30)
+## Consumer entrypoint (read first, v0.31)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags; omit --ledger and start creates
@@ -199,7 +199,13 @@ permissions: [network, file_read, file_write]
     an unconsumed UserPromptSubmit witness when hooks are
     claimed, else the run stays provisional and kit blocked.
     --evidence-hash validates before printing a binding.
-15. Final report must include the skipped-gates disclosure (module 09).
+15. Export (v0.31): Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
+    `tools/run.py export [--out DIR]` writes
+    export/<run>-<timestamp>/ with neutral names, ledger,
+    receipt, redacted state, and export-manifest.json hashes.
+    Concept exports the labelled report bundle, never a kit;
+    sketch never exports.
+16. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
 # Logo / Identity Maker - train stops
@@ -390,3 +396,7 @@ validates first, run.py record, prompt witness, kit folder
 reserved to out/kit at full deliver, stop variable forms ask.
 Validator version is 0.30.0: receipts written by 0.28.0 must be
 re-made with present.py. See SPEC v0.30.
+
+v0.31: export - Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
+Validator version stays 0.30.0, receipts remain valid.
+See SPEC v0.31.

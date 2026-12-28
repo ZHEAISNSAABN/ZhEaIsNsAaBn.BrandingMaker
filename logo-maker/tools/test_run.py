@@ -1,4 +1,5 @@
 """run.py state machine + hook stage-from-state tests (v0.23)."""
+import hashlib
 import json
 import pathlib
 import shutil
@@ -664,6 +665,119 @@ class DevReviewHookTest(unittest.TestCase):
             self.assertEqual(
                 acceptance["hash"],
                 fixture.event_hash(acceptance, prev))
+
+
+
+class ExportTest(unittest.TestCase):
+    """run.py export: code-owned copy, manifest, refusals."""
+
+    def _deliver_run(self, tmp, mode="full"):
+        caps = dict(ALL) if mode == "full" else dict(ALL, image=False)
+        run_tool.start(tmp, caps)
+        events = fixture.full_events()
+        receipt_at = next(i for i, e in enumerate(events)
+                          if e["kind"] == "present_receipt")
+        prefix = "\n".join(json.dumps(e)
+                           for e in events[:receipt_at])
+        body = json.loads(pathlib.Path(
+            events[receipt_at]["artifact"]["path"])
+            .read_text(encoding="utf-8"))
+        body["evidence_log_sha256"] = hashlib.sha256(
+            prefix.encode()).hexdigest()
+        receipt_path = pathlib.Path(tmp) / "receipt.json"
+        receipt_path.write_text(json.dumps(body), encoding="utf-8")
+        events[receipt_at]["artifact"] = {
+            "path": str(receipt_path),
+            "sha256": hashlib.sha256(
+                receipt_path.read_bytes()).hexdigest()}
+        write_ledger(tmp, fixture.restamp(events))
+        out = pathlib.Path(tmp) / "out"
+        for name in ("brief.md", "research.md", "logo-brief.md",
+                     "checks.md", "sheet.md", "report.md"):
+            (out / name).parent.mkdir(parents=True, exist_ok=True)
+            (out / name).write_text(name, encoding="utf-8")
+        for folder, count in (("rooms", 3), ("judges", 2),
+                              ("candidates", 3)):
+            (out / folder).mkdir(parents=True, exist_ok=True)
+            for index in range(count):
+                (out / folder / f"{index}.md").write_text(
+                    "x", encoding="utf-8")
+        state_path = pathlib.Path(tmp) / ".branding-run" / "state.json"
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        state["stage"] = "deliver"
+        state["mode"] = mode
+        state_path.write_text(json.dumps(state), encoding="utf-8")
+        return str(state_path)
+
+    def test_export_copies_with_manifest_and_preserves_old(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._deliver_run(tmp)
+            manifest_path, problems = run_tool.export(state_path)
+            self.assertEqual(problems, [], problems)
+            manifest = json.loads(pathlib.Path(manifest_path)
+                                  .read_text(encoding="utf-8"))
+            dest = pathlib.Path(manifest_path).parent
+            self.assertTrue((dest / "brief.md").is_file())
+            self.assertTrue((dest / "ledger.jsonl").is_file())
+            self.assertTrue((dest / "receipt.json").is_file())
+            self.assertNotIn(tmp, (dest / "state.json")
+                             .read_text(encoding="utf-8"))
+            for entry in manifest["files"]:
+                data = (dest / entry["export_rel"]).read_bytes()
+                self.assertEqual(
+                    entry["sha256"],
+                    hashlib.sha256(data).hexdigest())
+            second, problems = run_tool.export(state_path)
+            self.assertEqual(problems, [], problems)
+            self.assertNotEqual(second, manifest_path)
+            self.assertTrue(pathlib.Path(manifest_path).is_file())
+
+    def test_export_refuses_blocked_sketch_missing_and_kit(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._deliver_run(tmp)
+            state = json.loads(pathlib.Path(state_path)
+                               .read_text(encoding="utf-8"))
+            state["stage"] = "logo-checks"
+            pathlib.Path(state_path).write_text(
+                json.dumps(state), encoding="utf-8")
+            manifest, problems = run_tool.export(state_path)
+            self.assertIsNone(manifest)
+            self.assertTrue(any("deliver" in p for p in problems))
+            self.assertFalse((pathlib.Path(tmp) / "export").exists())
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, {}, mode="sketch")
+            state_path = str(pathlib.Path(tmp) / ".branding-run"
+                             / "state.json")
+            manifest, problems = run_tool.export(state_path)
+            self.assertIsNone(manifest)
+            self.assertTrue(any("sketch" in p for p in problems))
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._deliver_run(tmp, mode="concept")
+            kit = pathlib.Path(tmp) / "out" / "kit"
+            kit.mkdir(parents=True)
+            (kit / "tokens.json").write_text("{}", encoding="utf-8")
+            manifest, problems = run_tool.export(state_path)
+            self.assertIsNone(manifest)
+            self.assertTrue(any("kit" in p for p in problems),
+                            problems)
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._deliver_run(tmp)
+            (pathlib.Path(tmp) / "out" / "report.md").unlink()
+            manifest, problems = run_tool.export(state_path)
+            self.assertIsNone(manifest)
+            self.assertTrue(any("report" in p for p in problems))
+
+    def test_export_refuses_edited_ledger_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = self._deliver_run(tmp)
+            ledger = pathlib.Path(tmp) / "run.jsonl"
+            lines = ledger.read_text(encoding="utf-8").splitlines()
+            lines[0] = lines[0].replace("spec_attestation",
+                                        "spec_attestation_x")
+            ledger.write_text("\n".join(lines), encoding="utf-8")
+            manifest, problems = run_tool.export(state_path)
+            self.assertIsNone(manifest)
+            self.assertTrue(problems)
 
 
 
