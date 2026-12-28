@@ -1697,11 +1697,55 @@ def _executed_layers(typed):
             and not isinstance(e.get("depth"), bool)}
 
 
-def _has_parent_log(typed):
-    return any(e.get("parent_log") for e, _t, _k in typed)
+def _parent_log_refs(typed):
+    return sorted({str(e["parent_log"]) for e, _t, _k in typed
+                   if str(e.get("parent_log") or "").strip()})
 
 
-def _depth_problems(typed, asserted, computed, problems):
+def _resolve_parent_log(ref, log_dir, base_dir):
+    # Upstream: parent_log names the parent file; a relative ref is
+    # resolved beside the branch log first, then the ledger dir.
+    if os.path.isabs(ref):
+        return ref if os.path.isfile(ref) else None
+    for root in (log_dir, base_dir, "."):
+        candidate = os.path.join(root or ".", ref)
+        if os.path.isfile(candidate):
+            return candidate
+    return None
+
+
+def _parent_layers(typed, log_dir=".", base_dir="."):
+    """Executed layers inherited from opened parent logs.
+
+    A parent_log reference alone inherits nothing: the file must be
+    opened and its executed query layers unioned with the branch's
+    own (upstream depth_evidence). Missing/unreadable parents give
+    branch layers only plus a parent_log_problems issue.
+    """
+    layers, issues = set(), []
+    for ref in _parent_log_refs(typed):
+        path = _resolve_parent_log(ref, log_dir, base_dir)
+        if path is None:
+            issues.append(
+                f"parent log {ref} not found; branch log cannot "
+                "inherit parent layers")
+            continue
+        try:
+            with open(path, "rb") as handle:
+                data = handle.read()
+        except OSError:
+            issues.append(f"parent log {ref} cannot be opened")
+            continue
+        sink = []
+        entries = _round_log_entries(data, sink)
+        if sink or not entries:
+            issues.append(f"parent log {ref} has no readable entries")
+            continue
+        layers |= _executed_layers(_rl_typed(entries))
+    return layers, issues
+
+
+def _depth_problems(typed, asserted, computed, problems, layers):
     if asserted > computed:
         problems.append(
             f"round_log asserted search depth {asserted} above "
@@ -1710,15 +1754,10 @@ def _depth_problems(typed, asserted, computed, problems):
             "page URLs, N-2 distinct relations, and an executed "
             "query at every layer; asserted above computed is "
             "provisional and blocks)")
-    # Branch log: parent executed layers count as reached upstream;
-    # inheritance presence is checked by _rl_parent_log, so do not
-    # demand layers 1..asserted inside the branch itself.
-    if _has_parent_log(typed):
-        missing_layers = []
-    else:
-        layers = _executed_layers(typed)
-        missing_layers = [n for n in range(1, asserted + 1)
-                          if n not in layers]
+    # Branch log: opened parent executed layers count as reached
+    # (union in _rl_depth); an unopened/missing parent adds none.
+    missing_layers = [n for n in range(1, asserted + 1)
+                      if n not in layers]
     if asserted > 1 and missing_layers:
         problems.append(
             "round_log depth layers without an executed query: "
@@ -1733,7 +1772,7 @@ def _depth_problems(typed, asserted, computed, problems):
             "plus explicit go-ahead, or provisional)")
 
 
-def _distinct_depth_counts(typed):
+def _distinct_depth_counts(typed, layers):
     """Distinct evidence only (upstream depth_evidence): repeated
     page URLs, relation messages, or categories never inflate
     depth. Raw pages_opened stays for the diagnostic count check."""
@@ -1746,7 +1785,6 @@ def _distinct_depth_counts(typed):
                           if t == "page" and _page_opened(e)})
     relations = len({str(e.get("message")) for e, t, k in typed
                      if t == "event" and k == "relation"})
-    layers = None if _has_parent_log(typed) else _executed_layers(typed)
     return len(categories), distinct_pages, relations, layers
 
 
@@ -1761,13 +1799,15 @@ def _asserted_depth(typed, counts):
     return asserted
 
 
-def _rl_depth(typed, executed, pages_opened, counts, problems):
+def _rl_depth(typed, executed, pages_opened, counts, problems,
+              parent_layers=frozenset()):
+    layers = _executed_layers(typed) | set(parent_layers)
     categories, distinct_pages, relations, layers = \
-        _distinct_depth_counts(typed)
+        _distinct_depth_counts(typed, layers)
     computed = _rl_computed_depth(
         executed, categories, distinct_pages, relations, layers)
     asserted = _asserted_depth(typed, counts)
-    _depth_problems(typed, asserted, computed, problems)
+    _depth_problems(typed, asserted, computed, problems, layers)
     return asserted, computed
 
 
@@ -2135,32 +2175,35 @@ def _rl_hook_evidence(typed, enforcement, problems):
     return issues
 
 
-def _rl_parent_log(typed, problems):
+def _rl_parent_log(typed, problems, file_issues=()):
     """2.3.8 branch logs inherit parent events by reference."""
-    refs = [str(e.get("parent_log")) for e, _t, _k in typed
-            if e.get("parent_log")]
+    refs = _parent_log_refs(typed)
     if not refs:
         return []
+    issues = list(file_issues)
     kinds = {k for _e, t, k in typed if t == "event"}
     missing = [k for k in ("attestation", "sections_read")
                if k not in kinds]
     if not _declared_audience(typed):
         missing.append("audience")
-    issues = []
     if missing:
         issues.append(
             "branch log references parent_log but inherited "
             + ", ".join(missing) + " not present in this log")
+    for issue in issues:
         problems.append(
-            "round_log parent_log_problems: " + issues[0]
+            "round_log parent_log_problems: " + issue
             + " (check with the parent log or the branch round "
             "is provisional)")
     return issues
 
 
-def _check_round_log_236(entries, counts, pages_opened, problems):
+def _check_round_log_236(entries, counts, pages_opened, problems,
+                         log_dir=".", base_dir="."):
     """SearchUnsearchable 2.3.9 floors recomputed from round_log."""
     typed = _rl_typed(entries)
+    parent_layers, parent_file_issues = _parent_layers(
+        typed, log_dir, base_dir)
     _rl_integrity(typed, problems)
     logged, executed = _rl_execution(typed, problems)
     batch = _rl_batch(typed, problems)
@@ -2169,12 +2212,14 @@ def _check_round_log_236(entries, counts, pages_opened, problems):
     host_fetch_pages, page_ceiling, page_issues = \
         _rl_page_methods(typed, problems)
     asserted, computed = _rl_depth(
-        typed, executed, pages_opened, counts, problems)
+        typed, executed, pages_opened, counts, problems,
+        parent_layers)
     missing = _rl_scripts(typed, problems)
     loaded, expected, stale, attest_bad, enforcement = \
         _rl_attestation(typed, problems)
     hook_issues = _rl_hook_evidence(typed, enforcement, problems)
-    parent_issues = _rl_parent_log(typed, problems)
+    parent_issues = _rl_parent_log(
+        typed, problems, parent_file_issues)
     with_intake, intake_issues = _rl_intake(typed, problems)
     sections_read, sections_unread = _rl_sections(typed, problems)
     evidence_provisional = _evidence_provisional(
@@ -2224,6 +2269,31 @@ def _check_round_log_236(entries, counts, pages_opened, problems):
     }, problems)
 
 
+def _round_log_dir(round_log, base_dir):
+    log_path = str((round_log or {}).get("path", ""))
+    return os.path.dirname(
+        log_path if os.path.isabs(log_path)
+        else os.path.join(base_dir, log_path))
+
+
+def _check_round_log_counts(event, counts, computed, problems):
+    for field in DIAGNOSTIC_COUNTS:
+        if counts.get(field) != computed[field]:
+            problems.append(
+                f"search_diagnostic {field}={counts.get(field)!r} does "
+                f"not match round_log computed count {computed[field]} "
+                "(search counts are computed from the round_log "
+                "artifact, never hand-filled)")
+        if field in event and event[field] != computed[field]:
+            problems.append(
+                f"search_diagnostic ledger {field} does not match "
+                "round_log computed count")
+    if computed["searches"] < 1 or computed["pages_opened"] < 1:
+        problems.append(
+            "round_log shows zero searches/pages opened "
+            "(downloaded or part-read, never run: not loaded)")
+
+
 def _check_round_log(event, counts, base_dir, problems):
     round_log = event.get("round_log")
     if not isinstance(round_log, dict) or not _artifact_ok(
@@ -2244,23 +2314,11 @@ def _check_round_log(event, counts, base_dir, problems):
                             "(downloaded or part-read, never run)")
         return
     computed = _computed_counts(entries)
-    for field in DIAGNOSTIC_COUNTS:
-        if counts.get(field) != computed[field]:
-            problems.append(
-                f"search_diagnostic {field}={counts.get(field)!r} does "
-                f"not match round_log computed count {computed[field]} "
-                "(search counts are computed from the round_log "
-                "artifact, never hand-filled)")
-        if field in event and event[field] != computed[field]:
-            problems.append(
-                f"search_diagnostic ledger {field} does not match "
-                "round_log computed count")
-    if computed["searches"] < 1 or computed["pages_opened"] < 1:
-        problems.append(
-            "round_log shows zero searches/pages opened "
-            "(downloaded or part-read, never run: not loaded)")
+    _check_round_log_counts(event, counts, computed, problems)
+    log_dir = _round_log_dir(round_log, base_dir)
     _check_round_log_236(
-        entries, counts, computed["pages_opened"], problems)
+        entries, counts, computed["pages_opened"], problems,
+        log_dir, base_dir)
 
 
 def _diagnostic_counts(event, counts, problems):
@@ -2746,8 +2804,12 @@ def _computed_diagnostic(events, base_dir):
     _inv, _ids, invocation_issues = _rl_invocation(typed, sink)
     _hf, page_ceiling, page_issues = _rl_page_methods(typed, sink)
     counts = _computed_counts(entries)
+    log_dir = _round_log_dir(round_log, base_dir)
+    parent_layers, parent_file_issues = _parent_layers(
+        typed, log_dir, base_dir)
     asserted, computed = _rl_depth(
-        typed, executed, counts["pages_opened"], {}, sink)
+        typed, executed, counts["pages_opened"], {}, sink,
+        parent_layers)
     missing = _rl_scripts(typed, sink)
     _loaded, _expected, _stale, attest_bad, enforcement = \
         _rl_attestation(typed, sink)
@@ -2763,7 +2825,8 @@ def _computed_diagnostic(events, base_dir):
     presentation_issues = _rl_presentation(
         typed, sink, _aud)
     hook_issues = _rl_hook_evidence(typed, enforcement, sink)
-    parent_issues = _rl_parent_log(typed, sink)
+    parent_issues = _rl_parent_log(
+        typed, sink, parent_file_issues)
     provisional = bool(evidence_provisional or audience_issues
                        or presentation_issues or hook_issues
                        or parent_issues)

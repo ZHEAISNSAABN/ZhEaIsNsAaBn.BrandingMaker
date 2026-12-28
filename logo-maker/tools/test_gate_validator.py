@@ -1945,6 +1945,49 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("hook_evidence_source" in p
                             for p in problems), problems)
 
+    def test_fake_parent_log_blocks_depth8(self):
+        entries = self._depth8_entries()
+        for e in entries:
+            if e["type"] == "query":
+                e["depth"] = 1
+        entries[0]["parent_log"] = "does-not-exist.jsonl"
+        problems = self._with_round_log(
+            "rl-depth8-fake-parent.jsonl", entries)
+        self.assertTrue(any("parent_log_problems" in p
+                            and "not found" in p
+                            for p in problems), problems)
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_real_parent_layers_union_with_branch(self):
+        parent = [dict(e) for e in round_log_entries()
+                  if e["type"] == "query"][:2]
+        for i, e in enumerate(parent):
+            e["depth"] = i + 1
+            e["seq"] = i + 1
+        round_log_artifact("parent-real.jsonl", parent)
+        entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for i, query in enumerate(queries[:4]):
+            query["category"] = f"category {i}"
+            query["depth"] = 3 + i // 2
+        last_at = entries[-1]["at"]
+        for i in range(2):
+            entries.append({
+                "type": "event", "kind": "relation",
+                "message": f"relation {i}",
+                "invocation_id": "inv-rl-round-1",
+                "at": last_at, "depth": 4})
+        entries[0]["parent_log"] = "parent-real.jsonl"
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log(
+            "rl-branch-real-parent.jsonl", entries)
+        self.assertFalse(any("computed depth" in p
+                             or "depth layers" in p
+                             or "parent_log_problems" in p
+                             for p in problems), problems)
+
     def test_receipt_from_validator_024_blocks_as_stale(self):
         events = full_events()
         receipt = find(events, "present_receipt")
