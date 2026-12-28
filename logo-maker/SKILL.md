@@ -1,18 +1,20 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.25.0
+version: 0.27.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.25)
+## Consumer entrypoint (read first, v0.27)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags, --ledger) creates .branding-run/state.json
    and picks concept/full mode; `run.py card` prints only the
    current stage card (cards/<stage>.md), `run.py submit`
    computes stage evidence and advances, `run.py report`
-   writes disclosure. Read this file, the current card, and
+   writes disclosure. Quick first ideas use `start --mode
+   sketch`: approved short brief, three sketches, one labelled
+   sheet, never a candidate, never a kit. Read this file, the current card, and
    modules/09; SPEC.md is the reference the cards point into.
    The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
 2. Run capability preflight (module 09) and record it in the run ledger
@@ -76,12 +78,12 @@ permissions: [network, file_read, file_write]
    trade-off subtitle, tap reply, one decision per card), recorded
    as a decision_picker presentation event; plain text only as a
    named fallback with the reason recorded.
-8. SearchUnsearchable 2.3.9 (Prod b31b0bf6): Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine. Hook mode requires recorder-signed query and host-page events (source hook_recorder plus sig); typed duplicates and pre-2.3.9 unsigned hook rounds are provisional, never back-signed, and a signature is tamper-evident, not proof of execution. Prior 2.3.6 floors still apply: Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
+8. SearchUnsearchable 2.4.0 (Prod 0445519a): Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen. Declare it first with round_log.py event mode full, which arms the search hooks (WebSearch denied until declared, stuffed queries denied in every mode); category/layer is declared before searching that layer so the recorder stamps it. Prior 2.3.9 floors still apply: Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine. Hook mode requires recorder-signed query and host-page events (source hook_recorder plus sig); typed duplicates and pre-2.3.9 unsigned hook rounds are provisional, never back-signed, and a signature is tamper-evident, not proof of execution. Prior 2.3.6 floors still apply: Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
    Prior 2.3.5 floors still apply: Search audience is declared: ai_consumer rounds return structured fields with no picker, human rounds end with a Phase 5 human conclusion, or the run is provisional.
-   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.3.9.
+   Logo runs inject audience ai_consumer into SearchUnsearchable: structured fields back, no picker or presentation event in the round log, no human_summary; this skill owns presentation to the Approver (rich picker, visual sheet first). Human-audience rounds end with a Phase 5 human_summary (weakest conclusions_status, provisional first line, next step and owner). Undeclared audience, a picker in an ai_consumer round, or a human round without its summary blocks as provisional. Core sections include phase_5; expected version 2.4.0.
    Prior 2.3.4 floors still apply: Search evidence is attested: loaded SearchUnsearchable version versus expected, intake gate passed per query, and core sections read, or the run is provisional.
    Attestation, intake, and sections floors are recomputed from the round_log; stale/missing attestation, a query without intake_gate passed, or unread core sections block as provisional. Prior 2.3.3 floors still apply: SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and executed_at prove execution; asserted search depth must be supported by computed category/page/relation depth; batch-written round logs block; required scripts are evidenced or named missing; decisions use the native picker or a named plain fallback.
-   The search_diagnostic round_log is recomputed against the 2.3.9
+   The search_diagnostic round_log is recomputed against the 2.4.0
    floors (its round-log-schema, diagnostic, and depth
    references): seq/at/depth integrity, execution_evidence,
    computed depth, one generated invocation_id on every event
@@ -329,3 +331,12 @@ script, parent_log branch inheritance, robots fail-closed
 named gaps, missing provisional ledger fails unless
 --allow-missing declares none. Expected version 2.3.9.
 See SPEC v0.25.
+v0.26: no silent skip - loading the skill arms the hook, drawing
+waits for the signed brief, a new start cannot replace an active
+run, `run.py stop` asks the user, and sketch mode is the short
+labelled route. See SPEC v0.26.
+
+v0.27: SearchUnsearchable 2.4.0 adoption - Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
+Mode full before the first query or provisional; claimed
+mode/mode_history/mode_problems recomputed. Expected version
+2.4.0. See SPEC v0.27.

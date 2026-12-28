@@ -12,7 +12,9 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 ## What is enforced, and what is not
 
-- A Claude Code hook denies pickers and delivery during a logo run started with `logo-maker/tools/run.py` until the gate validator passes. It never approves anything for you. Hosts without hooks have no enforcement.
+- Loading the skill arms a Claude Code hook. It denies pickers, delivery and logo drawing until `logo-maker/tools/run.py start`, denies drawing until the brief is signed, and denies pickers and delivery until the gate validator passes.
+- `run.py start --mode sketch` is the short route: approved brief, three sketches, one labelled sheet, no gates and no kit.
+- The hook never approves anything for you. Hosts without hooks have no enforcement.
 - The naming validator is a command: `python3 brand-naming/checkers/run_validator.py <run.json>`. Pass `--naming` to `run.py start` to make it block the logo stages.
 - The run ledger is written by the model. The validators check consistency and file hashes, not who wrote an entry.
 - The kit tool writes the file list, tokens and guidelines. It does not draw or export artwork.
@@ -22,7 +24,7 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 Every pull request to `Dev`, `UAT` or `Prod` must pass both gates; no path filter may skip them:
 
-- **SlopThreshold** (`zh check`, pinned `slopthreshold==2.6.1`) — workflow `.github/workflows/slopthreshold.yml`.
+- **SlopThreshold** (`zh check`, pinned `slopthreshold==2.9.0`) — workflow `.github/workflows/slopthreshold.yml`.
 - **SkillSpector** (pinned `skillspector==2.14.0`, `--fail-on-findings --fail-on-incomplete`; scans both skills; the root skill and hook config are scanned with `--fail-on-findings` only) — workflow `.github/workflows/skillspector.yml`.
 
 A red or skipped gate blocks merge. Repo owner: also mark both checks as required in branch protection for `Dev` (Settings → Branches) so GitHub enforces it server-side.

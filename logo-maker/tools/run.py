@@ -20,6 +20,12 @@ Commands:
           hook really fires (trigger a picker; denial = hooks
           work, picker shown = enforcement none, provisional).
 
+  stop    end the run on the user's word (the hook asks them).
+
+Sketch mode (--mode sketch) is the short route for first ideas:
+brief approved in the user's words, three sketches, one labelled
+sheet. No ledger, no gates, never a candidate and never a kit.
+
 Modes: full only when search, browser, separate agents, image
 tool and human testers all work; otherwise concept, with every
 missing capability named. Concept mode promises concepts with
@@ -32,6 +38,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import uuid
 
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
@@ -55,15 +62,32 @@ STAGES = [
     ("logo-pick", "G6", True, True, ["out/sheet.md"]),
     ("deliver", None, False, True, ["out/report.md"]),
 ]
-STAGE_NAMES = [stage[0] for stage in STAGES] + ["done"]
-MIN_FILES = {"rooms": 3, "judges": 2, "logo-drawing": 3}
+SKETCH_STAGES = [
+    ("brief", None, True, False, ["out/brief.md"]),
+    ("sketch", None, True, False, ["out/sketches/*"]),
+]
+FINISHED = ("done", "stopped")
+MIN_FILES = {"rooms": 3, "judges": 2, "logo-drawing": 3,
+             "sketch": 3}
+PRESENT = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                       "present.py")
 
 
-def stage_row(name):
-    for row in STAGES:
-        if row[0] == name:
+def stages_for(state):
+    return SKETCH_STAGES if state.get("mode") == "sketch" \
+        else STAGES
+
+
+def stage_row(state):
+    for row in stages_for(state):
+        if row[0] == state.get("stage"):
             return row
     return None
+
+
+def next_stage(state):
+    names = [row[0] for row in stages_for(state)] + ["done"]
+    return names[names.index(state["stage"]) + 1]
 
 
 def find_state(start):
@@ -101,11 +125,25 @@ def decide_mode(capabilities, requested="auto"):
     """Full only when every capability works; else concept."""
     missing = [name for name in CAPABILITIES
                if not capabilities.get(name)]
-    if requested == "concept":
-        return "concept", missing
+    if requested in ("concept", "sketch"):
+        return requested, missing
     if requested == "full" and missing:
         return None, missing
     return ("concept" if missing else "full"), missing
+
+
+def _unfinished(root):
+    """An active run must be stopped before a new one starts, so a
+    restart cannot silently drop its gates."""
+    path = os.path.join(root, ".branding-run", "state.json")
+    if not os.path.isfile(path):
+        return []
+    state = load_state(path)
+    if state.get("stage") in FINISHED or state.get("test_mode"):
+        return []
+    return [f"a {state.get('mode')} run is already at stage "
+            f"{state.get('stage')}: continue it with `run.py card`, "
+            "or end it with `run.py stop`"]
 
 
 def start(directory, capabilities, ledger="", mode="auto",
@@ -117,8 +155,11 @@ def start(directory, capabilities, ledger="", mode="auto",
                       + ", ".join(missing)
                       + " (concept mode names them instead)"]
     root = os.path.abspath(directory)
+    active = _unfinished(root)
+    if active:
+        return None, active
     state = {
-        "version": "0.25.0",
+        "version": "0.27.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -149,17 +190,26 @@ def start(directory, capabilities, ledger="", mode="auto",
     return state, []
 
 
+def _pass_test(gate, sketch):
+    if sketch:
+        return ""
+    return f" + gate_validator --through {gate} passes" if gate \
+        else " + full gate_validator passes"
+
+
 def card_text(state):
     """One short stage card; never the whole SPEC."""
     stage = state.get("stage", "brief")
-    path = os.path.join(CARDS_DIR, stage + ".md")
+    sketch = state.get("mode") == "sketch"
+    path = os.path.join(CARDS_DIR, ("sketch-" if sketch else "")
+                        + stage + ".md")
     body = ""
     if os.path.isfile(path):
         with open(path, encoding="utf-8") as handle:
             body = handle.read().strip()
-    row = stage_row(stage)
+    row = stage_row(state)
     lines = [f"Stage: {stage}  Mode: {state.get('mode')}"]
-    if state.get("missing_capabilities"):
+    if state.get("missing_capabilities") and not sketch:
         lines.append("Missing capabilities (named, concept mode): "
                      + ", ".join(state["missing_capabilities"]))
     if body:
@@ -169,22 +219,20 @@ def card_text(state):
             row[3], row[4]
         lines.append("Required files: " + ", ".join(required))
         lines.append(
-            "Pass test: files exist"
-            + (f" + gate_validator --through {gate} passes"
-               if gate else " + full gate_validator passes")
+            "Pass test: files exist" + _pass_test(gate, sketch)
             + "; submit computes, typed claims do not count.")
         lines.append(
             f"Picker allowed: {picker}; "
             f"delivery allowed: {delivery} "
             "(hook reads this stage from the state file).")
-    lines.append("Next: do this stage, save files, "
-                 "run `run.py submit`.")
+        lines.append("Next: do this stage, save files, "
+                     "run `run.py submit`.")
     return "\n".join(lines)
 
 
 def _required_problems(state):
     stage = state.get("stage")
-    row = stage_row(stage)
+    row = stage_row(state)
     if row is None:
         return []
     problems = []
@@ -216,7 +264,7 @@ def _validator_problems(state):
         ledger = os.path.join(state["root"], ledger)
     if not os.path.isfile(ledger):
         return ["ledger cannot be opened: " + ledger]
-    gate = stage_row(state["stage"])[1]
+    gate = stage_row(state)[1]
     arguments = ["--through", gate] if gate else []
     result = _run_bundled(VALIDATOR, *arguments, ledger)
     return [line[len("BLOCKED: "):]
@@ -243,39 +291,85 @@ def _naming_problems(state):
                      + result.stderr.strip()[-200:]]
 
 
-def submit(state_path):
+def _sketch_problems(state, approved):
+    """Brief: the user's own yes. Sketch: build the labelled sheet."""
+    if state["stage"] == "brief":
+        if not approved.strip():
+            return ["brief: not approved yet; show it, then submit "
+                    "with --approved \"<the user's own words>\""]
+        state["brief_approval"] = approved.strip()
+        return []
+    out = os.path.join(state["root"], "out")
+    result = _run_bundled(
+        PRESENT, "--sketches", os.path.join(out, "sketches"),
+        "--sheet-out", os.path.join(out, "sketches.html"))
+    if result.returncode == 0:
+        return []
+    return [line[len("BLOCKED: "):]
+            for line in result.stdout.splitlines()
+            if line.startswith("BLOCKED: ")] \
+        or ["sketch sheet failed: " + result.stderr.strip()[-200:]]
+
+
+def _stage_problems(state, approved):
+    problems = _required_problems(state)
+    if state.get("mode") == "sketch":
+        return problems or _sketch_problems(state, approved)
+    if state["stage"] == "deliver" \
+            and state.get("mode") == "concept":
+        # Concept delivery is the report only, never a kit.
+        return problems + [p for p in _validator_problems(state)
+                           if "kit" in p.lower()]
+    return problems + _validator_problems(state) \
+        + _naming_problems(state)
+
+
+def _move_to(state, stage):
+    """Set the stage in the state and the compatibility marker."""
+    state["stage"] = stage
+    if stage in FINISHED:
+        state["finished_at"] = time.time()
+    marker_path = os.path.join(state["root"], ".logo-run",
+                               "active.json")
+    if not os.path.isfile(marker_path):
+        return
+    with open(marker_path, encoding="utf-8") as handle:
+        marker = json.load(handle)
+    marker["stage"] = stage
+    with open(marker_path, "w", encoding="utf-8") as handle:
+        json.dump(marker, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+
+
+def stop(directory, reason=""):
+    """End the run. Also clears an armed session with no run."""
+    root = os.path.abspath(directory)
+    path = find_state(root) or os.path.join(
+        root, ".branding-run", "state.json")
+    state = load_state(path) if os.path.isfile(path) else {
+        "root": root, "mode": "none", "history": []}
+    state.setdefault("history", []).append({
+        "stage": state.get("stage", "none"), "event": "stop",
+        "at": _now(), "problems": [reason] if reason else []})
+    _move_to(state, "stopped")
+    save_state(path, state)
+    return state
+
+
+def submit(state_path, approved=""):
     """Compute stage evidence; advance or list what is missing."""
     state = load_state(state_path)
     stage = state.get("stage")
-    if stage == "done":
-        return state, ["run already done"]
-    if stage == "deliver" and state.get("mode") == "concept":
-        problems = _required_problems(state)
-        # Concept delivery is the report only, never a kit.
-        problems += [p for p in _validator_problems(state)
-                     if "kit" in p.lower()]
-    else:
-        problems = _required_problems(state)
-        problems += _validator_problems(state)
-        problems += _naming_problems(state)
+    if stage in FINISHED:
+        return state, [f"run already {stage}"]
+    problems = _stage_problems(state, approved)
     state.setdefault("history", []).append({
         "stage": stage,
         "event": "submit-pass" if not problems else "submit-block",
         "at": _now(), "invocation_id": uuid.uuid4().hex,
         "problems": problems[:10]})
     if not problems:
-        index = STAGE_NAMES.index(stage)
-        state["stage"] = STAGE_NAMES[index + 1]
-        marker_path = os.path.join(state["root"], ".logo-run",
-                                   "active.json")
-        if os.path.isfile(marker_path):
-            with open(marker_path, encoding="utf-8") as handle:
-                marker = json.load(handle)
-            marker["stage"] = state["stage"]
-            with open(marker_path, "w", encoding="utf-8") as handle:
-                json.dump(marker, handle, indent=2,
-                          sort_keys=True)
-                handle.write("\n")
+        _move_to(state, next_stage(state))
     save_state(state_path, state)
     return state, problems
 
@@ -294,6 +388,11 @@ def report_text(state):
     if state.get("mode") == "concept":
         lines.append("Concept mode: concepts only, missing "
                      "checks named above, no final kit.")
+    if state.get("mode") == "sketch":
+        lines.append("Sketch mode: exploration only. No gates ran, "
+                     "nothing here is a candidate, no kit.")
+        lines.append("Brief approval: "
+                     + (state.get("brief_approval") or "none"))
     for entry in state.get("history", []):
         lines.append(f"- {entry.get('at')} {entry.get('stage')} "
                      f"{entry.get('event')}"
@@ -316,7 +415,7 @@ def hook_test_text(state):
         "the real run.")
 
 
-def main(argv):
+def _parser():
     parser = argparse.ArgumentParser(prog="run.py")
     sub = parser.add_subparsers(dest="command", required=True)
     start_parser = sub.add_parser("start")
@@ -327,16 +426,30 @@ def main(argv):
         help="naming run record (JSON); its validator must pass "
              "before the logo stages")
     start_parser.add_argument(
-        "--mode", choices=["auto", "concept", "full"],
+        "--mode", choices=["auto", "concept", "full", "sketch"],
         default="auto")
     start_parser.add_argument("--test-hook", action="store_true")
     for name in CAPABILITIES:
         start_parser.add_argument("--" + name,
                                   action="store_true")
-    for name in ("card", "submit", "report", "status"):
+    for name in ("card", "submit", "report", "status", "stop"):
         item = sub.add_parser(name)
         item.add_argument("--dir", default=".")
-    args = parser.parse_args(argv)
+        if name == "submit":
+            item.add_argument(
+                "--approved", default="",
+                help="sketch brief: the user's own words of approval")
+        if name == "stop":
+            item.add_argument("--reason", default="")
+    return parser
+
+
+def main(argv):
+    args = _parser().parse_args(argv)
+    if args.command == "stop":
+        stop(args.dir, args.reason)
+        print("Run stopped. Nothing from it is a passed result.")
+        return 0
     if args.command == "start":
         capabilities = {name: getattr(args, name)
                         for name in CAPABILITIES}
@@ -358,7 +471,7 @@ def main(argv):
               "this folder or any parent; run `run.py start`")
         return 1
     if args.command == "submit":
-        state, problems = submit(state_path)
+        state, problems = submit(state_path, args.approved)
         if problems:
             print("\n".join("BLOCKED: " + p for p in problems))
             return 1

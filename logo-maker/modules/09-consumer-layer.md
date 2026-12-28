@@ -452,7 +452,7 @@ Search invocation is generated: one invocation_id on every round-log event, host
   blocks; none = diagnostic provisional, kit blocked.
 - Human opt-out: `{"type":"event","kind":
   "human_summary_opt_out"}` passes without human_summary.
-Fetch Prod 2.3.9 (b31b0bf6) or newer (2.3.6 was the v0.22 pin).
+Fetch Prod 2.4.0 (0445519a) or newer (2.3.9 was the v0.25 pin).
 
 ## v0.23 run.py state machine
 
@@ -486,3 +486,19 @@ URLs, relations, or categories never inflate depth. Branch
 logs inherit parent executed layers when parent_log
 inheritance is present, or stay provisional. Robots failures are blocked
 gaps. Ledger check without a ledger needs --allow-missing.
+
+## v0.26 start, sketch, stop
+
+Run `run.py start` first; the hook is armed as soon as the skill is
+loaded. `--mode sketch` for quick first ideas. In sketch mode submit the
+brief with `--approved "<the user's own words>"`. One run at a time:
+`run.py stop` ends it and asks the user. No logo drawing before the
+brief is signed.
+
+## v0.27 SearchUnsearchable 2.4.0 shapes
+
+Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen. Fetch Prod 2.4.0 (0445519a). Declare mode full first
+(`round_log.py event mode full`); it arms the hooks. Declare
+category/layer before searching it. Undeclared/skip/light,
+lowered without reason, or query-before-mode blocks.
+Claimed mode/mode_history/mode_problems recomputed.

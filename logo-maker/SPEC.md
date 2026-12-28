@@ -1095,3 +1095,53 @@ Search evidence is signed in hook mode: unsigned hook logs are provisional, brow
   provisional claims.
 - Claimed hook_evidence_problems and parent_log_problems are
   recomputed; disagreement blocks.
+
+## v0.26 amendment - the run cannot be skipped quietly (2026-12-28)
+
+A real session loaded the skill, judged the pipeline too long for
+first ideas, never ran run.py, and delivered logos. Nothing objected,
+because the hook slept until run.py created a run.
+
+- Arming: a Skill tool call or typed slash command for branding-maker
+  arms the session. Until run.py start, pickers, delivery and logo
+  drawing are denied. Other sessions and other work are untouched.
+- Drawing gate: in a run, SVG text, image files and image tools are
+  denied until the ledger holds a brief_signoff with signed_by
+  (sketch mode: until the brief is submitted with the user's words).
+- Sketch mode: brief, three different sketches, one labelled sheet
+  from present.py. No ledger and no gates, so nothing in it is a
+  candidate. Only the sheet and files under out/sketches/ can be
+  delivered; kits are denied.
+- start refuses while a run is active. stop ends it; the hook turns
+  the stop command into a permission prompt for the user.
+- Limits: the check reads tool names and text. A script that draws
+  without naming an image file is missed, the approval words are
+  typed by the model, and hosts without hooks enforce nothing.
+
+## v0.27 amendment - SearchUnsearchable 2.4.0 adoption (2026-12-28)
+
+Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
+
+- Expected SearchUnsearchable version 2.4.0 (Prod 0445519a);
+  a round log may raise the floor, never lower it. A 2.3.9
+  attestation now reads stale.
+- Trigger mode is declared first: `round_log.py event mode
+  full` starts the log and arms the search hooks (WebSearch
+  denied until a mode is declared; stuffed queries denied in
+  every mode, skip included). A logo design round is full
+  mode: undeclared, skip, or light mode, a bad mode value, a
+  mode lowered without a recorded reason, or a query before
+  the mode event blocks as provisional. Latest mode wins.
+  Upstream only shows undeclared; the logo floor is stricter
+  because the diagnostic artifact backs a design decision.
+- Before each layer/category, declare it
+  (`event category "<name>" --category "<name>" --depth N`)
+  so the recorder stamps searches that follow. Hooks see only
+  WebSearch/WebFetch; shell/connector searches are logged by
+  hand and stay model-typed evidence.
+- Enforcement hook is declared only after a signed event is
+  seen; hook declared with no signed event blocks. Signature
+  presence only is checked here, as in v0.25.
+- Claimed mode, mode_history, and mode_problems are
+  recomputed; disagreement blocks. Validator version is
+  0.27.0: receipts written by 0.25.0 must be re-made.

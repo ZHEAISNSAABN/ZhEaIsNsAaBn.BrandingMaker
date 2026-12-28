@@ -27,7 +27,7 @@ import re
 import subprocess
 import sys
 
-VALIDATOR_VERSION = "0.25.0"
+VALIDATOR_VERSION = "0.27.0"
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "gate_validator.py")
 
@@ -232,7 +232,59 @@ def present(ledger_path, sheet_out, receipt_out,
     return [], receipt
 
 
+SKETCH_LABEL = ("SKETCHES - exploration only. Not candidates: no name "
+                "clearance, contrast check or similarity search was "
+                "done, and there is no kit.")
+
+
+def sketch_problems(files):
+    """files: list of (path, bytes)."""
+    problems = [f"sketch {os.path.basename(path)} is not a drawn SVG"
+                for path, data in files
+                if path.lower().endswith(".svg")
+                and b"<svg" not in data.lower()]
+    distinct = {hashlib.sha256(data).hexdigest()
+                for _path, data in files if data}
+    if len(distinct) < 3:
+        problems.append("sketch: need 3 different image files, found "
+                        f"{len(distinct)}")
+    return problems
+
+
+def sketch_sheet(folder, sheet_out):
+    """One labelled page with every sketch at real sizes."""
+    files = []
+    for name in sorted(os.listdir(folder)):
+        if os.path.splitext(name)[1].lower() in IMAGE_TYPES:
+            path = os.path.join(folder, name)
+            with open(path, "rb") as handle:
+                files.append((path, handle.read()))
+    problems = sketch_problems(files)
+    if problems:
+        return problems
+    body = [f"<h1>{SKETCH_LABEL}</h1>"]
+    for path, data in files:
+        label = os.path.splitext(os.path.basename(path))[0]
+        body.append(f"<h2>Sketch: {html.escape(label)}</h2>")
+        body += [f"<p>{line}</p>"
+                 for line in _mark_lines(label, path, data)]
+    with open(sheet_out, "w", encoding="utf-8") as handle:
+        handle.write('<!DOCTYPE html>\n<html lang="en"><head>'
+                     '<meta charset="utf-8"><title>Sketches</title>'
+                     '</head>\n<body>\n' + "\n".join(body)
+                     + "\n</body></html>\n")
+    return []
+
+
+def _print_problems(problems):
+    for problem in problems:
+        print(f"BLOCKED: {problem}")
+    return 1 if problems else 0
+
+
 def main(argv):
+    if "--sketches" in argv:
+        return sketch_main(argv)
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ledger", required=True)
     parser.add_argument("--sheet-out", required=True)
@@ -242,12 +294,18 @@ def main(argv):
     problems, receipt = present(args.ledger, args.sheet_out,
                                 args.receipt_out, args.decision)
     if problems:
-        for problem in problems:
-            print(f"BLOCKED: {problem}")
-        return 1
+        return _print_problems(problems)
     print(f"OK: sheet {args.sheet_out} receipt {args.receipt_out} "
           f"open_flags={receipt['open_flags']}")
     return 0
+
+
+def sketch_main(argv):
+    parser = argparse.ArgumentParser(prog="present.py")
+    parser.add_argument("--sketches", required=True)
+    parser.add_argument("--sheet-out", required=True)
+    args = parser.parse_args(argv[1:])
+    return _print_problems(sketch_sheet(args.sketches, args.sheet_out))
 
 
 if __name__ == "__main__":
