@@ -11,6 +11,11 @@ creates run.jsonl in the run folder; an explicit --ledger must
 already exist and be writable, or start refuses with the
 instruction instead of creating a run submit cannot pass.
 
+v0.31: export is code-owned. Export is code-owned: run.py
+export copies artefacts from disk with a hash manifest, never
+overwrites an earlier export, and refuses blocked, sketch,
+changed, or missing evidence.
+
 v0.30: record + witnessed approval. Approvals are witnessed,
 not typed: record writes picker and acceptance events, a typed
 approval matches a hook-witnessed user prompt or the run stays
@@ -55,6 +60,7 @@ import glob
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import time
@@ -230,7 +236,7 @@ def start(directory, capabilities, ledger="", mode="auto",
     if problems:
         return None, problems
     state = {
-        "version": "0.30.0",
+        "version": "0.31.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -819,6 +825,302 @@ def _append_event(path, events, event):
         handle.write(json.dumps(event, sort_keys=True) + "\n")
 
 
+
+EXPORT_FILES = ("brief.md", "research.md", "logo-brief.md",
+                "checks.md", "sheet.md", "report.md")
+EXPORT_DIRS = (("rooms", 3), ("judges", 2), ("candidates", 3))
+
+
+def _export_stage_problems(state):
+    problems = []
+    if state.get("mode") == "sketch":
+        problems.append(
+            "sketch mode never exports: delivery is only the "
+            "labelled out/sketches.html")
+    if state.get("stage") not in ("deliver", "done"):
+        problems.append(
+            f"export refused at stage {state.get('stage')}: "
+            "only deliver/done runs export")
+    if state.get("test_mode"):
+        problems.append("export refused for a hook-test run")
+    return problems
+
+
+def _export_required_problems(state):
+    problems = []
+    out = os.path.join(state["root"], "out")
+    for name in EXPORT_FILES:
+        path = os.path.join(out, name)
+        if not os.path.isfile(path) or os.path.getsize(path) == 0:
+            problems.append(f"export missing out/{name}")
+    for folder, minimum in EXPORT_DIRS:
+        found = [path for path in glob.glob(
+            os.path.join(out, folder, "*"))
+            if os.path.isfile(path) and os.path.getsize(path) > 0]
+        if len(found) < minimum:
+            problems.append(
+                f"export missing out/{folder}/* "
+                f"(need {minimum}, found {len(found)})")
+    return problems
+
+
+def _sha256_file(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
+def _artifact_path(state, artifact):
+    path = str((artifact or {}).get("path") or "")
+    if not path:
+        return ""
+    return path if os.path.isabs(path) else os.path.join(
+        state["root"], path)
+
+
+def _verified_artifact(state, artifact, label, problems):
+    path = _artifact_path(state, artifact)
+    if not path or not os.path.isfile(path):
+        problems.append(f"export missing {label} artifact {path}")
+        return ""
+    if _sha256_file(path) != (artifact or {}).get("sha256"):
+        problems.append(
+            f"export refused: {label} artifact changed since "
+            "it was recorded (sha256 mismatch)")
+        return ""
+    return path
+
+
+def _receipt_body(state, events, problems):
+    receipt = next((e for e in reversed(events)
+                    if e.get("kind") == "present_receipt"), None)
+    if receipt is None:
+        problems.append("export missing present_receipt event")
+        return "", {}
+    path = _verified_artifact(state, receipt.get("artifact"),
+                              "present_receipt", problems)
+    if not path:
+        return "", {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return path, json.load(handle)
+    except (OSError, ValueError):
+        problems.append("export receipt is not readable JSON")
+        return "", {}
+
+
+def _ledger_prefix_matches(ledger_path, evidence):
+    with open(ledger_path, "rb") as handle:
+        data = handle.read()
+    cuts = [index + 1 for index, byte in enumerate(data)
+            if byte == 10] + [len(data)]
+    return any(hashlib.sha256(data[:cut]).hexdigest() == evidence
+               or hashlib.sha256(
+                   data[:cut].rstrip(b"\n")).hexdigest() == evidence
+               for cut in cuts)
+
+
+def _export_evidence_problems(state, events, ledger_path, body):
+    problems = []
+    evidence = str(body.get("evidence_log_sha256") or "")
+    if evidence and not _ledger_prefix_matches(ledger_path,
+                                               evidence):
+        problems.append(
+            "export refused: ledger history edited since the "
+            "receipt (evidence_log_sha256 matches no ledger "
+            "prefix)")
+    sheet = body.get("sheet") or {}
+    sheet_path = _artifact_path(state, sheet)
+    if sheet_path and os.path.isfile(sheet_path):
+        if _sha256_file(sheet_path) != sheet.get("sha256"):
+            problems.append(
+                "export refused: presented sheet changed since "
+                "the receipt (sha256 mismatch)")
+    elif sheet:
+        problems.append("export missing presented sheet artifact")
+    return problems
+
+
+def _export_candidate_problems(state, events, body):
+    problems = []
+    comparison = _first_event(events, "comparison") or {}
+    bound = body.get("candidates") or {}
+    for entry in comparison.get("candidates") or []:
+        label = str(entry.get("candidate") or "")
+        path = _verified_artifact(
+            state, entry.get("artifact"),
+            f"candidate {label}", problems)
+        if path and bound.get(label) not in (
+                None, _sha256_file(path)):
+            problems.append(
+                f"export refused: candidate {label} changed "
+                "since the receipt")
+    return problems
+
+
+def _export_validator_problems(state):
+    problems = _validator_problems(state)
+    if state.get("mode") == "concept":
+        problems = [p for p in problems if "kit" in p.lower()]
+    return problems
+
+
+def _export_kit_problems(state):
+    kit_dir = os.path.join(state["root"], "out", "kit")
+    if os.path.isdir(kit_dir) and state.get("mode") != "full":
+        return ["export refused: out/kit exists in "
+                f"{state.get('mode')} mode (kit bypass evidence; "
+                "concept/sketch never package a kit)"]
+    return []
+
+
+def _export_dir_plan(state):
+    plan = []
+    for folder, _minimum in EXPORT_DIRS:
+        for path in sorted(glob.glob(os.path.join(
+                state["root"], "out", folder, "*"))):
+            if os.path.isfile(path):
+                plan.append((folder, path, os.path.join(
+                    folder, os.path.basename(path))))
+    return plan
+
+
+def _export_candidate_plan(state, events):
+    plan = []
+    comparison = _first_event(events, "comparison") or {}
+    for entry in comparison.get("candidates") or []:
+        path = _artifact_path(state, entry.get("artifact"))
+        if path and os.path.isfile(path):
+            label = str(entry.get("candidate") or "candidate")
+            plan.append(("candidate", path, os.path.join(
+                "candidates",
+                f"{label}-{os.path.basename(path)}")))
+    return plan
+
+
+def _export_kit_plan(state):
+    kit_dir = os.path.join(state["root"], "out", "kit")
+    if state.get("mode") != "full" or not os.path.isdir(kit_dir):
+        return []
+    return [("kit", path, os.path.join(
+        "kit", os.path.relpath(path, kit_dir)))
+        for path in sorted(glob.glob(
+            os.path.join(kit_dir, "**", "*"), recursive=True))
+        if os.path.isfile(path)]
+
+
+def _export_plan(state, events, ledger_path, receipt_path):
+    """(role, source_path, export_rel) rows copied from disk."""
+    root = state["root"]
+    plan = [(name[:-3], os.path.join(root, "out", name), name)
+            for name in EXPORT_FILES]
+    plan += _export_dir_plan(state)
+    plan.append(("ledger", ledger_path, "ledger.jsonl"))
+    if receipt_path:
+        plan.append(("receipt", receipt_path, "receipt.json"))
+    plan += _export_candidate_plan(state, events)
+    plan += _export_kit_plan(state)
+    naming = state.get("naming") or ""
+    if naming:
+        path = naming if os.path.isabs(naming) else os.path.join(
+            root, naming)
+        plan.append(("naming", path, "naming.json"))
+    return plan
+
+
+def _export_destination(state, out_parent):
+    parent = out_parent or os.path.join(state["root"], "export")
+    if not os.path.isabs(parent):
+        parent = os.path.join(state["root"], parent)
+    parent = os.path.abspath(parent)
+    for reserved in ("out", ".branding-run", ".logo-run"):
+        if parent == os.path.join(state["root"], reserved) or \
+                parent.startswith(os.path.join(
+                    state["root"], reserved) + os.sep):
+            return "", [f"export destination inside {reserved}/ "
+                        "is refused"]
+    stamp = datetime.datetime.now(
+        datetime.timezone.utc).strftime("%Y%m%dT%H%M%S%f")
+    name = f"{str(state.get('run_id') or 'run')[:8]}-{stamp}"
+    destination = os.path.join(parent, name)
+    if os.path.exists(destination):
+        return "", ["export destination already exists; "
+                    "earlier exports are never overwritten"]
+    return destination, []
+
+
+def _write_export(state, body, plan, destination):
+    parent = os.path.dirname(destination)
+    os.makedirs(parent, exist_ok=True)
+    staging = destination + ".tmp"
+    if os.path.exists(staging):
+        shutil.rmtree(staging)
+    os.makedirs(staging)
+    files = []
+    for role, source, export_rel in plan:
+        target = os.path.join(staging, export_rel)
+        os.makedirs(os.path.dirname(target), exist_ok=True)
+        shutil.copyfile(source, target)
+        files.append({
+            "role": role,
+            "source_rel": os.path.relpath(source, state["root"]),
+            "export_rel": export_rel,
+            "sha256": _sha256_file(target),
+            "bytes": os.path.getsize(target)})
+    redacted = dict(state, root="")
+    state_target = os.path.join(staging, "state.json")
+    with open(state_target, "w", encoding="utf-8") as handle:
+        json.dump(redacted, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    files.append({"role": "state", "source_rel": ".branding-run/state.json",
+                  "export_rel": "state.json",
+                  "sha256": _sha256_file(state_target),
+                  "bytes": os.path.getsize(state_target)})
+    manifest = {
+        "version": 1, "run_id": state.get("run_id"),
+        "mode": state.get("mode"), "stage": state.get("stage"),
+        "exported_at": _now(),
+        "validator_version": body.get("validator_version"),
+        "missing_capabilities":
+            state.get("missing_capabilities") or [],
+        "open_flags": body.get("open_flags") or [],
+        "files": files, "problems": []}
+    manifest_path = os.path.join(staging, "export-manifest.json")
+    with open(manifest_path, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, indent=2, sort_keys=True)
+        handle.write("\n")
+    os.rename(staging, destination)
+    return os.path.join(destination, "export-manifest.json")
+
+
+def export(state_path, out_parent=""):
+    """Copy run artefacts from disk; refuse blocked evidence."""
+    state = load_state(state_path)
+    problems = _export_stage_problems(state)
+    problems += _export_required_problems(state)
+    problems += _export_kit_problems(state)
+    found, ledger_problems = _ledger_events(state)
+    if ledger_problems:
+        return None, problems + ledger_problems
+    ledger_path, events = found
+    receipt_path, body = _receipt_body(state, events, problems)
+    problems += _export_evidence_problems(
+        state, events, ledger_path, body)
+    problems += _export_candidate_problems(state, events, body)
+    problems += _export_validator_problems(state)
+    destination, dest_problems = _export_destination(
+        state, out_parent)
+    problems += dest_problems
+    if problems:
+        return None, problems
+    plan = _export_plan(state, events, ledger_path, receipt_path)
+    missing = [source for _role, source, _rel in plan
+               if not os.path.isfile(source)]
+    if missing:
+        return None, [f"export missing artefact {path}"
+                      for path in missing]
+    return _write_export(state, body, plan, destination), []
+
+
 def report_text(state):
     lines = [
         f"Run {state.get('run_id')} mode={state.get('mode')} "
@@ -902,6 +1204,9 @@ def _parser():
     record_parser.add_argument("--by", default="")
     record_parser.add_argument("--brief", default="out/brief.md")
     record_parser.add_argument("--approval-text", default="")
+    export_parser = sub.add_parser("export")
+    export_parser.add_argument("--dir", default=".")
+    export_parser.add_argument("--out", default="")
     for name in ("card", "submit", "report", "status", "stop"):
         item = sub.add_parser(name)
         item.add_argument("--dir", default=".")
@@ -947,6 +1252,15 @@ def _submit_command(state_path, args):
     return 0
 
 
+def _export_command(state_path, args):
+    manifest, problems = export(state_path, args.out)
+    if problems:
+        return _blocked(problems)
+    print(f"Exported: {manifest}")
+    print("Manifest sha256: " + _sha256_file(manifest))
+    return 0
+
+
 def main(argv):
     args = _parser().parse_args(argv)
     if args.command == "stop":
@@ -973,6 +1287,8 @@ def main(argv):
         print("BLOCKED: no .branding-run/state.json found in "
               "this folder or any parent; run `run.py start`")
         return 1
+    if args.command == "export":
+        return _export_command(state_path, args)
     if args.command == "record":
         return _record_command(state_path, args)
     if args.command == "submit":

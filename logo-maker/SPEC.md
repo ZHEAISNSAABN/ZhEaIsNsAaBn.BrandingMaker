@@ -1247,3 +1247,25 @@ Approvals are witnessed, not typed: record writes picker and acceptance events, 
   (run.py $CMD) asks the user, like the literal form.
 - Validator version is 0.30.0: receipts written by 0.28.0
   must be re-made with present.py.
+
+## v0.31 amendment - run export (2026-12-28)
+
+Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
+
+- Destination export/<run_id-prefix>-<UTC timestamp>/ (or
+  --out parent), written via a staging folder and renamed;
+  an existing destination refuses, old exports preserved,
+  destination inside out/ or run-state folders refused.
+- Neutral names: brief/research/rooms/judges/logo-brief/
+  candidates/checks/sheet/report, ledger.jsonl, receipt.json,
+  state.json with root redacted, naming.json when recorded,
+  kit/ only full deliver/done. Manifest lists role, source,
+  export path, sha256, bytes per file; manifest hash printed.
+- Refusals write nothing: stage before deliver, stopped,
+  sketch, hook-test, validator problems (concept: kit
+  problems), missing/empty required artefacts, receipt/sheet/
+  candidate changed or missing, ledger history edited since
+  the receipt (evidence hash matches no ledger line-prefix;
+  appended events after the prefix are fine), out/kit present
+  in concept/sketch.
+- Export never mutates state or ledger.

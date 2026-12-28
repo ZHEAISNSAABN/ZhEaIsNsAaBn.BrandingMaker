@@ -329,3 +329,8 @@ omitted from decision = Measurement Validity kill of conclusion.
     validator + receipt passing allows.
 117. run.py stop via $RUN stop / run.py $CMD: hook asks user;
     docker stop and $RUN submit do not ask.
+
+118. Export of a blocked, sketch, changed-candidate, edited-
+    ledger, or missing-artefact run: refuses, writes nothing;
+    honest deliver run exports with manifest hashes that
+    recompute, and a second export preserves the first.
