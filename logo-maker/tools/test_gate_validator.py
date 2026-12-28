@@ -152,7 +152,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.30.0",
+    "decision": "select-finalist", "validator_version": "0.32.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -168,7 +168,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.30.0",
+    "decision": "select-finalist", "validator_version": "0.32.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -265,6 +265,7 @@ def full_events():
             artifact("brief_signoff", signed_by="Hassan",
                      scope_tokens=["brief"],
                      approval={"source": "user_prompt_submit",
+                               "clear_yes": True,
                                "prompt_sha256": "b" * 64,
                                "prompt_ts":
                                "2026-12-23T08:10:30+02:00"}),
@@ -320,6 +321,7 @@ def full_events():
             {"kind": "selection", "candidate": "A",
              "selected_by": "Hassan", "decision": "select-finalist",
              "approval": {"source": "user_prompt_submit",
+                          "clear_yes": True,
                           "prompt_sha256": "c" * 64,
                           "prompt_ts":
                           "2026-12-23T08:37:30+02:00"}},
@@ -1679,7 +1681,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.30.0",
+                "validator_version": "0.32.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1729,7 +1731,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.30.0",
+                "validator_version": "0.32.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -2211,7 +2213,7 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.30.0" in p
+                            or "validator 0.32.0" in p
                             for p in problems), problems)
 
 
@@ -2320,7 +2322,7 @@ class DevReviewValidatorTest(unittest.TestCase):
         events = full_events()
         signoff = find(events, "brief_signoff")
         signoff["approval"] = {
-            "source": "user_prompt_submit",
+            "source": "user_prompt_submit", "clear_yes": True,
             "prompt_sha256": "b" * 64,
             "prompt_ts": "2026-12-23T08:10:30+02:00"}
         events = rechain(events)
@@ -2342,6 +2344,49 @@ class DevReviewValidatorTest(unittest.TestCase):
         problems = validate(rechain(events), user_prompts=[])
         self.assertTrue(any("approval" in p for p in problems),
                         problems)
+
+    def test_picker_tap_approval_and_rejection_label(self):
+        events = full_events()
+        signoff = find(events, "brief_signoff")
+        signoff["approval"] = {
+            "source": "picker_tap",
+            "prompt_sha256": "b" * 64,
+            "prompt_ts": "2026-12-23T08:10:30+02:00",
+            "option_label": "Approve brief"}
+        witness = [{"prompt_sha256": "b" * 64, "source": "picker_tap",
+                    "ts": "2026-12-23T08:10:30+02:00"},
+                   {"prompt_sha256": "c" * 64,
+                    "ts": "2026-12-23T08:37:30+02:00"}]
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertFalse(any("approval" in p for p in problems),
+                         problems)
+        signoff["approval"]["option_label"] = "Stop"
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertTrue(any("approval" in p and "rejection" in p
+                            for p in problems), problems)
+
+    def test_same_yes_witness_consumed_once_by_hash_and_ts(self):
+        events = full_events()
+        # Selection reuses the brief-signoff yes (same hash + ts);
+        # a duplicated witness line must not double-count it.
+        find(events, "selection")["approval"] = {
+            "source": "user_prompt_submit", "clear_yes": True,
+            "prompt_sha256": "b" * 64,
+            "prompt_ts": "2026-12-23T08:10:30+02:00"}
+        witness = [{"prompt_sha256": "b" * 64,
+                    "ts": "2026-12-23T08:10:30+02:00"},
+                   {"prompt_sha256": "b" * 64,
+                    "ts": "2026-12-23T08:10:30+02:00"}]
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertTrue(any("selection approval" in p
+                            for p in problems), problems)
+        # A second yes at a different timestamp is a new witness.
+        find(events, "selection")["approval"]["prompt_ts"] = \
+            "2026-12-23T08:37:30+02:00"
+        witness[1]["ts"] = "2026-12-23T08:37:30+02:00"
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertFalse(any("approval" in p for p in problems),
+                         problems)
 
 
 

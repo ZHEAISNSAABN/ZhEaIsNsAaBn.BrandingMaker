@@ -1269,3 +1269,30 @@ Export is code-owned: run.py export copies artefacts from disk with a hash manif
   appended events after the prefix are fine), out/kit present
   in concept/sketch.
 - Export never mutates state or ledger.
+
+## v0.32 amendment - tap witness, record kinds, judge export (2026-12-28)
+
+Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+
+- Tap witness: PostToolUse hook on AskUserQuestion appends a
+  hash-only witness (source picker_tap) of the tapped option
+  label; only labels the picker offered count. A taps-only run
+  approves without a typed prompt.
+- Approval binding: acceptance/permission approval binds the
+  approve option (label starts with a clear yes) or a clear-yes
+  prompt; a tapped rejection or a "no" is witnessed but never
+  counts. Selection binds the exact tapped option label for
+  the selected candidate. One witness hash+ts is consumed
+  once; the same yes at a new timestamp is a new witness.
+- Record kinds: selection, generation-depth (ladder checked),
+  depth-disclosure, depth-permission join picker/acceptance;
+  hand-written selection/depth JSON is no longer needed.
+- Judge export: `run.py export --judge` at any stage/mode
+  (sketch included) copies what exists from disk, lists
+  missing/changed artefacts and validator problems in the
+  manifest, writes NOT-DELIVERY.txt, never mutates state or
+  ledger, and is never delivery. Delivery export refusals
+  are unchanged.
+- Validator version is 0.32.0: receipts written by 0.30.0
+  must be re-made with present.py. Package 0.1.13 on Dev,
+  not promoted.

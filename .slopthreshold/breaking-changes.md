@@ -1,5 +1,18 @@
 # Breaking changes
 
+## 0.1.13 / logo-maker 0.32.0 (2026-12-28, Dev only, not promoted)
+
+- Approval must bind an approve option (clear-yes label) or a
+  clear-yes prompt; a tapped rejection or "no" no longer
+  records as acceptance. Picker taps are witnessed by the
+  PostToolUse hook; one witness hash+ts is consumed once.
+- Validator version is 0.32.0: receipts written by 0.30.0
+  must be re-made with present.py; prompt approvals without
+  the code-derived clear_yes binding block.
+- record selection/generation-depth/depth-disclosure/
+  depth-permission added; export --judge added (read-only,
+  NOT DELIVERY).
+
 ## logo-maker 0.31.0 (2026-12-28)
 
 - run.py export added; hand-assembled delivery bundles are

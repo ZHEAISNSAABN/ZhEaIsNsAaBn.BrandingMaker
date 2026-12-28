@@ -4,11 +4,11 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:11de009c769bd4173ab251176302811e75f419326ee83232538dbed37633cfaa
+- hash: sha256:87dd307773b3cce7138d12b673328dc3d147f010025d4c4cf9c79129bed2530d
   rule_id: BH1
   file: hooks/hooks.json
-  reason: 'BH1 accepted: both hooks start only the bundled run_hook.sh; it records that the skill was loaded, witnesses user prompts hash-only during a run, and can deny a tool call or ask the user, never approve one'
-- hash: sha256:0f86e8956a8dbe02fd0246e9669bcd93cfc083fa2c0cc1a5609e8ef11252e39f
+  reason: 'BH1 accepted: all hooks start only the bundled run_hook.sh; it records that the skill was loaded, witnesses user prompts and picker taps hash-only during a run, and can deny a tool call or ask the user, never approve one'
+- hash: sha256:686b8f81807aecf7d3d0cd97906537ac8537dcfee9daed9449511676eee602b6
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts'

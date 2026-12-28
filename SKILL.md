@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.12
+version: 0.1.13
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
@@ -41,6 +41,6 @@ Validator boundaries hold: only a validator-bound pass counts, sketches never be
 
 Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
 
-Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
 
 Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.

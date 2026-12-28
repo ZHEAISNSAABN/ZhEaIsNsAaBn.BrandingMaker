@@ -668,6 +668,254 @@ class DevReviewHookTest(unittest.TestCase):
 
 
 
+class BlockerFixTest(unittest.TestCase):
+    """Dev blockers: tap witness, approval binding, record kinds,
+    judge export."""
+
+    def _provisional_run(self, tmp):
+        caps = dict(ALL, image=False)
+        run_tool.start(tmp, caps)
+        events = fixture.full_events()[:3]
+        fixture.find(events, "preflight")["capabilities"][
+            "ai_hero"] = False
+        write_ledger(tmp, fixture.restamp(events))
+        code = run_tool.main([
+            "record", "picker", "--dir", tmp,
+            "--decision", "provisional-acceptance",
+            "--title", "Proceed provisional?",
+            "--status-line", "provisional: no image tool",
+            "--presentation", "host_picker",
+            "--option", "Proceed provisional|concept only|recommended",
+            "--option", "Stop|wait for image tool|"])
+        self.assertEqual(code, 0)
+
+    def _tap(self, tmp, label):
+        return hook._guarded_decide({
+            "hook_event_name": "PostToolUse",
+            "tool_name": "AskUserQuestion",
+            "session_id": "s1", "cwd": tmp,
+            "tool_input": {"questions": [{
+                "question": "Proceed provisional?",
+                "options": [{"label": "Proceed provisional"},
+                            {"label": "Stop"}]}]},
+            "tool_response": {"answers": {
+                "Proceed provisional?": label}}})
+
+    def _rows(self, tmp):
+        return [json.loads(line) for line in
+                (pathlib.Path(tmp) / "run.jsonl")
+                .read_text(encoding="utf-8").splitlines()]
+
+    def test_picker_tap_witnesses_taps_only_acceptance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._provisional_run(tmp)
+            out = self._tap(tmp, "Proceed provisional")
+            self.assertEqual(out["decision"], "allow", out)
+            witness = (pathlib.Path(tmp) / ".branding-run"
+                       / "user-prompts.jsonl").read_text(
+                           encoding="utf-8")
+            self.assertNotIn("Proceed provisional", witness)
+            entries = [json.loads(line)
+                       for line in witness.splitlines()]
+            self.assertEqual(entries[-1]["source"], "picker_tap")
+            code = run_tool.main([
+                "record", "provisional-acceptance",
+                "--dir", tmp, "--by", "Hassan",
+                "--approval-text", "Proceed provisional"])
+            self.assertEqual(code, 0)
+            acceptance = self._rows(tmp)[-1]
+            self.assertEqual(acceptance["approval"]["source"],
+                             "picker_tap")
+            config = pathlib.Path(hook.__file__).parents[2] / "hooks"
+            rules = json.loads((config / "hooks.json").read_text(
+                encoding="utf-8"))["hooks"]
+            self.assertIn("PostToolUse", rules)
+            self.assertIn("AskUserQuestion",
+                          rules["PostToolUse"][0]["matcher"])
+
+    def test_rejection_never_counts_as_approval(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._provisional_run(tmp)
+            self._tap(tmp, "Stop")
+            before = (pathlib.Path(tmp) / "run.jsonl").read_bytes()
+            code = run_tool.main([
+                "record", "provisional-acceptance",
+                "--dir", tmp, "--by", "Hassan",
+                "--approval-text", "Stop"])
+            self.assertEqual(code, 1)
+            self.assertEqual(
+                (pathlib.Path(tmp) / "run.jsonl").read_bytes(), before)
+            hook._guarded_decide({
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "s1", "cwd": tmp,
+                "prompt": "No, do not proceed"})
+            code = run_tool.main([
+                "record", "provisional-acceptance",
+                "--dir", tmp, "--by", "Hassan",
+                "--approval-text", "No, do not proceed"])
+            self.assertEqual(code, 1)
+            self.assertEqual(
+                (pathlib.Path(tmp) / "run.jsonl").read_bytes(), before)
+
+    def test_same_yes_consumed_once_by_hash_and_ts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._provisional_run(tmp)
+            brief = pathlib.Path(tmp) / "out" / "brief.md"
+            brief.parent.mkdir(parents=True, exist_ok=True)
+            brief.write_text("brief", encoding="utf-8")
+
+            def prompt_yes():
+                hook._guarded_decide({
+                    "hook_event_name": "UserPromptSubmit",
+                    "session_id": "s1", "cwd": tmp,
+                    "prompt": "Yes, go ahead"})
+
+            prompt_yes()
+            self.assertEqual(run_tool.main([
+                "record", "provisional-acceptance", "--dir", tmp,
+                "--by", "Hassan",
+                "--approval-text", "Yes, go ahead"]), 0)
+            self.assertEqual(run_tool.main([
+                "record", "picker", "--dir", tmp,
+                "--decision", "brief-signoff",
+                "--title", "Sign off brief?",
+                "--status-line", "provisional: no image tool",
+                "--option", "Approve brief|draw next|recommended",
+                "--option", "Stop|revise brief|"]), 0)
+            # The first yes is consumed: same text, no new witness.
+            self.assertEqual(run_tool.main([
+                "record", "brief-signoff", "--dir", tmp,
+                "--by", "Hassan",
+                "--approval-text", "Yes, go ahead"]), 1)
+            # A fresh yes at a new timestamp is a new witness.
+            prompt_yes()
+            self.assertEqual(run_tool.main([
+                "record", "brief-signoff", "--dir", tmp,
+                "--by", "Hassan",
+                "--approval-text", "Yes, go ahead"]), 0)
+
+    def test_record_selection_and_depth_kinds(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, ALL)
+            events = fixture.full_events()
+            keep = [fixture.find(events, "preflight"),
+                    fixture.find(events, "visual_pick_sheet",
+                                 decision="select-finalist")]
+            write_ledger(tmp, fixture.restamp(keep))
+            self.assertEqual(run_tool.main([
+                "record", "picker", "--dir", tmp,
+                "--decision", "select-finalist",
+                "--title", "Pick finalist",
+                "--status-line", "full run",
+                "--image-fallback-reason", "sheet shown in chat",
+                "--option", "A - ribbon|clear small|recommended",
+                "--option", "B - arc|softer|"]), 0)
+            hook._guarded_decide({
+                "hook_event_name": "PostToolUse",
+                "tool_name": "AskUserQuestion",
+                "session_id": "s1", "cwd": tmp,
+                "tool_input": {"questions": [{
+                    "question": "Pick finalist",
+                    "options": [{"label": "A - ribbon"},
+                                {"label": "B - arc"}]}]},
+                "tool_response": {"answers": {
+                    "Pick finalist": "B - arc"}}})
+            # Approval binds the tapped option: A was not tapped.
+            self.assertEqual(run_tool.main([
+                "record", "selection", "--dir", tmp,
+                "--by", "Hassan", "--candidate", "A",
+                "--approval-text", "A - ribbon"]), 1)
+            self.assertEqual(run_tool.main([
+                "record", "selection", "--dir", tmp,
+                "--by", "Hassan", "--candidate", "B",
+                "--approval-text", "B - arc"]), 0)
+            selection = self._rows(tmp)[-1]
+            self.assertEqual(selection["kind"], "selection")
+            self.assertEqual(selection["candidate"], "B")
+            self.assertEqual(selection["selected_by"], "Hassan")
+            self.assertEqual(selection["approval"]["source"],
+                             "picker_tap")
+            # Depth kinds: ladder, disclosure, permission.
+            self.assertEqual(run_tool.main([
+                "record", "generation-depth", "--dir", tmp,
+                "--depth", "5", "--idea-quality", "weak"]), 1)
+            self.assertEqual(run_tool.main([
+                "record", "generation-depth", "--dir", tmp,
+                "--depth", "4", "--idea-quality", "weak"]), 0)
+            self.assertEqual(run_tool.main([
+                "record", "generation-depth", "--dir", tmp,
+                "--depth", "8", "--idea-quality", "none_good"]), 0)
+            self.assertEqual(run_tool.main([
+                "record", "depth-disclosure", "--dir", tmp,
+                "--by", "Hassan"]), 0)
+            self.assertEqual(run_tool.main([
+                "record", "picker", "--dir", tmp,
+                "--decision", "beyond-depth-8",
+                "--title", "Go beyond depth 8?",
+                "--status-line", "no good ideas at depth 8",
+                "--option", "Approve deeper|more search|recommended",
+                "--option", "Stop|pick from depth 8|"]), 0)
+            hook._guarded_decide({
+                "hook_event_name": "UserPromptSubmit",
+                "session_id": "s1", "cwd": tmp,
+                "prompt": "Yes, go deeper"})
+            self.assertEqual(run_tool.main([
+                "record", "depth-permission", "--dir", tmp,
+                "--by", "Hassan",
+                "--approval-text", "Yes, go deeper"]), 0)
+            permission = self._rows(tmp)[-1]
+            self.assertEqual(permission["kind"], "depth_permission")
+            self.assertEqual(permission["scope_tokens"],
+                             ["beyond_depth_8"])
+            self.assertEqual(run_tool.main([
+                "record", "generation-depth", "--dir", tmp,
+                "--depth", "12", "--idea-quality", "good"]), 0)
+
+    def test_export_judge_any_stage_mode_read_only(self):
+        for stage in ("brief", "research", "rooms", "judges",
+                      "logo-brief", "logo-drawing", "logo-checks",
+                      "logo-pick", "deliver", "done"):
+            with tempfile.TemporaryDirectory() as tmp:
+                run_tool.start(tmp, dict(ALL, image=False))
+                state_path = (pathlib.Path(tmp) / ".branding-run"
+                              / "state.json")
+                state = json.loads(state_path.read_text(
+                    encoding="utf-8"))
+                state["stage"] = stage
+                state_path.write_text(json.dumps(state),
+                                      encoding="utf-8")
+                before_state = state_path.read_bytes()
+                before_ledger = (pathlib.Path(tmp) / "run.jsonl"
+                                 ).read_bytes()
+                manifest_path, problems = run_tool.export(
+                    str(state_path), judge=True)
+                self.assertEqual(problems, [], (stage, problems))
+                manifest = json.loads(pathlib.Path(manifest_path)
+                                      .read_text(encoding="utf-8"))
+                self.assertTrue(manifest["judge"])
+                self.assertFalse(manifest["delivery"])
+                self.assertTrue(manifest["problems"], stage)
+                dest = pathlib.Path(manifest_path).parent
+                self.assertIn("NOT DELIVERY",
+                              (dest / "NOT-DELIVERY.txt").read_text(
+                                  encoding="utf-8"))
+                self.assertEqual(state_path.read_bytes(), before_state)
+                self.assertEqual(
+                    (pathlib.Path(tmp) / "run.jsonl").read_bytes(),
+                    before_ledger)
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, {}, mode="sketch")
+            state_path = str(pathlib.Path(tmp) / ".branding-run"
+                             / "state.json")
+            manifest_path, problems = run_tool.export(
+                state_path, judge=True)
+            self.assertEqual(problems, [], problems)
+            manifest = json.loads(pathlib.Path(manifest_path)
+                                  .read_text(encoding="utf-8"))
+            self.assertEqual(manifest["mode"], "sketch")
+            self.assertTrue(manifest["problems"])
+
+
 class ExportTest(unittest.TestCase):
     """run.py export: code-owned copy, manifest, refusals."""
 

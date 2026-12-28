@@ -22,6 +22,17 @@
         "matcher": "^(.*:)?branding-maker$"
       }
     ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(AskUserQuestion|ask_user.*|decision_picker)$"
+      }
+    ],
     "UserPromptSubmit": [
       {
         "hooks": [
