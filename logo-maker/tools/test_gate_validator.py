@@ -44,7 +44,7 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.3.6 round_log format: type query/page/
+# Real SearchUnsearchable 2.3.9 round_log format: type query/page/
 # event, kind is a subfield, every event seq/at/depth and the one
 # generated invocation_id for the whole log, queries carry
 # results + executed_at execution evidence, timestamps sequential
@@ -73,9 +73,9 @@ def round_log_entries():
         return entry
 
     add({"type": "event", "kind": "attestation",
-         "skill_version": "2.3.6", "expected_version": "2.3.6",
+         "skill_version": "2.3.9", "expected_version": "2.3.9",
          "audience": "ai_consumer", "enforcement": "hook",
-         "message": "loaded 2.3.6"})
+         "message": "loaded 2.3.9"})
     add({"type": "event", "kind": "sections_read",
          "sections": ["trigger_modes", "presentation_contract",
                       "phase_0", "phase_1", "phase_2", "phase_3",
@@ -92,7 +92,8 @@ def round_log_entries():
              "kind": "chart" if i % 2 else "text", "words": 3,
              "category": "letterform" if i % 2 else "emblem",
              "results": 9, "executed_at": at,
-             "intake_gate": "passed"})
+             "intake_gate": "passed",
+             "source": "hook_recorder", "sig": "sig-fixture"})
     for i in range(9):
         add({"type": "page", "url": f"https://example.invalid/{i}",
              "status": "opened", "method": "extract_page"})
@@ -144,7 +145,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.24.0",
+    "decision": "select-finalist", "validator_version": "0.25.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -160,7 +161,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.24.0",
+    "decision": "select-finalist", "validator_version": "0.25.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -1638,7 +1639,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.24.0",
+                "validator_version": "0.25.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1688,7 +1689,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.24.0",
+                "validator_version": "0.25.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -1731,6 +1732,8 @@ class GateValidatorTest(unittest.TestCase):
                 pass
             if e["type"] == "page" and e.get("status") == "opened":
                 e["method"] = "host_fetch"
+                e["source"] = "hook_recorder"
+                e["sig"] = "sig-fixture"
             if e.get("kind") == "human_summary":
                 e["conclusions_status"] = "verified"
                 e["message"] = "Logo types mapped."
@@ -1747,6 +1750,8 @@ class GateValidatorTest(unittest.TestCase):
             if entry["type"] == "page" \
                     and entry.get("status") == "opened":
                 entry["method"] = "host_fetch"
+                entry["source"] = "hook_recorder"
+                entry["sig"] = "sig-fixture"
         problems = self._with_round_log(
             "round-log-hostfetch-noscript.jsonl", entries)
         self.assertFalse(any("missing_scripts" in p
@@ -1777,6 +1782,224 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "search_diagnostic")["round_log"] = \
             round_log_artifact("round-log-alias.jsonl", entries)
         self.assertEqual(validate(rechain(events)), [])
+
+    # --- v0.25 SearchUnsearchable 2.3.9 adoption ---
+    def test_unsigned_hook_query_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e.pop("sig", None)
+                    break
+        problems = self._round_log_variant(mutate, "rl-unsigned.jsonl")
+        self.assertTrue(any("hook_evidence_source" in p
+                            for p in problems), problems)
+
+    def test_typed_duplicate_in_hook_mode_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e["source"] = "typed"
+                    break
+        problems = self._round_log_variant(mutate, "rl-typed.jsonl")
+        self.assertTrue(any("hook_evidence_source" in p
+                            for p in problems), problems)
+
+    def test_stale_236_below_239_floor_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "attestation":
+                    e["skill_version"] = "2.3.6"
+                    e["expected_version"] = "2.3.6"
+        problems = self._round_log_variant(mutate, "rl-stale239.jsonl")
+        self.assertTrue(any("stale below" in p and "2.3.9" in p
+                            for p in problems), problems)
+
+    def test_browser_load_supported_ceiling_no_extract_script(self):
+        entries = [e for e in round_log_entries()
+                   if e.get("script") != "extract_page"]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+            if entry["type"] == "page" \
+                    and entry.get("status") == "opened":
+                entry["method"] = "browser_load"
+                entry["source"] = "hook_recorder"
+                entry["sig"] = "sig-fixture"
+        problems = self._with_round_log(
+            "round-log-browserload.jsonl", entries)
+        self.assertFalse(any("missing_scripts" in p
+                             or "page_method" in p
+                             for p in problems), problems)
+
+    def test_vocabulary_orbit_needs_no_phonetic_script(self):
+        def mutate(entries):
+            entries.append({
+                "type": "event", "kind": "vocabulary_orbit",
+                "message": "vocabulary orbit synonyms tried"})
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+                entry.setdefault("invocation_id", "inv-rl-round-1")
+                entry.setdefault("at", entries[-2]["at"])
+                entry.setdefault("depth", 1)
+        problems = self._round_log_variant(mutate, "rl-vocab.jsonl")
+        self.assertFalse(any("phonetic_orbit" in p
+                             for p in problems), problems)
+
+    def test_branch_log_parent_ref_without_parent_events_blocks(self):
+        def mutate(entries):
+            entries[:] = [e for e in entries
+                          if e.get("kind") not in
+                          ("attestation", "sections_read")]
+            for index, entry in enumerate(entries, start=1):
+                entry["seq"] = index
+                entry["parent_log"] = "parent.jsonl"
+        problems = self._round_log_variant(mutate, "rl-branch.jsonl")
+        self.assertTrue(any("parent_log_problems" in p
+                            for p in problems), problems)
+
+    def test_depth_above_four_without_override_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e["depth"] = 5
+                    break
+        problems = self._round_log_variant(mutate, "rl-depth5.jsonl")
+        self.assertTrue(any("depth_override" in p
+                            for p in problems), problems)
+
+    # --- Claude review fixes on PR #103 (distinct evidence) ---
+    def _depth8_entries(self, same_url=False, same_relation=False):
+        entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for i, query in enumerate(queries[:8]):
+            query["category"] = f"category {i}"
+            query["depth"] = i + 1
+        pages = [e for e in entries if e["type"] == "page"
+                 and e.get("status") == "opened"]
+        if same_url:
+            for page in pages:
+                page["url"] = "https://example.invalid/same"
+        last_at = entries[-1]["at"]
+        extra = [{"type": "event", "kind": "depth_override",
+                  "message": "depth 8 approved"}]
+        extra += [{"type": "event", "kind": "relation",
+                   "message": ("same relation" if same_relation
+                               else f"relation {i}")}
+                  for i in range(6)]
+        for entry in extra:
+            entry["invocation_id"] = "inv-rl-round-1"
+            entry["at"] = last_at
+            entry["depth"] = 8
+            entries.append(entry)
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        return entries
+
+    def test_same_url_opened_repeatedly_blocks_depth8(self):
+        problems = self._with_round_log(
+            "rl-depth8-same-url.jsonl",
+            self._depth8_entries(same_url=True))
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_same_relation_repeated_blocks_depth8(self):
+        problems = self._with_round_log(
+            "rl-depth8-same-relation.jsonl",
+            self._depth8_entries(same_relation=True))
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_name_orbit_without_phonetic_script_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "query":
+                    e["category"] = "name orbit"
+                    break
+        problems = self._round_log_variant(mutate, "rl-nameorbit.jsonl")
+        self.assertTrue(any("phonetic_orbit" in p
+                            for p in problems), problems)
+
+    def test_unsigned_blocked_host_page_passes_hook_mode(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "page" \
+                        and e.get("status") == "blocked":
+                    e["method"] = "host_fetch"
+                    e.pop("source", None)
+                    e.pop("sig", None)
+        problems = self._round_log_variant(
+            mutate, "rl-blocked-hostfetch.jsonl")
+        self.assertFalse(any("hook_evidence_source" in p
+                             for p in problems), problems)
+
+    def test_unsigned_opened_host_page_blocks_hook_mode(self):
+        def mutate(entries):
+            for e in entries:
+                if e["type"] == "page" \
+                        and e.get("status") == "opened":
+                    e["method"] = "host_fetch"
+                    e.pop("source", None)
+                    e.pop("sig", None)
+                    break
+        problems = self._round_log_variant(
+            mutate, "rl-opened-hostfetch-unsigned.jsonl")
+        self.assertTrue(any("hook_evidence_source" in p
+                            for p in problems), problems)
+
+    def test_fake_parent_log_blocks_depth8(self):
+        entries = self._depth8_entries()
+        for e in entries:
+            if e["type"] == "query":
+                e["depth"] = 1
+        entries[0]["parent_log"] = "does-not-exist.jsonl"
+        problems = self._with_round_log(
+            "rl-depth8-fake-parent.jsonl", entries)
+        self.assertTrue(any("parent_log_problems" in p
+                            and "not found" in p
+                            for p in problems), problems)
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_real_parent_layers_union_with_branch(self):
+        parent = [dict(e) for e in round_log_entries()
+                  if e["type"] == "query"][:2]
+        for i, e in enumerate(parent):
+            e["depth"] = i + 1
+            e["seq"] = i + 1
+        round_log_artifact("parent-real.jsonl", parent)
+        entries = round_log_entries()
+        queries = [e for e in entries if e["type"] == "query"]
+        for i, query in enumerate(queries[:4]):
+            query["category"] = f"category {i}"
+            query["depth"] = 3 + i // 2
+        last_at = entries[-1]["at"]
+        for i in range(2):
+            entries.append({
+                "type": "event", "kind": "relation",
+                "message": f"relation {i}",
+                "invocation_id": "inv-rl-round-1",
+                "at": last_at, "depth": 4})
+        entries[0]["parent_log"] = "parent-real.jsonl"
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log(
+            "rl-branch-real-parent.jsonl", entries)
+        self.assertFalse(any("computed depth" in p
+                             or "depth layers" in p
+                             or "parent_log_problems" in p
+                             for p in problems), problems)
+
+    def test_receipt_from_validator_024_blocks_as_stale(self):
+        events = full_events()
+        receipt = find(events, "present_receipt")
+        body = json.loads(open(receipt["artifact"]["path"]).read())
+        body["validator_version"] = "0.24.0"
+        receipt["artifact"] = write_artifact(
+            "present-receipt-024.json", body)
+        problems = validate(rechain(events))
+        self.assertTrue(any("validator_version" in p
+                            or "validator 0.25.0" in p
+                            for p in problems), problems)
+
 
 if __name__ == "__main__":
     unittest.main()
