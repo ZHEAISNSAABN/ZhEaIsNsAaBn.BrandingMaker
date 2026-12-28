@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.31.0
+version: 0.32.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.31)
+## Consumer entrypoint (read first, v0.32)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags; omit --ledger and start creates
@@ -192,19 +192,27 @@ permissions: [network, file_read, file_write]
     with no ledger recorded recovers at submit: run.py
     creates and records run.jsonl, then the validator blocks
     on the missing evidence itself, not on a dead end.
-14. Witnessed approval (v0.30): Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
-    Record pickers/acceptances with `tools/run.py record
-    picker|brief-signoff|provisional-acceptance` (code derives
-    seq/ts/hash/scope/artifact hash); --approval-text must match
-    an unconsumed UserPromptSubmit witness when hooks are
-    claimed, else the run stays provisional and kit blocked.
+14. Witnessed approval (v0.32): Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+    Record with `tools/run.py record picker|brief-signoff|
+    provisional-acceptance|selection|generation-depth|
+    depth-disclosure|depth-permission` (code derives
+    seq/ts/hash/scope/artifact hash). Label the approve option
+    with a clear yes ('Approve ...', 'Proceed ...'):
+    --approval-text is the tapped option label or the user's
+    exact clear-yes words, and must match an unconsumed
+    picker-tap (PostToolUse) or user-prompt witness when hooks
+    are claimed, else the run stays provisional and kit
+    blocked. A tapped rejection or a 'no' never counts.
     --evidence-hash validates before printing a binding.
 15. Export (v0.31): Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
     `tools/run.py export [--out DIR]` writes
     export/<run>-<timestamp>/ with neutral names, ledger,
     receipt, redacted state, and export-manifest.json hashes.
     Concept exports the labelled report bundle, never a kit;
-    sketch never exports.
+    sketch never exports for delivery. `export --judge` is the
+    read-only evidence bundle at any stage/mode: copies what
+    exists, lists missing/changed artefacts in the manifest,
+    NOT DELIVERY.
 16. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
@@ -400,3 +408,12 @@ re-made with present.py. See SPEC v0.30.
 v0.31: export - Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
 Validator version stays 0.30.0, receipts remain valid.
 See SPEC v0.31.
+
+v0.32: Dev blockers - Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+PostToolUse AskUserQuestion tap witness (hash only), record
+selection/generation-depth/depth-disclosure/depth-permission,
+approve-option/clear-yes binding, one witness hash+ts consumed
+once, export --judge any stage/mode read-only NOT DELIVERY.
+Validator version is 0.32.0: receipts written by 0.30.0 must
+be re-made with present.py. Package version 0.1.13 on Dev;
+not promoted. See SPEC v0.32.

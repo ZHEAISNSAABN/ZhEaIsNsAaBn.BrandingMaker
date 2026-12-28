@@ -44,6 +44,13 @@ Approvals are witnessed, not typed: record writes picker and
 acceptance events, a typed approval matches a hook-witnessed
 user prompt or the run stays provisional, and kit files live
 only in out/kit at full deliver.
+
+v0.32: picker taps witnessed. PostToolUse on AskUserQuestion
+records a hash-only witness of the tapped option label, so a
+taps-only run can approve without a typed prompt. Approvals
+are witnessed, not typed: a picker tap or a clear-yes prompt
+witnesses approval once, a rejection never counts, and
+export --judge is read-only evidence, never delivery.
 """
 import datetime
 import hashlib
@@ -618,32 +625,125 @@ def _append_witness(run_dir, entry):
         handle.write(json.dumps(entry, sort_keys=True) + "\n")
 
 
-def _record_user_prompt(payload):
-    """Hash-only witness of a real user prompt; never raw text."""
+def _witness_context(payload):
+    """(marker, run_dir) for an active run, else (None, "")."""
     cwd = str(payload.get("cwd") or os.getcwd())
     marker_path = find_marker(cwd)
     if marker_path is None:
-        return _allow("no active run; prompt not witnessed")
+        return None, ""
     marker = _load_marker(payload)
     if not marker or marker.get("stage") in FINISHED:
-        return _allow("run finished; prompt not witnessed")
+        return None, ""
     run_dir = os.path.join(
         os.path.dirname(os.path.dirname(
             os.path.abspath(marker_path))), ".branding-run")
     os.makedirs(run_dir, exist_ok=True)
-    entry = {
+    return marker, run_dir
+
+
+def _witness_entry(payload, marker, run_dir, source, text):
+    return {
         "ts": datetime.datetime.now(
             datetime.timezone.utc).isoformat(),
         "run_id": marker.get("run_id", ""),
         "session_id_sha256": hashlib.sha256(
             str(payload.get("session_id") or "").encode()
         ).hexdigest(),
+        "source": source,
         "prompt_sha256": _prompt_digest(
-            _prompt_secret(run_dir), payload.get("prompt")),
+            _prompt_secret(run_dir), text),
         "stage": marker.get("stage", ""),
     }
-    _append_witness(run_dir, entry)
+
+
+def _record_user_prompt(payload):
+    """Hash-only witness of a real user prompt; never raw text."""
+    marker, run_dir = _witness_context(payload)
+    if marker is None:
+        return _allow("no active run; prompt not witnessed")
+    _append_witness(run_dir, _witness_entry(
+        payload, marker, run_dir, "user_prompt_submit",
+        payload.get("prompt")))
     return _allow("prompt witnessed (hash only)")
+
+
+def _picker_questions(payload):
+    tool_input = payload.get("tool_input") or {}
+    questions = tool_input.get("questions") \
+        if isinstance(tool_input, dict) else None
+    return [q for q in questions if isinstance(q, dict)] \
+        if isinstance(questions, list) else []
+
+
+def _offered_labels(payload):
+    labels = []
+    for question in _picker_questions(payload):
+        for option in question.get("options") or []:
+            if isinstance(option, dict) and option.get("label"):
+                labels.append(str(option["label"]))
+            elif isinstance(option, str):
+                labels.append(option)
+    return labels
+
+
+def _answer_texts(value):
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [text for item in value
+                for text in _answer_texts(item)]
+    if isinstance(value, dict):
+        texts = []
+        for key in ("answers", "answer", "selected", "choice",
+                    "label"):
+            if key in value:
+                texts += _answer_texts(value[key])
+        return texts
+    return []
+
+
+def _tapped_labels(payload):
+    """Selected option labels from a picker tool response.
+
+    Only labels the picker actually offered count; free text in
+    a response is not a tap.
+    """
+    response = payload.get("tool_response")
+    if isinstance(response, str):
+        try:
+            response = json.loads(response)
+        except ValueError:
+            response = {"answer": response}
+    answers = []
+    if isinstance(response, dict) \
+            and isinstance(response.get("answers"), dict):
+        for value in response["answers"].values():
+            answers += _answer_texts(value)
+    else:
+        answers = _answer_texts(response)
+    offered = _offered_labels(payload)
+    tapped = []
+    for answer in answers:
+        for label in offered:
+            if answer.strip() == label.strip() \
+                    and label not in tapped:
+                tapped.append(label)
+    return tapped
+
+
+def _record_picker_tap(payload):
+    """Hash-only witness of a tapped picker option; no raw label."""
+    marker, run_dir = _witness_context(payload)
+    if marker is None:
+        return _allow("no active run; tap not witnessed")
+    tapped = _tapped_labels(payload)
+    for label in tapped:
+        entry = _witness_entry(payload, marker, run_dir,
+                               "picker_tap", label)
+        entry["tool"] = str(payload.get("tool_name") or "")
+        _append_witness(run_dir, entry)
+    return _allow("picker tap witnessed (hash only)"
+                  if tapped else "no offered label tapped")
 
 
 def _guarded_decide(payload):
@@ -657,6 +757,12 @@ def _guarded_decide(payload):
                 return _record_user_prompt(payload)
             except Exception:  # noqa: BLE001 - never block user
                 return _allow("prompt witness failed")
+        if payload.get("hook_event_name") == "PostToolUse":
+            # The tap already happened; witness it, never block.
+            try:
+                return _record_picker_tap(payload)
+            except Exception:  # noqa: BLE001 - never block user
+                return _allow("picker tap witness failed")
         if _loads_skill(payload):
             _arm(payload)
             return _allow("armed for this session")

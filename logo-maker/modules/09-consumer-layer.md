@@ -571,3 +571,20 @@ Export is code-owned: run.py export copies artefacts from disk with a hash manif
   prints the manifest path and its sha256.
 - Bundle: neutral artefact names plus ledger.jsonl,
   receipt.json, redacted state.json, export-manifest.json.
+
+## v0.32 tap-witness / record / judge shapes
+
+Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+
+- Tap: presenting the host picker is witnessed by the
+  PostToolUse hook; record acceptance/selection with
+  --approval-text "<exact tapped option label>".
+- Selection: `run.py record selection --by <Approver>
+  --candidate A --approval-text "A - ribbon"`.
+- Depth: `run.py record generation-depth --depth 4
+  --idea-quality weak`, then depth 8, `depth-disclosure
+  --by <Approver>`, picker beyond-depth-8,
+  `depth-permission --by <Approver> --approval-text
+  "<clear yes or tapped approve label>"`.
+- Judge: `run.py export --judge` any stage/mode, read-only,
+  NOT DELIVERY, problems listed in the manifest.
