@@ -1,6 +1,8 @@
 """Tests for kit generator. Run: python3 -m unittest test_kit -v"""
 
 import json
+import pathlib
+import tempfile
 import unittest
 
 from kit import (
@@ -8,6 +10,7 @@ from kit import (
     file_inventory,
     generate_kit,
     guidelines_skeleton,
+    missing_files,
     provenance_ledger_template,
 )
 
@@ -39,10 +42,21 @@ class KitTests(unittest.TestCase):
 
     def test_tokens_dtcg_shape(self):
         tokens = design_tokens(PALETTE, TYPE)
-        self.assertEqual(
-            tokens["color"]["primary"], {"$value": "#B45309", "$type": "color"}
-        )
-        self.assertEqual(tokens["font"]["display"]["$type"], "typography")
+        primary = tokens["color"]["primary"]
+        self.assertEqual(primary["$type"], "color")
+        self.assertEqual(primary["$value"], {
+            "colorSpace": "srgb", "components": [0.7059, 0.3255, 0.0353],
+            "hex": "#b45309"})
+        display = tokens["font"]["display"]
+        self.assertEqual(display["family"]["$type"], "fontFamily")
+        self.assertEqual(display["weight"]["$value"], 700)
+
+    def test_missing_files_named(self):
+        rows = file_inventory(MANIFEST)
+        with tempfile.TemporaryDirectory() as tmp:
+            (pathlib.Path(tmp) / rows[0]["file"]).write_text("<svg/>")
+            missing = missing_files(rows, tmp)
+        self.assertEqual(missing, [r["file"] for r in rows[1:]])
 
     def test_bad_hex_rejected(self):
         with self.assertRaises(ValueError):
@@ -71,7 +85,7 @@ class KitTests(unittest.TestCase):
     def test_generate_kit_bundle(self):
         kit = generate_kit("Horus Constructors", MANIFEST, PALETTE, TYPE)
         self.assertEqual(
-            json.loads(kit["tokens.json"])["color"]["ink"]["$value"], "#111827"
+            json.loads(kit["tokens.json"])["color"]["ink"]["$value"]["hex"], "#111827"
         )
         self.assertTrue(kit["inventory"])
 

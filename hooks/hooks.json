@@ -4,11 +4,11 @@
       {
         "hooks": [
           {
-            "command": "python3 ${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/enforcement_hook.py",
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\"",
             "type": "command"
           }
         ],
-        "matcher": "AskUserQuestion|ask_user|decision_picker|SendUserFile|send_user_file|present|deliver|package|export|publish|Write|Edit"
+        "matcher": "^(AskUserQuestion|ask_user.*|decision_picker|SendUserFile|send_user_file|Artifact|present.*|deliver.*|package.*|export.*|publish.*|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__.*)$"
       }
     ]
   }

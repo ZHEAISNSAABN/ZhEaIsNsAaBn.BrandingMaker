@@ -1,6 +1,8 @@
 """run.py state machine + hook stage-from-state tests (v0.23)."""
 import json
 import pathlib
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -97,13 +99,73 @@ class HookStateTest(unittest.TestCase):
             self.assertEqual(result["decision"], "allow",
                              result["reason"])
 
-    def test_picker_during_rooms_denied(self):
+    def _events_through(self, gate, drop=()):
+        """The honest ledger cut right after one gate's validator run."""
+        events = [e for e in fixture.full_events()
+                  if e["kind"] not in drop]
+        end = next(i for i, e in enumerate(events)
+                   if e["kind"] == "validator_run"
+                   and e["through"] == gate)
+        return fixture.restamp(events[:end + 1])
+
+    def test_picker_during_research_denied(self):
         with tempfile.TemporaryDirectory() as tmp:
             result = hook.decide(
                 {"tool_name": "AskUserQuestion", "tool_input": {}},
-                self._state(tmp, "rooms"))
+                self._state(tmp, "research"))
             self.assertEqual(result["decision"], "deny")
-            self.assertIn("rooms", result["reason"])
+            self.assertIn("research", result["reason"])
+
+    def test_direction_picker_possible_before_g4(self):
+        call = {"tool_name": "AskUserQuestion", "tool_input": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = self._state(tmp, "rooms")
+            write_ledger(tmp, self._events_through("G3"))
+            result = hook.decide(call, marker)
+            self.assertEqual(result["decision"], "allow",
+                             result["reason"])
+            write_ledger(tmp, self._events_through("G2"))
+            self.assertEqual(hook.decide(call, marker)["decision"],
+                             "deny")
+
+    def test_acceptance_picker_not_blocked_by_itself(self):
+        events = fixture.full_events()[:3]
+        fixture.find(events, "preflight")["capabilities"][
+            "ai_hero"] = False
+        call = {"tool_name": "AskUserQuestion", "tool_input": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = self._state(tmp, "brief")
+            write_ledger(tmp, fixture.restamp(events))
+            result = hook.decide(call, marker)
+            self.assertEqual(result["decision"], "allow",
+                             result["reason"])
+            started = [*events, {"kind": "generation"}]
+            write_ledger(tmp, fixture.restamp(started))
+            self.assertEqual(hook.decide(call, marker)["decision"],
+                             "deny")
+
+    def test_concept_report_allowed_kit_file_denied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = self._state(tmp, "deliver", mode="concept")
+            write_ledger(tmp, self._events_through("G2"))
+            for name, expected in (("out/report.md", "allow"),
+                                   ("out/brand-kit.pdf", "deny"),
+                                   ("out/logos.zip", "deny")):
+                result = hook.decide(
+                    {"tool_name": "SendUserFile",
+                     "tool_input": {"files": [name]}}, marker)
+                self.assertEqual(result["decision"], expected, name)
+
+    def test_shell_on_run_state_denied(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = self._state(tmp, "brief")
+            for command, expected in (
+                    ("echo {} > .branding-run/state.json", "deny"),
+                    ("python3 tools/run.py submit", "allow")):
+                result = hook.decide(
+                    {"tool_name": "Bash",
+                     "tool_input": {"command": command}}, marker)
+                self.assertEqual(result["decision"], expected)
 
     def test_send_user_file_side_door_denied_before_pick(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -144,6 +206,68 @@ class HookStateTest(unittest.TestCase):
             deep.mkdir(parents=True)
             marker = hook._load_marker({"cwd": str(deep)})
             self.assertEqual(marker["stage"], "brief")
+
+
+class HookProcessTest(unittest.TestCase):
+    """The real command from hooks.json, fed the host's JSON."""
+
+    def _run(self, payload):
+        script = pathlib.Path(hook.__file__).with_name("run_hook.sh")
+        return subprocess.run(
+            [shutil.which("sh"), str(script)], check=True, text=True,
+            input=json.dumps(payload), capture_output=True).stdout
+
+    def test_silent_when_not_objecting(self):
+        # An "allow" here would skip the user's permission prompt.
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual("", self._run(
+                {"tool_name": "Write", "cwd": tmp,
+                 "tool_input": {"file_path": "a.txt"}}))
+
+    def test_denies_in_active_run(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, ALL, ledger="missing.jsonl")
+            out = json.loads(self._run(
+                {"tool_name": "SendUserFile", "cwd": tmp,
+                 "tool_input": {}}))["hookSpecificOutput"]
+            self.assertEqual(out["permissionDecision"], "deny")
+
+    def test_crash_in_active_run_denies(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            run_tool.start(tmp, ALL, ledger="missing.jsonl")
+            out = json.loads(self._run(
+                {"tool_name": "Write", "cwd": tmp,
+                 "tool_input": "not an object"}))
+            self.assertIn("hook failed", out["hookSpecificOutput"][
+                "permissionDecisionReason"])
+
+    def test_matcher_covers_mcp_and_shell(self):
+        config = pathlib.Path(hook.__file__).parents[2] / "hooks"
+        rules = json.loads((config / "hooks.json").read_text(
+            encoding="utf-8"))["hooks"]["PreToolUse"]
+        for tool in ("Bash", "Write", "SendUserFile",
+                     "mcp__files__publish_files"):
+            self.assertRegex(tool, rules[0]["matcher"])
+        self.assertNotRegex("Read", rules[0]["matcher"])
+
+
+class NamingValidatorTest(unittest.TestCase):
+    def test_naming_record_checked_at_judges(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            record = pathlib.Path(tmp) / "naming.json"
+            record.write_text("{}", encoding="utf-8")
+            state = {"stage": "judges", "root": tmp,
+                     "naming": "naming.json"}
+            problems = run_tool._naming_problems(state)
+            self.assertIn("naming: winner missing", problems)
+            self.assertEqual(run_tool._naming_problems(
+                dict(state, naming="")), [])
+
+    def test_report_says_when_naming_not_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state, _ = run_tool.start(tmp, ALL)
+            self.assertIn("Naming validator: not run",
+                          run_tool.report_text(state))
 
 
 if __name__ == "__main__":

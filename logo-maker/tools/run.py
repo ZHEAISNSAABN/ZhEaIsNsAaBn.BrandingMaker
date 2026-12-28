@@ -36,6 +36,9 @@ import uuid
 
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "gate_validator.py")
+NAMING_VALIDATOR = os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), "..", "..",
+    "brand-naming", "checkers", "run_validator.py")
 CARDS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "..", "cards")
 CAPABILITIES = ("search", "browser", "agents", "image", "human")
@@ -44,7 +47,7 @@ CAPABILITIES = ("search", "browser", "agents", "image", "human")
 STAGES = [
     ("brief", "G2", True, False, ["out/brief.md"]),
     ("research", "G3", False, False, ["out/research.md"]),
-    ("rooms", "G4", False, False, ["out/rooms/*.md"]),
+    ("rooms", "G4", True, False, ["out/rooms/*.md"]),
     ("judges", "G5", False, False, ["out/judges/*.md"]),
     ("logo-brief", "G3", True, False, ["out/logo-brief.md"]),
     ("logo-drawing", "G5", False, False, ["out/candidates/*"]),
@@ -106,7 +109,7 @@ def decide_mode(capabilities, requested="auto"):
 
 
 def start(directory, capabilities, ledger="", mode="auto",
-          test_hook=False):
+          test_hook=False, naming=""):
     """Create run state + markers. Returns (state, problems)."""
     chosen, missing = decide_mode(capabilities, mode)
     if chosen is None:
@@ -115,7 +118,7 @@ def start(directory, capabilities, ledger="", mode="auto",
                       + " (concept mode names them instead)"]
     root = os.path.abspath(directory)
     state = {
-        "version": "0.23.0",
+        "version": "0.25.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -123,6 +126,7 @@ def start(directory, capabilities, ledger="", mode="auto",
                          for name in CAPABILITIES},
         "missing_capabilities": missing,
         "ledger": ledger,
+        "naming": naming,
         "root": root,
         "created_at": _now(),
         "history": [{"stage": "brief", "event": "start",
@@ -196,6 +200,13 @@ def _required_problems(state):
     return problems
 
 
+def _run_bundled(script, *arguments):
+    """Run one of the two bundled validators."""
+    return subprocess.run(
+        [sys.executable, script, *arguments],
+        capture_output=True, text=True, check=False, shell=False)
+
+
 def _validator_problems(state):
     ledger = state.get("ledger") or ""
     if not ledger:
@@ -206,15 +217,30 @@ def _validator_problems(state):
     if not os.path.isfile(ledger):
         return ["ledger cannot be opened: " + ledger]
     gate = stage_row(state["stage"])[1]
-    command = [sys.executable, VALIDATOR]
-    if gate:
-        command += ["--through", gate]
-    command.append(ledger)
-    result = subprocess.run(command, capture_output=True,
-                            text=True, check=False, shell=False)
+    arguments = ["--through", gate] if gate else []
+    result = _run_bundled(VALIDATOR, *arguments, ledger)
     return [line[len("BLOCKED: "):]
             for line in result.stdout.splitlines()
             if line.startswith("BLOCKED: ")]
+
+
+def _naming_problems(state):
+    """Naming ends at judges: its own validator must pass there."""
+    record = state.get("naming") or ""
+    if state.get("stage") != "judges" or not record:
+        return []
+    if not os.path.isabs(record):
+        record = os.path.join(state["root"], record)
+    if not os.path.isfile(record):
+        return ["naming run record cannot be opened: " + record]
+    result = _run_bundled(NAMING_VALIDATOR, record)
+    if result.returncode == 0:
+        return []
+    found = ["naming: " + line[len("BLOCKED: "):]
+             for line in result.stdout.splitlines()
+             if line.startswith("BLOCKED: ")]
+    return found or ["naming validator did not run: "
+                     + result.stderr.strip()[-200:]]
 
 
 def submit(state_path):
@@ -231,6 +257,7 @@ def submit(state_path):
     else:
         problems = _required_problems(state)
         problems += _validator_problems(state)
+        problems += _naming_problems(state)
     state.setdefault("history", []).append({
         "stage": stage,
         "event": "submit-pass" if not problems else "submit-block",
@@ -261,6 +288,9 @@ def report_text(state):
         + (", ".join(state.get("missing_capabilities") or [])
            or "none"),
     ]
+    if not state.get("naming"):
+        lines.append("Naming validator: not run (no --naming record; "
+                     "the name came from outside this run).")
     if state.get("mode") == "concept":
         lines.append("Concept mode: concepts only, missing "
                      "checks named above, no final kit.")
@@ -293,6 +323,10 @@ def main(argv):
     start_parser.add_argument("--dir", default=".")
     start_parser.add_argument("--ledger", default="")
     start_parser.add_argument(
+        "--naming", default="",
+        help="naming run record (JSON); its validator must pass "
+             "before the logo stages")
+    start_parser.add_argument(
         "--mode", choices=["auto", "concept", "full"],
         default="auto")
     start_parser.add_argument("--test-hook", action="store_true")
@@ -309,7 +343,8 @@ def main(argv):
         state, problems = start(args.dir, capabilities,
                                 ledger=args.ledger,
                                 mode=args.mode,
-                                test_hook=args.test_hook)
+                                test_hook=args.test_hook,
+                                naming=args.naming)
         if problems:
             print("\n".join("BLOCKED: " + p for p in problems))
             return 1

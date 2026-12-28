@@ -930,7 +930,7 @@ Enforcement is code, not prose: picker and delivery are blocked until the valida
   requires validator through G4; logo-finalist requires through
   G6 plus a valid present receipt. Untagged picker/delivery
   during a run denies; unreadable marker/ledger denies
-  (onFailure: block); the hook runs the validator itself and
+  (blocked); the hook runs the validator itself and
   never trusts a saved validator_run pass. Test mode
   always_deny proves the host blocks. A host without hooks is
   enforcement: none, provisional, kit blocked.
@@ -1029,3 +1029,69 @@ The run is owned by code: run.py creates the state, hooks read the stage from th
 - Concept mode: concepts with missing checks named, report
   delivery only, kit packaging denied. Full mode refused
   when any capability is missing.
+
+## v0.24 amendment - truth fix (2026-12-28)
+
+Repository review found claims the code did not keep.
+
+- Hook only denies. It returned "allow" for every Write/Edit
+  in every project, which skips the host's permission prompt. It now
+  prints only denials. A crash during an active run denies.
+- hooks.json starts run_hook.sh, which finds a working Python 3.10+
+  (python3 or python). Matcher covers Bash, PowerShell, Artifact and
+  MCP tools; shell commands on run state are denied.
+- Deadlocks: rooms allows the direction picker once G3 passes (G4
+  needs that picker). At brief, the provisional-acceptance picker is
+  allowed until acceptance or work is recorded.
+- Concept delivery uses the same rule in the hook and in run.py:
+  report only. Archives and files named kit are denied.
+- present.py renders each mark at 64/32/16px plus a derived one-colour
+  version. Raster candidates say one-colour was not rendered.
+- CVD screening uses the published Machado 2009 matrices on linear
+  RGB. Earlier values were a different set; palettes that passed
+  before can fail now (red #c62828 on #111111 does).
+- expected_version in a round log may raise the 2.3.6 floor, never
+  lower it.
+- kit.py tokens follow the DTCG 2025.10 colour object, and
+  missing_files() names kit files that do not exist yet. The kit tool
+  still creates no artwork.
+
+## v0.25 amendment - SearchUnsearchable 2.3.9 adoption (2026-12-28)
+
+Hassan: "Adopt", stacked on PR #102 (feat/pr101-fixes), whose
+root fetch pin already read 2.3.9 Prod b31b0bf6 while the logo
+validator still expected 2.3.6. Migration packet:
+SearchUnsearchable docs/migration-2.3.9.md.
+
+Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine.
+
+- Expected SearchUnsearchable version 2.3.9; a round log may
+  raise the floor, never lower it. A 2.3.6 attestation is stale.
+- hook_evidence_source: enforcement hook requires every query
+  and opened host-page (host_fetch/browser_load) event to
+  carry source hook_recorder and a sig (blocked pages are
+  named gaps and need no signature). Unsigned or typed duplicates
+  block; pre-2.3.9 unsigned hook rounds read provisional and
+  are re-recorded, never back-signed. A signature is
+  tamper-evident, not proof of execution.
+- browser_load pages need no extract_page script and cap
+  conclusions at supported, like host_fetch.
+- Computed depth scales (2.3.8): depth N needs N distinct
+  categories from executed queries, N distinct opened page
+  URLs, N-2 distinct relations, an executed query at every
+  layer 1..N, and a recorded depth_override above 4. Repeated
+  URLs, relations, or categories never inflate depth.
+- vocabulary_orbit is word expansion, never phonetic_orbit;
+  phonetic, name orbit, brand orbit, and handle orbit require
+  the phonetic_orbit script evidence.
+- Branch logs referencing parent_log without inherited
+  attestation/sections/audience are provisional
+  (parent_log_problems); with inheritance present, parent
+  executed layers count as reached.
+- robots.txt 401/403/5xx/unreachable fails closed: the page is
+  a named blocked gap, never fetched around.
+- Missing provisional ledger fails the spend/spec-lock check;
+  --allow-missing is the recorded declaration of no
+  provisional claims.
+- Claimed hook_evidence_problems and parent_log_problems are
+  recomputed; disagreement blocks.
