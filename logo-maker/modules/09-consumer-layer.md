@@ -588,3 +588,17 @@ Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses
   "<clear yes or tapped approve label>"`.
 - Judge: `run.py export --judge` any stage/mode, read-only,
   NOT DELIVERY, problems listed in the manifest.
+
+## v0.33 approval and judge file shapes
+
+Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
+
+- Picker: `run.py record picker --decision brief-signoff
+  --title "Is this brief right?" --status-line "..."
+  --option "Approve brief|draw next|recommended,approve"
+  --option "Change it|revise|"`, then ask exactly that title
+  with exactly those labels.
+- Selection pickers have no approve option: the tapped
+  candidate is the answer.
+- Judge file: `run.py export --judge` prints
+  `Send this file to the user: .../judge-export.md`.

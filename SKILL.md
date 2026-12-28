@@ -41,6 +41,6 @@ Validator boundaries hold: only a validator-bound pass counts, sketches never be
 
 Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
 
-Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
 
 Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.

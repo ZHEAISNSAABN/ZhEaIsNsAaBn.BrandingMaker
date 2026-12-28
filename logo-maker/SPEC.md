@@ -1296,3 +1296,37 @@ Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses
 - Validator version is 0.32.0: receipts written by 0.30.0
   must be re-made with present.py. Package 0.1.13 on Dev,
   not promoted.
+
+## v0.33 amendment - one judge file, exact approval (2026-12-28)
+
+Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
+
+- Judge file: `run.py export --judge` also writes
+  judge-export.md: run info, brief, every SVG in full with
+  SHA-256, other run files, missing/changed list, validator
+  result per gate, approvals, history, ledger. Approvals and
+  ledger come last so a judge can look before being told. Over
+  300 KB it becomes numbered parts whose pieces join to the
+  original bytes. Files outside the run folder, run state and
+  names that look like keys are listed, never shown.
+- Delivery: run.py records the file's SHA-256 in
+  .branding-run/judge-exports.json; the hook allows a file
+  sender to send exactly those bytes at any stage or mode. An
+  edited copy follows the normal delivery rules.
+- Tap: the witness stores the identity of the question it
+  answered (question text + option labels). It must equal the
+  recorded picker's. The last tap on that question counts.
+- Approve option: provisional-acceptance, brief-signoff and
+  beyond-depth-8 pickers mark exactly one option approve and
+  its label starts with a yes. The label is compared exactly,
+  so "Accept provisional - no kit" works. A "(Recommended)"
+  tag added by the host is ignored.
+- Typed reply: every word must belong to a plain yes, and it
+  must be the first reply after the picker. Any condition or
+  other word means ask again.
+- run.py, the hook and the validator share tools/approval.py.
+- Limits: the witness and the export list are files on the same
+  disk, not proof against a determined bypass. Sketch-mode brief
+  approval is still typed by the model (submit --approved).
+- Validator version is 0.33.0: receipts written by 0.32.0 must
+  be re-made with present.py.

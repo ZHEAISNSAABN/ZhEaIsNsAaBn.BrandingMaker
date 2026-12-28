@@ -33,6 +33,10 @@ typed: a picker tap or a clear-yes prompt witnesses approval
 once, a rejection never counts, and export --judge is
 read-only evidence, never delivery.
 
+v0.33: a tap must answer the recorded question on its approve
+option; a typed approval is a plain yes in full. Rules shared in
+approval.py. export --judge writes one Markdown file.
+
 Commands:
   start   test capabilities, pick concept/full mode, create
           .branding-run/state.json (+ .logo-run/active.json
@@ -66,9 +70,9 @@ import datetime
 import hashlib
 import hmac
 import glob
+import importlib.util
 import json
 import os
-import re
 import secrets
 import shutil
 import subprocess
@@ -76,6 +80,21 @@ import sys
 import time
 import unicodedata
 import uuid
+
+
+def _load_tool(name):
+    """A bundled module, by path: never another package that
+    happens to have the same name, and it works under python -I."""
+    spec = importlib.util.spec_from_file_location(
+        "branding_maker_" + name, os.path.join(os.path.dirname(
+            os.path.abspath(__file__)), name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+approval_rules = _load_tool("approval")
+judge_export = _load_tool("judge_export")
 
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "gate_validator.py")
@@ -246,7 +265,7 @@ def start(directory, capabilities, ledger="", mode="auto",
     if problems:
         return None, problems
     state = {
-        "version": "0.32.0",
+        "version": "0.33.0",
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
         "mode": chosen,
@@ -394,7 +413,13 @@ def _legacy_ledger(state):
     return []
 
 
-def _validator_problems(state):
+def _stage_gate(state):
+    row = stage_row(state)
+    return row[1] if row else None
+
+
+def _validator_problems(state, *chosen_gate):
+    """Validator result at the stage's gate, or at a chosen one."""
     ledger = state.get("ledger") or ""
     if not ledger:
         problems = _legacy_ledger(state)
@@ -409,8 +434,7 @@ def _validator_problems(state):
                 "and re-record the evidence, or stop and "
                 "re-run start without --ledger to create "
                 + DEFAULT_LEDGER]
-    row = stage_row(state)
-    gate = row[1] if row else None
+    gate = chosen_gate[0] if chosen_gate else _stage_gate(state)
     witness = os.path.join(state["root"], ".branding-run",
                            "user-prompts.jsonl")
     arguments = ["--user-prompts", witness] + \
@@ -621,47 +645,43 @@ def _used_witness_keys(events):
     return keys
 
 
-def _witness_match(state, events, picker, digest):
-    witness_path = os.path.join(state["root"], ".branding-run",
-                                "user-prompts.jsonl")
-    if not digest or not os.path.isfile(witness_path):
-        return None
-    used = _used_witness_keys(events)
-    for entry in _witness_entries(witness_path):
-        if entry.get("prompt_sha256") == digest and \
-                (digest, str(entry.get("ts") or "")) not in used \
-                and str(entry.get("ts") or "") > \
-                str(picker.get("ts") or ""):
-            return entry
-    return None
+def _answers_to(state, picker):
+    """(taps on this question, all replies) since the picker."""
+    shown = approval_rules.event_picker_sha256(picker)
+    asked_at = str(picker.get("ts") or "")
+    later = [entry for entry in _witness_entries(os.path.join(
+        state["root"], ".branding-run", "user-prompts.jsonl"))
+        if str(entry.get("ts") or "") > asked_at]
+    replies = [entry for entry in later
+               if entry.get("source") != "picker_tap"
+               or entry.get("picker_sha256") == shown]
+    return [entry for entry in replies
+            if entry.get("source") == "picker_tap"], replies
 
 
-_YES_START = re.compile(
-    r"^(yes|yeah|yep|ok|okay|approve|approved|accept|accepted|"
-    r"proceed|go ahead|go deeper|confirm|confirmed|sign off|"
-    r"signed|agree|agreed|do it|continue|تمام|موافق|أيوه|ايوه|"
-    r"ماشي|كمل)\b")
-_REJECTION = re.compile(
-    r"\b(no|not|stop|reject|rejected|decline|declined|wait|"
-    r"cancel|cancelled|never|hold|dont|don't|لا|لأ|استنى|وقف)\b")
+def _witness_match(state, events, picker, digest, tap):
+    """The witness that answers this picker, or None.
 
-
-def _is_clear_yes(text):
-    """A clear yes, or an approve-option label starting with one.
-
-    A rejection or unclear answer never counts as approval,
-    however well witnessed.
+    Tap: the latest tap on this same question. Prompt: the first
+    reply after the picker; a later "yes" answers something else.
     """
-    normalized = unicodedata.normalize(
-        "NFC", str(text or "")).strip().casefold()
-    normalized = normalized.strip(" .!،")
-    if not normalized or _REJECTION.search(normalized):
-        return False
-    return bool(_YES_START.match(normalized))
+    taps, replies = _answers_to(state, picker)
+    found = taps[-1:] if tap else replies[:1]
+    if not digest or not found:
+        return None
+    entry = found[0]
+    key = (digest, str(entry.get("ts") or ""))
+    is_tap = entry.get("source") == "picker_tap"
+    if entry.get("prompt_sha256") != digest or is_tap != tap \
+            or key in _used_witness_keys(events):
+        return None
+    return entry
 
 
 def _witness_entries(witness_path):
     entries = []
+    if not os.path.isfile(witness_path):
+        return entries
     with open(witness_path, encoding="utf-8") as handle:
         for line in handle:
             if line.strip():
@@ -669,76 +689,92 @@ def _witness_entries(witness_path):
     return entries
 
 
-def _approval_binding_problems(text, require_yes, option_label):
-    if require_yes and not _is_clear_yes(text):
-        return ["approval does not bind an approve option or a "
-                "clear yes: a rejection or unclear answer never "
-                "counts as approval (label the approve option "
-                "with a clear yes, e.g. 'Approve ...' / "
-                "'Proceed ...')"]
-    if option_label and text != option_label:
-        return ["approval does not bind the selected option "
-                f"label {option_label!r} exactly"]
-    return []
-
-
-def _witnessed_approval(match, digest, text, require_yes):
-    approval = {"source": match.get("source")
-                or "user_prompt_submit",
-                "prompt_sha256": digest,
-                "prompt_ts": match.get("ts")}
-    if approval["source"] == "picker_tap":
-        approval["option_label"] = text
-    elif require_yes:
-        approval["clear_yes"] = True
-    return approval
-
-
-def _approval(state, events, picker, approval_text, capabilities,
-              require_yes=True, option_label=""):
+def _approval(state, events, picker, approval_text, label):
     """Match approval to a hook witness, or refuse.
 
-    Approval binds the approve option or a clear yes: a tapped
-    rejection or a "no" prompt is witnessed, but it is not
-    approval. Selection passes require_yes=False and binds the
-    exact tapped option label instead.
+    `label` is the one option whose tap records this event: the
+    option marked approve, or the chosen candidate's option.
     """
     text = str(approval_text or "").strip()
-    problems = _approval_binding_problems(
-        text, require_yes, option_label)
-    if problems:
-        return None, problems
-    digest = _prompt_digest(state, text) if text else ""
-    match = _witness_match(state, events, picker, digest)
+    is_label = bool(label) \
+        and approval_rules.plain_label(text) == label
+    plain_yes = picker.get("decision") in \
+        approval_rules.APPROVE_DECISIONS \
+        and approval_rules.is_plain_yes(text)
+    if not is_label and not plain_yes:
+        return None, [
+            f"this is not an approval: it must be the option "
+            f"{label!r}, or for a yes/no question a short plain yes. "
+            "A yes with conditions is not a yes: settle the "
+            "condition, record the picker again and ask again"]
+    if is_label:
+        digest = _prompt_digest(state, label)
+        match = _witness_match(state, events, picker, digest, True)
+        if match is not None:
+            return {"source": "picker_tap", "prompt_sha256": digest,
+                    "prompt_ts": match.get("ts"),
+                    "option_label": label}, []
+    digest = _prompt_digest(state, text)
+    match = _witness_match(state, events, picker, digest, False)
     if match is not None:
-        return _witnessed_approval(
-            match, digest, text, require_yes), []
+        return {"source": "user_prompt_submit",
+                "prompt_sha256": digest, "clear_yes": True,
+                "prompt_ts": match.get("ts")}, []
+    _tokens, capabilities = _required_tokens(events)
     if capabilities.get("enforcement_hooks"):
         return None, [
-            "approval is typed, not witnessed: no unconsumed "
-            "picker-tap or user-prompt witness matches "
-            "--approval-text after the picker; the user must tap "
-            "the option or answer in a real prompt first (hooks "
-            "are claimed in preflight)"]
+            "approval is typed, not witnessed: the user has not "
+            "answered this recorded picker with that text. Ask "
+            f"exactly {picker.get('title')!r} with exactly the "
+            "recorded option labels, or let the user reply right "
+            "after it (hooks are claimed in preflight)"]
     return {"source": "typed_unwitnessed"}, []
 
 
-def _picker_options(options):
-    parsed = []
-    for raw in options.get("option") or []:
-        parts = [part.strip() for part in raw.split("|")]
-        if len(parts) < 2 or not parts[0] or not parts[1]:
-            return None, ["each --option is "
-                          "'label|tradeoff|recommended'"]
-        parsed.append({
-            "label": parts[0], "tradeoff": parts[1],
-            "recommended": len(parts) > 2
-            and parts[2].lower() == "recommended"})
+OPTION_FLAGS = {"recommended", "approve"}
+
+
+def _picker_option(raw):
+    parts = [part.strip() for part in raw.split("|")]
+    flags = {flag.strip().lower() for part in parts[2:]
+             for flag in part.split(",") if flag.strip()}
+    if len(parts) < 2 or not parts[0] or not parts[1] \
+            or flags - OPTION_FLAGS:
+        return None
+    option = {"label": parts[0], "tradeoff": parts[1],
+              "recommended": "recommended" in flags}
+    if "approve" in flags:
+        option["approve"] = True
+    return option
+
+
+def _picker_options(options, decision):
+    parsed = [_picker_option(raw)
+              for raw in options.get("option") or []]
+    if None in parsed:
+        return None, ["each --option is 'label|tradeoff|flags'; "
+                      "flags: recommended, approve"]
     if len(parsed) < 2 or sum(
             1 for o in parsed if o["recommended"]) != 1:
         return None, ["picker needs at least two options and "
                       "exactly one recommended"]
-    return parsed, []
+    if len({approval_rules.plain_label(o["label"])
+            for o in parsed}) != len(parsed):
+        return None, ["picker option labels must differ"]
+    problems = _approve_flag_problems(parsed, decision)
+    return (None if problems else parsed), problems
+
+
+def _approve_flag_problems(parsed, decision):
+    if decision not in approval_rules.APPROVE_DECISIONS:
+        return [f"decision {decision} has no approve option; "
+                "the tapped option is the answer"] \
+            if any(o.get("approve") for o in parsed) else []
+    if approval_rules.approve_label({"options": parsed}):
+        return []
+    return [f"decision {decision} needs exactly one option marked "
+            "approve, and its label starts with a yes: "
+            "'Approve brief|draw next|recommended,approve'"]
 
 
 def _picker_presentation(options):
@@ -775,7 +811,10 @@ def _record_picker(state, events, options):
     if not str(options.get("status_line") or "").strip():
         return None, ["picker needs --status-line naming "
                       "provisional/blocked state"]
-    parsed, problems = _picker_options(options)
+    if not str(options.get("title") or "").strip():
+        return None, ["picker needs --title: the exact question "
+                      "the user will see"]
+    parsed, problems = _picker_options(options, decision)
     if problems:
         return None, problems
     presentation, problems = _picker_presentation(options)
@@ -795,7 +834,7 @@ def _picker_event(state, decision, presentation, options, parsed,
     event = {
         "kind": "decision_picker", "decision": decision,
         "presentation": presentation,
-        "title": options.get("title") or decision,
+        "title": options["title"].strip(),
         "status_line": options["status_line"],
         "provisional_visible": bool(tokens)
         or state.get("mode") == "concept",
@@ -817,9 +856,7 @@ def _acceptance_picker(events, kind, options):
     if _first_event(events, event_kind) is not None:
         return None, [f"{event_kind} already recorded; a second "
                       "acceptance is never appended silently"]
-    picker = next((e for e in reversed(events)
-                   if e.get("kind") == "decision_picker"
-                   and e.get("decision") == decision), None)
+    picker = approval_rules.latest_picker(events, event_kind)
     if picker is None:
         return None, [f"record picker --decision {decision} "
                       "before the acceptance it presents"]
@@ -848,10 +885,10 @@ def _record_acceptance(state, events, kind, options):
     if problems:
         return None, problems
     picker, by = found
-    tokens, capabilities = _required_tokens(events)
+    tokens, _capabilities = _required_tokens(events)
     approval, problems = _approval(
-        state, events, picker,
-        options.get("approval_text") or "", capabilities)
+        state, events, picker, options.get("approval_text"),
+        approval_rules.approve_label(picker))
     if problems:
         return None, problems
     if kind == "brief-signoff":
@@ -865,12 +902,6 @@ def _record_acceptance(state, events, kind, options):
             "approval": approval}, []
 
 
-def _latest_picker(events, decision):
-    return next((e for e in reversed(events)
-                 if e.get("kind") == "decision_picker"
-                 and e.get("decision") == decision), None)
-
-
 def _named_approver(options, what):
     by = str(options.get("by") or "").strip()
     if not by or by.lower() in SELF_ACCEPTORS:
@@ -878,24 +909,11 @@ def _named_approver(options, what):
     return by, []
 
 
-def _option_for_candidate(picker, candidate):
-    for option in picker.get("options") or []:
-        label = str(option.get("label") or "")
-        ref = str(option.get("candidate")
-                  or option.get("ref") or "").strip()
-        if not ref:
-            match = re.match(r"^\s*([A-Za-z0-9]+)\b", label)
-            ref = match.group(1) if match else ""
-        if ref == candidate:
-            return label
-    return ""
-
-
 def _record_selection(state, events, options):
     if _first_event(events, "selection") is not None:
         return None, ["selection already recorded; a second "
                       "selection is never appended silently"]
-    picker = _latest_picker(events, "select-finalist")
+    picker = approval_rules.latest_picker(events, "selection")
     if picker is None:
         return None, ["record picker --decision select-finalist "
                       "before the selection it presents"]
@@ -903,15 +921,12 @@ def _record_selection(state, events, options):
     if problems:
         return None, problems
     candidate = str(options.get("candidate") or "").strip()
-    label = _option_for_candidate(picker, candidate)
+    label = approval_rules.candidate_label(picker, candidate)
     if not label:
         return None, [f"candidate {candidate!r} is not an option "
                       "on the select-finalist picker"]
-    _tokens, capabilities = _required_tokens(events)
     approval, problems = _approval(
-        state, events, picker,
-        options.get("approval_text") or "", capabilities,
-        require_yes=False, option_label=label)
+        state, events, picker, options.get("approval_text"), label)
     if problems:
         return None, problems
     return {"kind": "selection", "candidate": candidate,
@@ -990,17 +1005,17 @@ def _record_depth_permission(state, events, options):
     if _first_event(events, "depth_disclosure") is None:
         return None, ["record depth-disclosure before asking "
                       "permission to go beyond depth 8"]
-    picker = _latest_picker(events, "beyond-depth-8")
+    picker = approval_rules.latest_picker(events,
+                                          "depth_permission")
     if picker is None:
         return None, ["record picker --decision beyond-depth-8 "
                       "before the permission it presents"]
     by, problems = _named_approver(options, "depth permission")
     if problems:
         return None, problems
-    _tokens, capabilities = _required_tokens(events)
     approval, problems = _approval(
-        state, events, picker,
-        options.get("approval_text") or "", capabilities)
+        state, events, picker, options.get("approval_text"),
+        approval_rules.approve_label(picker))
     if problems:
         return None, problems
     return {"kind": "depth_permission", "granted_by": by,
@@ -1331,6 +1346,14 @@ def _write_export(state, body, plan, destination, judge=False,
             "export_rel": "NOT-DELIVERY.txt",
             "sha256": _sha256_file(banner),
             "bytes": os.path.getsize(banner)})
+        for name in judge_export.write(
+                staging, state.get("run_id"),
+                _judge_sections(state, problems)):
+            target = os.path.join(staging, name)
+            files.append({
+                "role": "judge-export", "source_rel": "",
+                "export_rel": name, "sha256": _sha256_file(target),
+                "bytes": os.path.getsize(target)})
     manifest = {
         "version": 1, "run_id": state.get("run_id"),
         "mode": state.get("mode"), "stage": state.get("stage"),
@@ -1349,6 +1372,181 @@ def _write_export(state, body, plan, destination, judge=False,
     return os.path.join(destination, "export-manifest.json")
 
 
+def _ledger_text(state):
+    ledger = state.get("ledger") or ""
+    path = ledger if os.path.isabs(ledger) else os.path.join(
+        state["root"], ledger)
+    if not ledger or not os.path.isfile(path):
+        return ""
+    with open(path, encoding="utf-8", errors="replace") as handle:
+        return handle.read()
+
+
+def _loose_events(text):
+    """Every readable ledger line; a broken line is skipped here
+    and still shown in the ledger section."""
+    events = []
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def _chain_result(events):
+    prev = ""
+    for number, event in enumerate(events, 1):
+        if event.get("hash") != _event_hash(event, prev):
+            return f"Hash chain: BROKEN at event {number}"
+        prev = event["hash"]
+    return f"Hash chain: intact over {len(events)} events"
+
+
+def _ledger_artifacts(value):
+    if isinstance(value, dict):
+        if value.get("path") and value.get("sha256"):
+            yield str(value["path"]), str(value["sha256"])
+        for item in value.values():
+            yield from _ledger_artifacts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _ledger_artifacts(item)
+
+
+def _judge_evidence(state, events):
+    """(files to embed, notes on missing/changed/withheld ones)."""
+    root = state["root"]
+    files = {os.path.realpath(path): path
+             for _role, path, _rel in _judge_out_plan(state)}
+    notes = []
+    for name, sha in dict.fromkeys(_ledger_artifacts(events)):
+        path = name if os.path.isabs(name) \
+            else os.path.join(root, name)
+        if not os.path.isfile(path):
+            notes.append(f"MISSING: {name} is in the ledger, "
+                         "not on disk")
+            continue
+        if _sha256_file(path) != sha:
+            notes.append(f"CHANGED: {name} no longer matches the "
+                         "hash in the ledger")
+        if judge_export.is_exportable(root, path):
+            files.setdefault(os.path.realpath(path), path)
+        else:
+            notes.append(f"NOT SHOWN: {name} is outside the run "
+                         "folder or may hold a key")
+    return sorted(files.values()), notes
+
+
+def _gate_results(state):
+    ledger = state.get("ledger") or ""
+    if not ledger or state.get("mode") == "sketch":
+        return ["No gates: sketch mode or no ledger."]
+    lines = []
+    for gate in [f"G{number}" for number in range(7)] + [None]:
+        found = _validator_problems(state, gate)
+        lines.append(f"**{gate or 'Full run'}**: "
+                     + ("PASS" if not found
+                        else f"BLOCKED ({len(found)})"))
+        lines += [f"{gate or 'Full'}: {problem}"
+                  for problem in found]
+    return lines
+
+
+def _plugin_version():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                        "..", "..", ".claude-plugin", "plugin.json")
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return str(json.load(handle).get("version"))
+    except (OSError, ValueError):
+        return "unknown (not a plugin install)"
+
+
+def _judge_run_info(state):
+    return [f"Plugin version: {_plugin_version()}",
+            f"Logo tools version: {state.get('version')}",
+            f"Mode: {state.get('mode')}",
+            f"Stage: {state.get('stage')}",
+            f"Started: {state.get('created_at')}",
+            f"Exported: {_now()}",
+            "Missing capabilities: " + (", ".join(
+                state.get("missing_capabilities") or []) or "none")]
+
+
+def _judge_approvals(state, events):
+    lines = [f"{event['kind']}: " + json.dumps(
+        {key: value for key, value in event.items()
+         if key not in ("kind", "hash")}, ensure_ascii=False,
+        sort_keys=True)
+        for event in events
+        if event.get("kind") in approval_rules.KIND_DECISIONS]
+    if state.get("mode") == "sketch":
+        lines.append("Sketch brief approval, as typed by the model: "
+                     + json.dumps(state.get("brief_approval") or "",
+                                  ensure_ascii=False))
+    return lines
+
+
+def _judge_sections(state, problems):
+    """What the one judge file holds, in reading order."""
+    text = _ledger_text(state)
+    events = _loose_events(text)
+    paths, notes = _judge_evidence(state, events)
+    root = state["root"]
+    drawings = [path for path in paths
+                if path.lower().endswith(".svg")]
+    brief = [path for path in paths
+             if os.path.relpath(path, root)
+             == os.path.join("out", "brief.md")]
+    others = [path for path in paths
+              if path not in drawings and path not in brief]
+
+    def show(chosen):
+        return [block for path in chosen for block in
+                judge_export.file_blocks(root, path)]
+
+    def listed(items):
+        return [judge_export.list_block(items)]
+
+    return [
+        ("Run", listed(_judge_run_info(state))),
+        ("Brief", show(brief)),
+        ("Every SVG in full", show(drawings)),
+        ("Other run files", show(others)),
+        ("Missing or changed", listed(notes + list(problems))),
+        ("Validator results", listed(_gate_results(state))),
+        ("Approvals", listed(_judge_approvals(state, events))),
+        ("History", listed([
+            json.dumps(entry, ensure_ascii=False, sort_keys=True)
+            for entry in state.get("history") or []])),
+        ("Ledger", [judge_export.list_block([_chain_result(events)])]
+         + judge_export.ledger_blocks(text))]
+
+
+def judge_files(manifest_path):
+    folder = os.path.dirname(manifest_path)
+    with open(manifest_path, encoding="utf-8") as handle:
+        files = json.load(handle)["files"]
+    return [os.path.join(folder, entry["export_rel"])
+            for entry in files if entry["role"] == "judge-export"]
+
+
+def _register_judge_files(state, paths):
+    """The hook lets exactly these bytes through at any stage."""
+    path = os.path.join(state["root"], ".branding-run",
+                        "judge-exports.json")
+    known = {}
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as handle:
+            known = json.load(handle)
+    known.update({_sha256_file(item): os.path.basename(item)
+                  for item in paths})
+    save_state(path, known)
+
+
 def _judge_out_plan(state):
     out = os.path.join(state["root"], "out")
     if not os.path.isdir(out):
@@ -1356,7 +1554,7 @@ def _judge_out_plan(state):
     return [("out", path, os.path.relpath(path, out))
             for path in sorted(glob.glob(
                 os.path.join(out, "**", "*"), recursive=True))
-            if os.path.isfile(path)]
+            if judge_export.is_exportable(state["root"], path)]
 
 
 def _judge_extra_plan(state, ledger_path, receipt_path):
@@ -1424,8 +1622,10 @@ def _export_judge(state, out_parent):
     if dest_problems:
         return None, dest_problems
     plan = _judge_plan(state, ledger_path, receipt_path)
-    return _write_export(state, body, plan, destination,
-                         judge=True, problems=problems), []
+    manifest = _write_export(state, body, plan, destination,
+                             judge=True, problems=problems)
+    _register_judge_files(state, judge_files(manifest))
+    return manifest, []
 
 
 def export(state_path, out_parent="", judge=False):
@@ -1586,6 +1786,12 @@ def _record_command(state_path, args):
     if problems:
         return _blocked(problems)
     print(f"Recorded {event['kind']} seq {event['seq']}")
+    if event["kind"] == "decision_picker":
+        print("Now ask exactly this question with exactly these "
+              "labels, or the tap will not count:")
+        print("Question: " + event["title"])
+        print("\n".join("Option: " + option["label"]
+                        for option in event["options"]))
     if (event.get("approval") or {}).get("source") == \
             "typed_unwitnessed":
         print("Approval typed, not witnessed: provisional, "
@@ -1610,6 +1816,8 @@ def _export_command(state_path, args):
         print("NOT DELIVERY: judge evidence bundle, read-only; "
               "missing/changed artefacts are listed in the "
               "manifest problems.")
+        for path in judge_files(manifest):
+            print("Send this file to the user: " + path)
     print(f"Exported: {manifest}")
     print("Manifest sha256: " + _sha256_file(manifest))
     return 0

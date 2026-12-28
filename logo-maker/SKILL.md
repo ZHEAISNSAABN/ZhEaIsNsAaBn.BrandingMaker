@@ -1,11 +1,11 @@
 ---
 name: logo-maker
 description: Logo and identity maker. Use for creating, refreshing, auditing, or comparing logos and identity systems. Requires capability preflight and gate validation before packaging.
-version: 0.32.0
+version: 0.33.0
 permissions: [network, file_read, file_write]
 ---
 
-## Consumer entrypoint (read first, v0.32)
+## Consumer entrypoint (read first, v0.33)
 
 1. Start the run with code, not memory: `tools/run.py start`
    (capability flags; omit --ledger and start creates
@@ -192,17 +192,20 @@ permissions: [network, file_read, file_write]
     with no ledger recorded recovers at submit: run.py
     creates and records run.jsonl, then the validator blocks
     on the missing evidence itself, not on a dead end.
-14. Witnessed approval (v0.32): Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+14. Witnessed approval (v0.33): Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
     Record with `tools/run.py record picker|brief-signoff|
     provisional-acceptance|selection|generation-depth|
     depth-disclosure|depth-permission` (code derives
-    seq/ts/hash/scope/artifact hash). Label the approve option
-    with a clear yes ('Approve ...', 'Proceed ...'):
-    --approval-text is the tapped option label or the user's
-    exact clear-yes words, and must match an unconsumed
-    picker-tap (PostToolUse) or user-prompt witness when hooks
-    are claimed, else the run stays provisional and kit
-    blocked. A tapped rejection or a 'no' never counts.
+    seq/ts/hash/scope/artifact hash). For a yes/no decision mark
+    one option approve: --option "Approve brief|draw next|
+    recommended,approve". Then ask exactly the --title question
+    with exactly the recorded labels; a tap on any other question
+    does not count. --approval-text is the tapped label, or the
+    user's whole reply when it is a plain yes. "ok but ..." is
+    not a yes: settle it, record the picker again, ask again.
+    With hooks claimed, an answer the hook did not see is not
+    recorded; a host without hooks stays provisional, kit
+    blocked.
     --evidence-hash validates before printing a binding.
 15. Export (v0.31): Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
     `tools/run.py export [--out DIR]` writes
@@ -212,7 +215,9 @@ permissions: [network, file_read, file_write]
     sketch never exports for delivery. `export --judge` is the
     read-only evidence bundle at any stage/mode: copies what
     exists, lists missing/changed artefacts in the manifest,
-    NOT DELIVERY.
+    NOT DELIVERY. It prints the judge-export.md
+    path: send that file unchanged when the user asks for an
+    export, at any stage, also when a run is stuck.
 16. Final report must include the skipped-gates disclosure (module 09).
    No disclosure = run not done.
 
@@ -417,3 +422,8 @@ once, export --judge any stage/mode read-only NOT DELIVERY.
 Validator version is 0.32.0: receipts written by 0.30.0 must
 be re-made with present.py. Package version 0.1.13 on Dev;
 not promoted. See SPEC v0.32.
+
+v0.33: judge file and exact approval - Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
+Shared rules live in tools/approval.py. Validator version is
+0.33.0: receipts written by 0.32.0 must be re-made with
+present.py. See SPEC v0.33.

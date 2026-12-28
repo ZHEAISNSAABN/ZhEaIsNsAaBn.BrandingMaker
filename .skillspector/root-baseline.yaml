@@ -8,7 +8,7 @@ fingerprints:
   rule_id: BH1
   file: hooks/hooks.json
   reason: 'BH1 accepted: all hooks start only the bundled run_hook.sh; it records that the skill was loaded, witnesses user prompts and picker taps hash-only during a run, and can deny a tool call or ask the user, never approve one'
-- hash: sha256:686b8f81807aecf7d3d0cd97906537ac8537dcfee9daed9449511676eee602b6
+- hash: sha256:e0cf799a2d50254f8418c1613f88b51b978a30efc5306bfc5bc85b0ca7fa543b
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts'
