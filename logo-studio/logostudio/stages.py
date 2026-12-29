@@ -1,0 +1,324 @@
+"""The stages of a logo job, and what each must really contain."""
+from __future__ import annotations
+
+import hashlib
+import json
+import pathlib
+import re
+import shutil
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from . import kit
+from .art import HEX, Art
+from .measure import check_art, twins
+from .record import Record, digest
+from .sheets import contact, look
+from .workshop import ScriptError, ideas, mark
+
+LEAST_IDEAS = 12
+LETTERS = ("A", "B", "C")
+BRIEF = (("Name", 1), ("What it does", 5), ("Who it is for", 3), ("Should feel", 3),
+         ("Must avoid", 3), ("Where it appears", 3))
+RESEARCH = (("Competitors", 3), ("Repeated ideas to avoid", 6), ("What we learned", 12))
+OFFLINE = "no web access"
+
+
+def sections(text: str) -> dict[str, str]:
+    """Text under each `## heading`; template hints in <!-- --> are ignored."""
+    text = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    parts = re.split(r"^## +(.+?)\s*$", text, flags=re.MULTILINE)
+    return {parts[i].strip(): parts[i + 1].strip() for i in range(1, len(parts), 2)}
+
+
+def _read(path: pathlib.Path) -> str:
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def _filled(path: pathlib.Path, wanted: tuple[tuple[str, int], ...]) -> list[str]:
+    found = sections(_read(path))
+    return [f"{path.name}: write `## {name}` (at least {least} words)" for name, least in wanted
+            if len(found.get(name, "").split()) < least]
+
+
+# --- building and looking ----------------------------------------------
+
+def built(record: Record, name: str) -> tuple[str, dict[str, Art], str]:
+    """(idea, artwork, digest of what it draws) for a mark or the final."""
+    script = record.work / ("final.py" if name == "final" else f"marks/{name}.py")
+    idea, logo = mark(script, record.root)
+    folder = record.work / "build" / name
+    folder.mkdir(parents=True, exist_ok=True)
+    seal = hashlib.sha256()
+    for role in sorted(logo):
+        svg = logo[role].svg(0.1, str(record.data["name"]))
+        (folder / f"{role}.svg").write_text(svg, encoding="utf-8")
+        seal.update(role.encode() + svg.encode())
+    return idea, logo, seal.hexdigest()
+
+
+def faults(logo: dict[str, Art]) -> tuple[list[str], list[str]]:
+    """(must fix, worth a look) over all versions of one logo."""
+    fix: list[str] = []
+    notes: list[str] = []
+    for role, art in logo.items():
+        for finding in check_art(art, small=role == "small").findings:
+            line = f"{role}: {finding.code}: {finding.text}"
+            (notes if finding.level == "note" else fix).append(line)
+    return fix, notes
+
+
+def look_mark(record: Record, name: str, fixed: str) -> tuple[pathlib.Path, list[str], list[str]]:
+    """Draw the look sheet of one logo and record that it was looked at."""
+    _, logo, seal = built(record, name)
+    before = record.looks(name)
+    if before and before[-1]["seal"] != seal and len(fixed.split()) < 4:
+        raise ScriptError(f'say what you saw last time and changed: look {name} --fixed "..."')
+    fix, notes = faults(logo)
+    again = bool(before) and before[-1]["seal"] == seal
+    number = len(before) + (0 if again else 1)
+    sheet = record.work / "sheets" / f"{name}-{number}.png"
+    sheet.parent.mkdir(parents=True, exist_ok=True)
+    look(logo["primary"].svg(0.1), logo["small"].svg(), f"{name}, look {number}",
+         logo["symbol"].svg(), logo["stacked"].svg(0.1) if "stacked" in logo else None).save(sheet)
+    entry = {"seal": seal, "faults": fix, "notes": notes, "fixed": fixed.strip()}
+    if again:
+        entry["fixed"] = entry["fixed"] or before[-1]["fixed"]
+        before[-1].update(entry)
+        record.save()
+    else:
+        record.add_look(name, entry)
+    return sheet, fix, notes
+
+
+def look_ideas(record: Record) -> tuple[pathlib.Path, list[str], list[str]]:
+    drawn = ideas(record.work / "ideas.py", record.root)
+    svgs = {name: art.svg(0.1) for name, art in drawn.items()}
+    empty = [f"{name}: {f.text}" for name, art in drawn.items()
+             for f in check_art(art).findings if f.level == "stop"]
+    same = [f"{a} and {b} are the same idea" for a, b in twins(svgs)]
+    sheet = record.work / "sheets" / "ideas.png"
+    sheet.parent.mkdir(parents=True, exist_ok=True)
+    contact(svgs, columns=4, title="Rough ideas: judge the idea, not the finish").save(sheet)
+    record.add_look("ideas", {"seal": digest(record.work / "ideas.py"), "names": list(svgs),
+                              "faults": empty, "notes": same})
+    return sheet, empty, same
+
+
+def _look_problems(record: Record, name: str) -> list[str]:
+    """Two different versions seen, the last one current and without faults."""
+    try:
+        _, _, seal = built(record, name)
+    except ScriptError as error:
+        return [str(error)]
+    looks = record.looks(name)
+    if len({entry["seal"] for entry in looks}) < 2:
+        return [f"{name}: look at it, improve it, and look again (`look {name}`)"]
+    if looks[-1]["seal"] != seal:
+        return [f"{name}: changed since the last look; run `look {name}`"]
+    return [f"{name}: {fault}" for fault in looks[-1]["faults"]]
+
+
+# --- what each stage needs ---------------------------------------------
+
+def need_brief(record: Record) -> list[str]:
+    return _filled(record.work / "brief.md", BRIEF)
+
+
+def need_research(record: Record) -> list[str]:
+    path = record.work / "research.md"
+    problems = _filled(path, RESEARCH)
+    text = _read(path)
+    links = set(re.findall(r"https?://[^\s)>\]]+", sections(text).get("Competitors", "")))
+    if len(links) < 3 and OFFLINE not in text.lower():
+        problems.append("research.md: link at least 3 competitors you looked at, "
+                        f"or write '{OFFLINE}' if you cannot search")
+    return problems
+
+
+def directions(record: Record) -> dict[str, str]:
+    return sections(_read(record.work / "directions.md"))
+
+
+def need_directions(record: Record) -> list[str]:
+    found = directions(record)
+    if len(found) != 3:
+        return [f"directions.md: write exactly 3 directions as `## name` (found {len(found)})"]
+    return [f"directions.md: `{name}` needs at least 25 words" for name, text in found.items()
+            if len(text.split()) < 25]
+
+
+def need_ideas(record: Record) -> list[str]:
+    looks = record.looks("ideas")
+    if not looks or looks[-1]["seal"] != digest(record.work / "ideas.py"):
+        return ["draw the ideas in logo/ideas.py, then run `look ideas`"]
+    last = looks[-1]
+    different = len(last["names"]) - len(last["notes"]) - len(last["faults"])
+    if different < LEAST_IDEAS:
+        return [f"{different} different ideas; at least {LEAST_IDEAS} are needed",
+                *last["faults"], *last["notes"]]
+    return []
+
+
+def drawn(record: Record) -> list[str]:
+    """Letters of the logos to draw: one per idea the user kept."""
+    return list(LETTERS[:len(record.data["shortlist"])])
+
+
+def need_draw(record: Record) -> list[str]:
+    problems = [p for name in drawn(record) for p in _look_problems(record, name)]
+    if problems:
+        return problems
+    svgs = {name: built(record, name)[1]["primary"].svg() for name in drawn(record)}
+    return [f"{a} and {b} look the same; make them really different" for a, b in twins(svgs)]
+
+
+def need_refine(record: Record) -> list[str]:
+    problems = _look_problems(record, "final")
+    if not problems and built(record, "final")[2] == built(record, record.data["picked"])[2]:
+        return ["final: nothing was refined since the pick"]
+    return problems
+
+
+def _complete(rows: Any, fields: tuple[str, ...], least: int) -> bool:
+    return isinstance(rows, list) and len(rows) >= least and all(
+        isinstance(row, dict) and all(str(row.get(f) or "").strip() for f in fields) for row in rows)
+
+
+def _system_shape(system: Any) -> list[str]:
+    found = system if isinstance(system, dict) else {}
+    problems = [f"system.json: `{key}` needs {least}+ entries with {', '.join(fields)}"
+                for key, fields, least in (("colours", ("name", "hex", "role"), 2),
+                                           ("fonts", ("name", "role", "licence"), 1))
+                if not _complete(found.get(key), fields, least)]
+    rules = found.get("rules")
+    if not isinstance(rules, list) or len(rules) < 3:
+        problems.append("system.json: `rules` needs at least 3 short rules")
+    return problems
+
+
+def need_system(record: Record) -> list[str]:
+    path = record.work / "system.json"
+    try:
+        system = json.loads(_read(path) or "{}")
+    except ValueError as error:
+        return [f"system.json is not valid JSON: {error}"]
+    problems = _system_shape(system)
+    if problems:
+        return problems
+    codes = {str(c["hex"]).lower() for c in system["colours"]}
+    problems = [f"system.json: {code} is not a #rrggbb colour" for code in codes if not HEX.match(code)]
+    if problems:
+        return problems
+    used = {colour for art in built(record, "final")[1].values() for colour in art.colours}
+    problems = [f"system.json: the logo uses {c}, which is not listed" for c in sorted(used - codes)]
+    if not any(ratio >= 4.5 for _, _, ratio in kit.pairs(system)):
+        problems.append("system.json: no two colours are readable together (4.5:1); add one")
+    return problems
+
+
+def deliver(record: Record) -> list[str]:
+    idea, logo, _ = built(record, "final")
+    system = json.loads(_read(record.work / "system.json"))
+    folder = record.work / "kit"
+    if folder.exists():
+        shutil.rmtree(folder)
+    return kit.build(str(record.data["name"]), idea, logo, system, folder)
+
+
+# --- questions ---------------------------------------------------------
+
+@dataclass
+class Question:
+    text: str
+    options: list[str]
+    shown: list[pathlib.Path]
+    several: bool = False
+
+
+def ask_brief(record: Record, keep: list[str]) -> Question:
+    del keep
+    return Question("Is this logo brief right?", ["Yes, start", "Change it"],
+                    [record.work / "brief.md"])
+
+
+def ask_directions(record: Record, keep: list[str]) -> Question:
+    del keep
+    return Question("Which direction should the logo follow?",
+                    [*directions(record), "None, try again"], [record.work / "directions.md"])
+
+
+def ask_ideas(record: Record, keep: list[str]) -> Question:
+    names = record.looks("ideas")[-1]["names"]
+    chosen = [name for key in keep for name in names if name == key or name.split(" ")[0] == key]
+    if not 1 <= len(chosen) <= 3 or len(chosen) != len(keep):
+        raise ScriptError('name your 1 to 3 strongest ideas: ask --keep "03,07,11"')
+    return Question("Which ideas should I draw properly?", [*chosen, "None, try again"],
+                    [record.work / "sheets" / "ideas.png"], True)
+
+
+def ask_pick(record: Record, keep: list[str]) -> Question:
+    del keep
+    logos = {name: built(record, name)[1] for name in drawn(record)}
+    sheet = record.work / "sheets" / "pick.png"
+    contact({n: logo["primary"].svg(0.1) for n, logo in logos.items()}, columns=3,
+            title="Which logo should I finish?", size=(460, 380),
+            tiny={n: logo["small"].svg() for n, logo in logos.items()}).save(sheet)
+    return Question("Which logo should I finish?", [*logos, "None, try again"],
+                    [sheet, *(record.work / f"build/{n}/primary.svg" for n in logos)])
+
+
+def ask_refine(record: Record, keep: list[str]) -> Question:
+    del keep
+    built(record, "final")
+    sheet = record.work / "sheets" / f"final-{len(record.looks('final'))}.png"
+    return Question("Is this the final logo?", ["Yes, final", "Change it"],
+                    [sheet, record.work / "build/final/primary.svg"])
+
+
+@dataclass
+class Stage:
+    name: str
+    lesson: str
+    make: str
+    need: Callable[[Record], list[str]]
+    ask: Callable[[Record, list[str]], Question] | None = None
+
+
+def nothing(record: Record) -> list[str]:
+    del record
+    return []
+
+
+STAGES = (
+    Stage("brief", "1-brief.md", "logo/brief.md", need_brief, ask_brief),
+    Stage("research", "2-research.md", "logo/research.md", need_research),
+    Stage("directions", "3-directions.md", "logo/directions.md", need_directions, ask_directions),
+    Stage("ideas", "4-ideas.md", "logo/ideas.py, then look ideas", need_ideas, ask_ideas),
+    Stage("draw", "5-draw.md", "logo/marks/A.py (B.py, C.py), with look A after each change",
+          need_draw),
+    Stage("pick", "6-review.md", "nothing new: review, then ask the user", need_draw, ask_pick),
+    Stage("refine", "7-refine.md", "logo/final.py, with look final after each change",
+          need_refine, ask_refine),
+    Stage("system", "8-system.md", "logo/system.json", need_system),
+    Stage("deliver", "9-deliver.md", "nothing: code builds the kit", nothing),
+    Stage("done", "9-deliver.md", "nothing", nothing),
+)
+NAMES = [stage.name for stage in STAGES]
+
+
+def current(record: Record) -> Stage:
+    return STAGES[NAMES.index(record.stage)]
+
+
+def accept(record: Record, chosen: list[str]) -> None:
+    """Carry the user's answer into the job."""
+    if record.stage == "directions":
+        record.data["direction"] = chosen[0]
+    elif record.stage == "ideas":
+        record.data["shortlist"] = chosen
+    elif record.stage == "pick":
+        record.data["picked"] = chosen[0]
+        shutil.copyfile(record.work / f"marks/{chosen[0]}.py", record.work / "final.py")
+        record.data["looks"].pop("final", None)

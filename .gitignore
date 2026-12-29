@@ -4,5 +4,6 @@ __pycache__/
 .ruff_cache/
 .branding-run/
 .logo-run/
+.logo-studio/
 dist/
 *.zip

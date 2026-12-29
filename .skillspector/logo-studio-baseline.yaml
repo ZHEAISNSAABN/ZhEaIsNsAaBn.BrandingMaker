@@ -1,0 +1,30 @@
+# SkillSpector baseline - findings listed here are suppressed on future scans.
+# Edit 'reason' fields and add glob 'rules' as needed. See docs/SUPPRESSION.md.
+version: 2
+scanner_version: 2.14.0
+rules: []
+fingerprints:
+- hash: sha256:351b3ad4fe16852dd6cb0b4dc24d1b523a9dc97a5ba2507142ca7ada309e4420
+  rule_id: AST3
+  file: logostudio/workshop.py
+  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in stages.py (logo/ideas.py, logo/marks/*.py, logo/final.py); running that script is the purpose of the tool'
+- hash: sha256:89e36ad932efa0f62a569cda47fc058e72d8dc2131b14973d07ea5400a562ac7
+  rule_id: AST4
+  file: tests/test_job.py
+  reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
+- hash: sha256:dbb95400a2099f693e575a5fd8ad843b4e8e0323f9c4dd6d7d852913416256fe
+  rule_id: AST4
+  file: tests/test_job.py
+  reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
+- hash: sha256:4b085ba84f9231f799d0ac85f4d7f519890d2ed10e57e7927062b81f29b288b0
+  rule_id: AST4
+  file: tests/test_job.py
+  reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
+- hash: sha256:efe8615ad1c22660db2a21b46a02735ab1fa77d8a0b5fced3cbbd49fde293eea
+  rule_id: AST3
+  file: tests/test_measure.py
+  reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
+- hash: sha256:809e30f51a677f110492ccb4df39bde3f949cb1ad316fcab283ea47e69efbada
+  rule_id: PE1
+  file: SKILL.md
+  reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'

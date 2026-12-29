@@ -6,6 +6,7 @@ Packages (each has its own version; no tagged releases yet):
 - `shared/` — guard contracts, versioned handoff schema, glossary (entity brief schema and evidence/status discipline: planned for v1).
 - `brand-naming/` — generate → eliminate → prove naming skill (spec accepted 2026-12-22).
 - `logo-maker/` — logo/identity maker skill (spec accepted 2026-12-22).
+- `logo-studio/` - a second, separate way to make a logo: draw real curves, look, fix, deliver. It replaces nothing yet; `logo-studio/COMPARE.md` says how to run both side by side.
 - `website-maker/` — later, not started.
 
 Data rule: hold the frame, search the world. Framework/border data lives in the skills as dated packs; per-case data is fetched live via SearchUnsearchable and never auto-promoted.
@@ -20,11 +21,20 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 - The kit tool writes the file list, tokens and guidelines. It does not draw or export artwork.
 - Word lists: English and Latin-letter Arabic profanity, plus short flag-only lists for regulated, claim and sacred terms. No Arabic-script profanity list and no political terms; the checker reports both.
 
+## Logo Studio (new path, side by side)
+
+- Its own skill (`branding-maker:logo-studio`), run folder (`.logo-studio/`), hook, tests and version. The `branding-maker` skill, its gates and its files are unchanged.
+- It needs Python 3.11+ and the libraries in `logo-studio/requirements.txt` (the old path needs none).
+- Code writes the record and measures the real SVG, PNG and PDF files. The model draws, looks at a rendered sheet, and fixes.
+- Its hook witnesses the user's taps and protects the record. It reads the tool call, so a script that hides the folder name can get past it. Without a hook, answers are marked "reported by Claude".
+- It does not check trademarks, print colours or whether Arabic reads well to a native reader, and it says so.
+- Use a separate chat for each path: loading `branding-maker` arms a hook that would block Logo Studio's questions and drawings.
+
 ## Mandatory PR gates
 
 Every pull request to `Dev`, `UAT` or `Prod` must pass both gates; no path filter may skip them:
 
 - **SlopThreshold** (`zh check`, pinned `slopthreshold==2.9.0`) — workflow `.github/workflows/slopthreshold.yml`.
-- **SkillSpector** (pinned `skillspector==2.14.0`, `--fail-on-findings --fail-on-incomplete`; scans both skills; the root skill and hook config are scanned with `--fail-on-findings` only) — workflow `.github/workflows/skillspector.yml`.
+- **SkillSpector** (pinned `skillspector==2.14.0`, `--fail-on-findings --fail-on-incomplete`; scans all three skills; the root skill and hook config are scanned with `--fail-on-findings` only) — workflow `.github/workflows/skillspector.yml`.
 
 A red or skipped gate blocks merge. Repo owner: also mark both checks as required in branch protection for `Dev` (Settings → Branches) so GitHub enforces it server-side.
