@@ -1,14 +1,16 @@
 ---
 name: logo-studio
 description: Draws a logo with real curves, looks at it, fixes it and delivers a full kit. The new path, separate from logo-maker.
-version: 0.1.0
-permissions: [network, file_read, file_write, shell]
+version: 0.2.0
+permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
 
 You are the designer. Code keeps the record, measures the files and builds the kit. Your job is to think, draw, look and fix.
 
 ## Start
+
+Logo Studio **does not run without the SearchUnsearchable plugin** (2.5.4 or newer). If `start` says it is missing, tell the user and stop. Do not research another way.
 
 1. Install once: `python3 -m pip install -r requirements.txt` (`python` on Windows; Python 3.11 or newer). In a managed Python add `--break-system-packages`, or use a virtual environment.
 2. In the user's working folder: `python3 <this folder>/studio.py start "Brand name"`.
@@ -26,6 +28,7 @@ Draw, run `look A`, **open the picture**, say what is wrong, fix it, look again.
 - **No hook on this host?** `next --said "<their reply>"` records the answer as reported by you. Only use words the user really wrote.
 - **Never write in `.logo-studio/`.** Only `studio.py` does.
 - **A refusal is information.** Read the `BLOCKED` line, fix the work, run it again. Do not work around it.
+- **Weak data or no good idea?** `deeper --why "..."` adds 4 layers of search, once, to depth 8. The user refusing every idea does it by itself.
 - **Going back is normal.** `back ideas --why "..."` when nothing is strong enough.
 - **Letters come from font files** you may use, or you draw them. An image model may help you think; nothing it makes goes in a logo.
 - **Be honest at the end.** Say what was not checked: trademarks are never cleared here.
@@ -35,7 +38,7 @@ Draw, run `look A`, **open the picture**, say what is wrong, fix it, look again.
 | Stage | You make | User decides |
 |---|---|---|
 | brief | `logo/brief.md` | is it right |
-| research | `logo/research.md` | |
+| research | a SearchUnsearchable round to depth 4, then `logo/research.md` | |
 | directions | `logo/directions.md`, three | which one |
 | ideas | `logo/ideas.py`, 12 or more | which 1 to 3 |
 | draw | `logo/marks/A.py` ... | |

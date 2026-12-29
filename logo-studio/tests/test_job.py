@@ -24,7 +24,9 @@ snowflakes and swooshes
 app icon and vans
 """
 RESEARCH = """## Competitors
-no web access
+- One https://one.example, a leaf
+- Two (https://two.example/ac), a drop
+- Three http://three.example/ a flake
 ## Repeated ideas to avoid
 snowflakes, sun pairs, three air lines
 ## What we learned
@@ -87,6 +89,7 @@ class Job(support.InFolder):
         self.write("brief.md", BRIEF)
         self.tap("Yes, start")
         self.passes("next")
+        self.search()
         self.write("research.md", RESEARCH)
         self.passes("next")
         self.write("directions.md", DIRECTIONS)
@@ -137,6 +140,7 @@ class FullRun(Job):
         story = (self.root / "logo/report.md").read_text(encoding="utf-8")
         self.assertIn("Is this the final logo? -> Yes, final (tap seen by the hook)", story)
         self.assertIn("moved the opening to calm the balance", story)
+        self.assertIn("Goal depth 4, reached 4 (reached)", story)
         self.blocked("finished", "next")
 
 
@@ -278,14 +282,13 @@ class CompareTests(Job):
             '<text x="5" y="70" font-size="60">No</text></svg>', encoding="utf-8")
         self.passes("compare", "start", "a=word.svg", "b=word.svg")
         with Image.open(self.root / "compare/blind.png") as sheet:
-            self.assertLess(sheet.convert("L").crop((20, 80, 430, 400)).getextrema()[0], 60)
+            darkest = min(sheet.convert("L").crop((20, 80, 430, 400)).tobytes())
+        self.assertLess(darkest, 60)
 
     def test_a_comparison_is_never_overwritten(self) -> None:
         self.passes("compare", "start", "old=old.svg", "new=new.svg")
         self.blocked("already holds", "compare", "start", "old=old.svg", "new=new.svg")
 
-
-del Job  # shared base, not a test of its own
 
 if __name__ == "__main__":
     unittest.main()

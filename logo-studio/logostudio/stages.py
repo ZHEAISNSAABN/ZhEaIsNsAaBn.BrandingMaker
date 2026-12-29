@@ -10,7 +10,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import kit
+from . import kit, search
 from .art import HEX, Art
 from .measure import check_art, twins
 from .record import Record, digest
@@ -22,7 +22,7 @@ LETTERS = ("A", "B", "C")
 BRIEF = (("Name", 1), ("What it does", 5), ("Who it is for", 3), ("Should feel", 3),
          ("Must avoid", 3), ("Where it appears", 3))
 RESEARCH = (("Competitors", 3), ("Repeated ideas to avoid", 6), ("What we learned", 12))
-OFFLINE = "no web access"
+LEAST_COMPETITORS = 3
 
 
 def sections(text: str) -> dict[str, str]:
@@ -127,13 +127,23 @@ def need_brief(record: Record) -> list[str]:
 
 
 def need_research(record: Record) -> list[str]:
+    """A finished SearchUnsearchable round, and notes that come from it."""
+    verdict, problems = search.round_problems(record)
     path = record.work / "research.md"
-    problems = _filled(path, RESEARCH)
-    text = _read(path)
-    links = set(re.findall(r"https?://[^\s)>\]]+", sections(text).get("Competitors", "")))
-    if len(links) < 3 and OFFLINE not in text.lower():
-        problems.append("research.md: link at least 3 competitors you looked at, "
-                        f"or write '{OFFLINE}' if you cannot search")
+    problems += _filled(path, RESEARCH)
+    if digest(path) == record.data.get("notes_before"):
+        problems.append("research.md: add what the deeper search found")
+    if problems:
+        return problems
+    links = set(re.findall(r"https?://[^\s)>\]]+", sections(_read(path))["Competitors"]))
+    if len(links) < LEAST_COMPETITORS:
+        more = "" if search.depth(record) == search.LAST_DEPTH else \
+            '. Not enough data at this depth? Run `deeper --why "..."`'
+        return [f"research.md: link at least {LEAST_COMPETITORS} competitors you opened{more}"]
+    problems = [f"research.md: {link} was never opened in the search"
+                for link in search.not_opened(record, links)]
+    if not problems:
+        search.keep_proof(record, verdict)
     return problems
 
 
@@ -153,6 +163,8 @@ def need_ideas(record: Record) -> list[str]:
     looks = record.looks("ideas")
     if not looks or looks[-1]["seal"] != digest(record.work / "ideas.py"):
         return ["draw the ideas in logo/ideas.py, then run `look ideas`"]
+    if looks[-1]["seal"] == record.data.get("refused_ideas"):
+        return ["the user refused these ideas; draw new ones, then run `look ideas`"]
     last = looks[-1]
     different = len(last["names"]) - len(last["notes"]) - len(last["faults"])
     if different < LEAST_IDEAS:
