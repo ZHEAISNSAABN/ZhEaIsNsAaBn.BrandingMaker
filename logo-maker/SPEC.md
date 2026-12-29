@@ -1145,3 +1145,255 @@ Search mode arms the round: mode full is declared before searching, a lowered mo
 - Claimed mode, mode_history, and mode_problems are
   recomputed; disagreement blocks. Validator version is
   0.27.0: receipts written by 0.25.0 must be re-made.
+
+## v0.28 amendment - validator boundaries (2026-12-28)
+
+Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+
+- Gate pass shape: artifact path+sha256 plus
+  validator_version and evidence_sha256 over the exact
+  ledger prefix before the gate. `gate_validator.py
+  --evidence-hash ledger.jsonl` prints the binding to
+  record. validator_run pass binds the prefix through its
+  gate (`--evidence-hash --through Gx`). A pass written
+  before/without that binding, or over changed earlier
+  evidence, is hand-written/stale and does not count; the
+  next gate and packaging block until the validator passes
+  over the bound evidence.
+- Sketch boundary: sketch tier/mode/source labels, paths
+  under sketch/sketches, and hashes of sketch-labelled
+  artefacts block in comparison candidates, judge verdict
+  bindings, visual sheet entries, and present receipts.
+  A sketch is inspiration for a new full run, never a
+  candidate promoted by copying or renaming it.
+- Finalist checkers: contrast and CVD events record
+  tool checkers.py (bundled), an artifact whose tool
+  matches, result pass, pairs, and candidates naming every
+  comparison finalist. Candidate SVG colours join palette
+  colours in the recomputed all-pairs floor. Covering only
+  the recommended finalist, an own-script contrast run, or
+  a checker_skip blocks the finalist picker; a skip remains
+  provisional exploration evidence only and blocks kit.
+- SPEC part-read remains explicit provisional disclosure,
+  never a full-read claim, and blocks kit packaging.
+- Validator version is 0.28.0: receipts written by 0.27.0
+  must be re-made with present.py.
+
+## v0.29 amendment - concept-start ledger (2026-12-28)
+
+Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+
+- A/B defect: concept start without --ledger created a run
+  whose submit blocked with no ledger recorded, a dead end
+  inside the run. Start now resolves the ledger before
+  creating state: omitted --ledger creates run.jsonl in the
+  run folder (outside .branding-run/, which the hook denies
+  direct writes to) and records it in state and marker; the
+  stage card and report name it.
+- Explicit --ledger must already exist and be writable;
+  missing or unwritable refuses at start with the exact
+  instruction (create it empty first, or omit --ledger).
+  No state is created on refusal.
+- An existing non-empty run.jsonl is an earlier run's
+  evidence: start refuses rather than truncating or silently
+  adopting it; pass --ledger <new empty file> or move it.
+- Legacy pre-v0.29 state with no ledger recorded recovers at
+  submit: run.py creates and records run.jsonl (marker
+  synced), then the validator blocks on the missing evidence
+  itself. A non-empty unrecorded run.jsonl is not adopted
+  silently; the block names the stop/restart recovery. A
+  recorded ledger deleted mid-run blocks with its recovery.
+- Sketch mode still has no ledger and creates none. Concept
+  mode keeps its honest limits: ledger creation never
+  upgrades concept to full and kit stays blocked.
+- Validator version stays 0.28.0: validator rules did not
+  change, so existing receipts and pass bindings remain
+  valid.
+
+## v0.30 amendment - Dev review bugs 1-6 (2026-12-28)
+
+Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+
+- Pair roles: each contrast/CVD pair may declare
+  role touching|meaning|decorative. Floor 3.0 applies to
+  touching, meaning, and undeclared pairs. Decorative needs a
+  reason, identical role map in both checker events, every
+  colour floored against at least one partner, checker value
+  is the worst floored pair. All pairs still listed and
+  recomputed; adjacency is a declared fact the validator
+  cannot prove from hexes, disclosed in the ledger.
+- Evidence hash: --evidence-hash validates first (through the
+  named gate, or the next pending gate pre-gate) and refuses
+  an invalid ledger with exit 1 and no binding; a missing
+  gate never falls back to hashing the whole ledger.
+- Record: run.py record picker|brief-signoff|
+  provisional-acceptance appends one event with code-derived
+  seq, strictly increasing ts, invocation_id, hash chain,
+  exact scope_tokens, and brief artifact sha256. Duplicate or
+  picker-less acceptance refuses, ledger unchanged.
+- Witness: UserPromptSubmit hook appends hash-only entries
+  (HMAC with per-run secret, never raw prompt) to
+  .branding-run/user-prompts.jsonl during an active run.
+  Acceptance approval source user_prompt_submit must match an
+  unconsumed witness after its picker. Typed approval with
+  hooks claimed blocks; without hooks it is provisional and
+  kit packaging blocked. Picker taps are not prompts: tap
+  approval without a typed prompt stays unwitnessed.
+- Kit folder: out/kit is the only kit location. Write/edit/
+  shell kit paths deny except full mode at deliver/done with
+  full validator + receipt passing. Concept/sketch never.
+- Stop: run.py stop via variable executable ($RUN stop,
+  %RUN% stop, $env:RUN stop) or variable subcommand
+  (run.py $CMD) asks the user, like the literal form.
+- Validator version is 0.30.0: receipts written by 0.28.0
+  must be re-made with present.py.
+
+## v0.31 amendment - run export (2026-12-28)
+
+Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
+
+- Destination export/<run_id-prefix>-<UTC timestamp>/ (or
+  --out parent), written via a staging folder and renamed;
+  an existing destination refuses, old exports preserved,
+  destination inside out/ or run-state folders refused.
+- Neutral names: brief/research/rooms/judges/logo-brief/
+  candidates/checks/sheet/report, ledger.jsonl, receipt.json,
+  state.json with root redacted, naming.json when recorded,
+  kit/ only full deliver/done. Manifest lists role, source,
+  export path, sha256, bytes per file; manifest hash printed.
+- Refusals write nothing: stage before deliver, stopped,
+  sketch, hook-test, validator problems (concept: kit
+  problems), missing/empty required artefacts, receipt/sheet/
+  candidate changed or missing, ledger history edited since
+  the receipt (evidence hash matches no ledger line-prefix;
+  appended events after the prefix are fine), out/kit present
+  in concept/sketch.
+- Export never mutates state or ledger.
+
+## v0.32 amendment - tap witness, record kinds, judge export (2026-12-28)
+
+Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+
+- Tap witness: PostToolUse hook on AskUserQuestion appends a
+  hash-only witness (source picker_tap) of the tapped option
+  label; only labels the picker offered count. A taps-only run
+  approves without a typed prompt.
+- Approval binding: acceptance/permission approval binds the
+  approve option (label starts with a clear yes) or a clear-yes
+  prompt; a tapped rejection or a "no" is witnessed but never
+  counts. Selection binds the exact tapped option label for
+  the selected candidate. One witness hash+ts is consumed
+  once; the same yes at a new timestamp is a new witness.
+- Record kinds: selection, generation-depth (ladder checked),
+  depth-disclosure, depth-permission join picker/acceptance;
+  hand-written selection/depth JSON is no longer needed.
+- Judge export: `run.py export --judge` at any stage/mode
+  (sketch included) copies what exists from disk, lists
+  missing/changed artefacts and validator problems in the
+  manifest, writes NOT-DELIVERY.txt, never mutates state or
+  ledger, and is never delivery. Delivery export refusals
+  are unchanged.
+- Validator version is 0.32.0: receipts written by 0.30.0
+  must be re-made with present.py. Package 0.1.13 on Dev,
+  not promoted.
+
+## v0.33 amendment - one judge file, exact approval (2026-12-28)
+
+Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
+
+- Judge file: `run.py export --judge` also writes
+  judge-export.md: run info, brief, every SVG in full with
+  SHA-256, other run files, missing/changed list, validator
+  result per gate, approvals, history, ledger. Approvals and
+  ledger come last so a judge can look before being told. Over
+  300 KB it becomes numbered parts whose pieces join to the
+  original bytes. Files outside the run folder, run state and
+  names that look like keys are listed, never shown.
+- Delivery: run.py records the file's SHA-256 in
+  .branding-run/judge-exports.json; the hook allows a file
+  sender to send exactly those bytes at any stage or mode. An
+  edited copy follows the normal delivery rules.
+- Tap: the witness stores the identity of the question it
+  answered (question text + option labels). It must equal the
+  recorded picker's. The last tap on that question counts.
+- Approve option: provisional-acceptance, brief-signoff and
+  beyond-depth-8 pickers mark exactly one option approve and
+  its label starts with a yes. The label is compared exactly,
+  so "Accept provisional - no kit" works. A "(Recommended)"
+  tag added by the host is ignored.
+- Typed reply: every word must belong to a plain yes, and it
+  must be the first reply after the picker. Any condition or
+  other word means ask again.
+- run.py, the hook and the validator share tools/approval.py.
+- Limits: the witness and the export list are files on the same
+  disk, not proof against a determined bypass. Sketch-mode brief
+  approval is still typed by the model (submit --approved).
+- Validator version is 0.33.0: receipts written by 0.32.0 must
+  be re-made with present.py.
+
+## v0.34 amendment - remaining gaps (2026-12-28)
+
+Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+
+- Sketch approval: the hook leaves .branding-run/hook-seen when a
+  host runs it. Then `submit --approved` needs a witnessed tap on
+  "Approve this brief?" (options "Approve brief" / "Change it") or
+  a plain yes, given after brief.md was last saved. Without hooks
+  the approval is labelled typed by the model, not witnessed.
+- Run history: `start` moves the finished run's state, witnesses
+  and a copy of out/ to .branding-run/history/<run_id>/. The new
+  state lists it in previous_runs; start, report and the judge
+  file name it and say that a stopped run did not pass.
+- Sealed rooms: the first sub-agent (agent_id) to write a file in
+  out/rooms or out/judges owns it. Other sub-agents are denied
+  Read, Write, Grep, Glob and shell access. Rooms are sealed
+  during stage rooms; judges until deliver. The main conversation
+  has no agent_id and reads everything.
+- Drawing: a command that runs a script containing drawing code
+  counts as drawing. The brief sign-off (all modes) also refuses
+  while out/ holds image files made since start.
+- Stopped run: sending a file from its out/ asks the user first
+  and names the stage it stopped at.
+- Limits: names only. A shell wildcard over a parent folder, or a
+  script that opens another room's file, is not seen. Image dates
+  can be forged. Hosts that send no agent_id are not sealed.
+- Validator version stays 0.33.0.
+
+
+## v0.35 amendment - SearchUnsearchable 2.5.4 adoption (2026-12-29)
+
+Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+
+- Expected SearchUnsearchable version 2.5.4 (Prod bf106085);
+  the root fetch pin moves with it. A 2.4.0 attestation reads
+  stale; the log may raise the floor, never lower it.
+- Depth is the category tree, mirroring upstream
+  category_tree: category events name parents, parents set the
+  layer, a typed depth number never does. Every category in a
+  layer needs its own executed search and its own opened page
+  (one page URL evidences one category); every category above
+  the goal layer is split, saturated, or out_of_scope.
+  covered_elsewhere is named in depth_open_branches and still
+  owed. The old scaled distinct-count depth rule is replaced:
+  a flat log claiming depth by numbers blocks.
+- Target depth is declared on the mode event
+  (event mode full --target-depth N); lowering it needs a
+  recorded reason; asserted or target depth above 4 needs a
+  recorded depth_override after the warning and explicit
+  go-ahead. Claimed target_depth, depth_result,
+  depth_open_branches, depth_problems, deepest_branch, and
+  category_tree are recomputed.
+- Typed duplicates: beside signed recorder queries, a typed
+  query is excluded from searches, executed, categories, and
+  depth, named in duplicate_query_problems, and blocks as
+  no_typed_duplicate_queries. Claimed duplicate fields are
+  recomputed.
+- Branch logs: the opened parent log's tree joins the branch;
+  the branch answers for its own categories and their
+  ancestors. A parent_log reference alone inherits nothing.
+- Limits: signature presence only here; HMAC verification is
+  upstream round_log.py check on the recorder machine. The
+  tree proves completeness of the declared categories, not
+  that a subcategory truly belongs to its parent.
+- Validator version is 0.34.0: receipts written by 0.33.0
+  must be re-made with present.py.

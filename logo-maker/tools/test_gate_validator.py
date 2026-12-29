@@ -1,4 +1,6 @@
+import contextlib
 import hashlib
+import io
 import itertools
 import json
 import pathlib
@@ -8,8 +10,12 @@ import unittest
 
 sys.path.insert(
     0, str(pathlib.Path(__file__).resolve().parent.parent / "tools"))
+# sibling tool import after sys.path setup
+from approval import event_picker_sha256  # noqa: E402
+# sibling tool import after sys.path setup
 from gate_validator import (  # noqa: E402
-    contrast_ratio, cvd_ratio, event_hash, validate)
+    VALIDATOR_VERSION, contrast_ratio, cvd_ratio, event_hash,
+    evidence_sha256, main as validator_main, validate)
 
 SHA = "a" * 64
 FIXTURE = pathlib.Path(tempfile.mkdtemp(prefix="logo-ledger-"))
@@ -18,6 +24,7 @@ PALETTE = {"ink": "#111111", "ground": "#ffffff", "accent": "#d84315"}
 
 def write_artifact(name, data):
     path = FIXTURE / name
+    path.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(data, (dict, list)):
         data = json.dumps(data)
     path.write_text(data, encoding="utf-8")
@@ -44,7 +51,8 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.4.0 round_log format: mode full
+# Real SearchUnsearchable 2.5.4 round_log format: mode full
+# with target_depth, category tree declared before searching,
 # declared first (arms hooks), then attestation;: type query/page/
 # event, kind is a subfield, every event seq/at/depth and the one
 # generated invocation_id for the whole log, queries carry
@@ -74,11 +82,14 @@ def round_log_entries():
         return entry
 
     add({"type": "event", "kind": "mode", "mode": "full",
-         "message": "full"})
+         "target_depth": 1, "message": "full"})
     add({"type": "event", "kind": "attestation",
-         "skill_version": "2.4.0", "expected_version": "2.4.0",
+         "skill_version": "2.5.4", "expected_version": "2.5.4",
          "audience": "ai_consumer", "enforcement": "hook",
-         "message": "loaded 2.4.0"})
+         "message": "loaded 2.5.4"})
+    for name in ("letterform", "emblem"):
+        add({"type": "event", "kind": "category",
+             "category": name, "message": name})
     add({"type": "event", "kind": "sections_read",
          "sections": ["trigger_modes", "presentation_contract",
                       "phase_0", "phase_1", "phase_2", "phase_3",
@@ -99,7 +110,8 @@ def round_log_entries():
              "source": "hook_recorder", "sig": "sig-fixture"})
     for i in range(9):
         add({"type": "page", "url": f"https://example.invalid/{i}",
-             "status": "opened", "method": "extract_page"})
+             "status": "opened", "method": "extract_page",
+             "category": "letterform" if i % 2 else "emblem"})
     add({"type": "page", "url": "https://example.invalid/x",
          "status": "blocked"})
     for i in range(3):
@@ -148,7 +160,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.27.0",
+    "decision": "select-finalist", "validator_version": "0.34.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -164,7 +176,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.27.0",
+    "decision": "select-finalist", "validator_version": "0.34.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -189,6 +201,7 @@ def checker_event(name, palette=PALETTE):
              for fg, bg in itertools.combinations(palette, 2)]
     return {"kind": "checker", "name": name, "tool": "checkers.py",
             "artifact": CHECKER_ARTIFACTS[name], "result": "pass",
+            "candidates": ["A", "B"],
             "value": min(pair["value"] for pair in pairs),
             "pairs": pairs}
 
@@ -258,7 +271,12 @@ def full_events():
             gate("G1"), run("G1"), gate("G2"), run("G2"),
             picker("brief-signoff"),
             artifact("brief_signoff", signed_by="Hassan",
-                     scope_tokens=["brief"]),
+                     scope_tokens=["brief"],
+                     approval={"source": "user_prompt_submit",
+                               "clear_yes": True,
+                               "prompt_sha256": "b" * 64,
+                               "prompt_ts":
+                               "2026-12-23T08:10:30+02:00"}),
             gate("G3"), run("G3"),
             {"kind": "generation_depth", "depth": 4,
              "idea_quality": "good"},
@@ -309,7 +327,12 @@ def full_events():
              "artifact": PRESENT_RECEIPT},
             picker("select-finalist"),
             {"kind": "selection", "candidate": "A",
-             "selected_by": "Hassan", "decision": "select-finalist"},
+             "selected_by": "Hassan", "decision": "select-finalist",
+             "approval": {"source": "user_prompt_submit",
+                          "clear_yes": True,
+                          "prompt_sha256": "c" * 64,
+                          "prompt_ts":
+                          "2026-12-23T08:37:30+02:00"}},
             {"kind": "size_proof", "px": 16,
              "artifact": {"path": "proof/16.png", "sha256": SHA}},
             {"kind": "size_proof", "px": 32,
@@ -328,12 +351,35 @@ def full_events():
     return restamp(raw)
 
 
+def _bind_pass(events, index, only_existing=False):
+    event = events[index]
+    if event.get("kind") == "gate" and event.get("status") == "pass":
+        if only_existing and "evidence_sha256" not in event:
+            return
+        event["validator_version"] = VALIDATOR_VERSION
+        event["evidence_sha256"] = evidence_sha256(events[:index])
+    elif event.get("kind") == "validator_run" and \
+            event.get("result") == "pass":
+        if only_existing and "evidence_sha256" not in event:
+            return
+        gate_at = next((i for i, e in enumerate(events[:index])
+                        if e.get("kind") == "gate"
+                        and e.get("gate") == event.get("through")
+                        and e.get("status") == "pass"), None)
+        if gate_at is None:
+            return
+        event["validator_version"] = VALIDATOR_VERSION
+        event["evidence_sha256"] = evidence_sha256(
+            events[:gate_at + 1])
+
+
 def restamp(events):
     prev = ""
     for i, event in enumerate(events):
         event["seq"] = i + 1
         event.setdefault("invocation_id", f"inv-{i + 1}")
         event["ts"] = f"2026-12-23T08:{i:02d}:00+02:00"
+        _bind_pass(events, i)
         event.pop("hash", None)
         event["hash"] = event_hash(event, prev)
         prev = event["hash"]
@@ -342,7 +388,8 @@ def restamp(events):
 
 def rechain(events):
     prev = ""
-    for event in events:
+    for i, event in enumerate(events):
+        _bind_pass(events, i, only_existing=True)
         event.pop("hash", None)
         event["hash"] = event_hash(event, prev)
         prev = event["hash"]
@@ -1050,7 +1097,7 @@ class GateValidatorTest(unittest.TestCase):
         events = full_events()
         find(events, "search_diagnostic")["round_log"] = \
             round_log_artifact(name, entries)
-        return validate(events)
+        return validate(rechain(events))
 
     def test_query_without_execution_evidence_blocks(self):
         entries = round_log_entries()
@@ -1642,7 +1689,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.27.0",
+                "validator_version": "0.34.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1692,12 +1739,130 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.27.0",
+                "validator_version": "0.34.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
         problems = validate(rechain(events))
         self.assertTrue(any("present_receipt candidate A" in p
+                            for p in problems), problems)
+
+    # --- v0.28 validator boundaries ---
+    def test_hand_written_gate_pass_blocks(self):
+        events = full_events()
+        gate = find(events, "gate", gate="G0")
+        gate.pop("validator_version")
+        gate.pop("evidence_sha256")
+        problems = validate(rechain(events))
+        self.assertTrue(any("gate G0 pass is not validator-bound"
+                            in p for p in problems), problems)
+
+    def test_stale_gate_evidence_binding_blocks(self):
+        events = full_events()
+        find(events, "gate", gate="G0")["evidence_sha256"] = SHA
+        problems = validate(events)
+        self.assertTrue(any("gate G0 pass evidence_sha256"
+                            in p for p in problems), problems)
+
+    def test_unbound_validator_run_blocks(self):
+        events = full_events()
+        run = find(events, "validator_run", through="G0")
+        run.pop("validator_version")
+        run.pop("evidence_sha256")
+        problems = validate(rechain(events))
+        self.assertTrue(any("validator_run --through G0 pass is "
+                            "not validator-bound" in p
+                            for p in problems), problems)
+
+    def test_sketch_tier_candidate_blocks(self):
+        events = full_events()
+        entry = find(events, "comparison")["candidates"][0]
+        entry["source_tier"] = "sketch"
+        problems = validate(rechain(events))
+        self.assertTrue(any("comparison candidate A is sketch tier"
+                            in p for p in problems), problems)
+
+    def test_sketch_path_candidate_blocks(self):
+        events = full_events()
+        sketch = write_artifact("out/sketches/a.svg",
+                                "<svg><rect fill='#111111'/></svg>")
+        find(events, "comparison")["candidates"][0]["artifact"] = \
+            sketch
+        problems = validate(rechain(events))
+        self.assertTrue(any("comparison candidate A is a sketch "
+                            "artefact" in p for p in problems),
+                        problems)
+
+    def test_sketch_verdict_and_receipt_targets_block(self):
+        events = full_events()
+        sketch = write_artifact("sketch-a.svg",
+                                "<svg><rect fill='#111111'/></svg>")
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "comparison")
+        events.insert(at, {"kind": "sketch", "artifact": sketch})
+        verdict = write_artifact("judge-verdict-sketch.json", {
+            "judge": "GuardSeat", "verdict": "A",
+            "ranking": ["A", "B"],
+            "candidate_sha256": {"A": sketch["sha256"],
+                                 "B": SVG_B["sha256"]}})
+        find(events, "judge_verdict")["verdict_artifact"] = verdict
+        receipt = write_artifact("present-receipt-sketch.json", {
+            "decision": "select-finalist",
+            "validator_version": VALIDATOR_VERSION,
+            "sheet": {"path": VISUAL_SHEET["path"],
+                      "sha256": VISUAL_SHEET["sha256"]},
+            "candidates": {"A": sketch["sha256"],
+                           "B": SVG_B["sha256"]},
+            "evidence_log_sha256": SHA, "open_flags": []})
+        find(events, "present_receipt")["artifact"] = receipt
+        problems = validate(restamp(events))
+        self.assertTrue(any("judge_verdict target A is a sketch"
+                            in p for p in problems), problems)
+        self.assertTrue(any("present_receipt candidate A is a "
+                            "sketch" in p for p in problems),
+                        problems)
+
+    def test_contrast_covering_only_b_blocks(self):
+        events = full_events()
+        find(events, "checker", name="contrast")["candidates"] = ["B"]
+        problems = validate(rechain(events))
+        self.assertTrue(any("checker contrast does not cover every "
+                            "finalist" in p and "A" in p
+                            for p in problems), problems)
+
+    def test_cvd_covering_only_b_blocks(self):
+        events = full_events()
+        find(events, "checker", name="cvd")["candidates"] = ["B"]
+        problems = validate(rechain(events))
+        self.assertTrue(any("checker cvd does not cover every "
+                            "finalist" in p and "A" in p
+                            for p in problems), problems)
+
+    def test_cvd_skip_never_satisfies_finalist(self):
+        events = [e for e in full_events()
+                  if not (e["kind"] == "checker"
+                          and e["name"] == "cvd")]
+        at = next(i for i, e in enumerate(events)
+                  if e["kind"] == "comparison")
+        events.insert(at, {"kind": "checker_skip", "tool": "cvd",
+                           "reason": "checker unavailable",
+                           "provisional": True,
+                           "accepted_by": "Hassan"})
+        problems = validate(restamp(events))
+        self.assertTrue(any("checker cvd does not cover every "
+                            "finalist" in p for p in problems),
+                        problems)
+
+    def test_own_script_contrast_blocks(self):
+        events = full_events()
+        checker = find(events, "checker", name="contrast")
+        checker["tool"] = "my_contrast.py"
+        checker["artifact"] = write_artifact(
+            "checker-contrast-own.json",
+            {"tool": "my_contrast.py", "result": "pass"})
+        problems = validate(rechain(events))
+        self.assertTrue(any("checker contrast tool" in p
+                            and "not bundled checkers.py" in p
                             for p in problems), problems)
 
     # --- v0.22 SearchUnsearchable 2.3.6 adoption ---
@@ -1807,14 +1972,14 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("hook_evidence_source" in p
                             for p in problems), problems)
 
-    def test_stale_236_below_239_floor_blocks(self):
+    def test_stale_236_below_254_floor_blocks(self):
         def mutate(entries):
             for e in entries:
                 if e.get("kind") == "attestation":
                     e["skill_version"] = "2.3.6"
                     e["expected_version"] = "2.3.6"
         problems = self._round_log_variant(mutate, "rl-stale239.jsonl")
-        self.assertTrue(any("stale below" in p and "2.4.0" in p
+        self.assertTrue(any("stale below" in p and "2.5.4" in p
                             for p in problems), problems)
 
     def test_browser_load_supported_ceiling_no_extract_script(self):
@@ -2008,7 +2173,7 @@ class GateValidatorTest(unittest.TestCase):
         entries = self._depth8_entries()
         for e in entries:
             if e["type"] == "query":
-                e["depth"] = 1
+                e["depth"] = 8
         entries[0]["parent_log"] = "does-not-exist.jsonl"
         problems = self._with_round_log(
             "rl-depth8-fake-parent.jsonl", entries)
@@ -2018,34 +2183,203 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("computed depth" in p
                             for p in problems), problems)
 
-    def test_real_parent_layers_union_with_branch(self):
-        parent = [dict(e) for e in round_log_entries()
-                  if e["type"] == "query"][:2]
-        for i, e in enumerate(parent):
-            e["depth"] = i + 1
-            e["seq"] = i + 1
+    def test_real_parent_tree_union_with_branch(self):
+        # Branch log: parent declares the tree and evidences
+        # layer 1; branch evidences its layer-2 categories.
+        parent = round_log_entries()
+        for e in parent:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
+        insert_at = next(i for i, e in enumerate(parent)
+                         if e["type"] == "query")
+        subs = []
+        for name, par in (("monogram", "letterform"),
+                          ("seal", "emblem")):
+            subs.append({"type": "event", "kind": "category",
+                         "category": name, "parent": par,
+                         "message": name, "depth": 2,
+                         "invocation_id": "inv-rl-round-1",
+                         "at": parent[insert_at]["at"]})
+        parent[insert_at:insert_at] = subs
+        for index, entry in enumerate(parent, start=1):
+            entry["seq"] = index
         round_log_artifact("parent-real.jsonl", parent)
         entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
         queries = [e for e in entries if e["type"] == "query"]
-        for i, query in enumerate(queries[:4]):
-            query["category"] = f"category {i}"
-            query["depth"] = 3 + i // 2
-        last_at = entries[-1]["at"]
-        for i in range(2):
-            entries.append({
-                "type": "event", "kind": "relation",
-                "message": f"relation {i}",
-                "invocation_id": "inv-rl-round-1",
-                "at": last_at, "depth": 4})
+        for i, query in enumerate(queries):
+            query["category"] = "monogram" if i % 2 else "seal"
+            query["depth"] = 2
+        pages = [e for e in entries if e["type"] == "page"
+                 and e.get("status") == "opened"]
+        for i, page in enumerate(pages):
+            page["category"] = "monogram" if i % 2 else "seal"
+            page["url"] = f"https://branch.invalid/{i}"
         entries[0]["parent_log"] = "parent-real.jsonl"
         for index, entry in enumerate(entries, start=1):
             entry["seq"] = index
         problems = self._with_round_log(
             "rl-branch-real-parent.jsonl", entries)
         self.assertFalse(any("computed depth" in p
-                             or "depth layers" in p
+                             or "depth_open_branches" in p
+                             or "depth_problems" in p
                              or "parent_log_problems" in p
                              for p in problems), problems)
+
+    # --- v0.35 SearchUnsearchable 2.5.4 tree adoption ---
+    def _tree2_entries(self, seal_page=True, seal_query=True,
+                       close_emblem=None):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
+        insert_at = next(i for i, e in enumerate(entries)
+                         if e["type"] == "query")
+        subs = [{"type": "event", "kind": "category",
+                 "category": "monogram", "parent": "letterform",
+                 "message": "monogram", "depth": 2,
+                 "invocation_id": "inv-rl-round-1",
+                 "at": entries[insert_at]["at"]}]
+        if close_emblem:
+            subs.append({"type": "event", "kind": close_emblem,
+                         "category": "emblem",
+                         "message": "emblem closed", "depth": 1,
+                         "invocation_id": "inv-rl-round-1",
+                         "at": entries[insert_at]["at"]})
+        else:
+            subs.append({"type": "event", "kind": "category",
+                         "category": "seal", "parent": "emblem",
+                         "message": "seal", "depth": 2,
+                         "invocation_id": "inv-rl-round-1",
+                         "at": entries[insert_at]["at"]})
+        entries[insert_at:insert_at] = subs
+        queries = [e for e in entries if e["type"] == "query"]
+        for i, query in enumerate(queries[:4]):
+            query["category"] = ("letterform", "emblem",
+                                 "monogram",
+                                 "seal" if seal_query
+                                 and not close_emblem
+                                 else "emblem")[i]
+            query["depth"] = 1 if i < 2 or (
+                i == 3 and close_emblem) else 2
+        pages = [e for e in entries if e["type"] == "page"
+                 and e.get("status") == "opened"]
+        for i, page in enumerate(pages[:4]):
+            page["category"] = ("letterform", "emblem",
+                                "monogram",
+                                "seal" if seal_page
+                                and not close_emblem
+                                else "emblem")[i]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        return entries
+
+    def test_genuine_tree_depth2_passes(self):
+        problems = self._with_round_log(
+            "rl-tree2.jsonl", self._tree2_entries())
+        self.assertEqual(problems, [])
+
+    def test_open_branch_owed_blocks_target(self):
+        problems = self._with_round_log(
+            "rl-tree2-open.jsonl",
+            self._tree2_entries(seal_page=False))
+        self.assertTrue(any("depth_open_branches" in p
+                            and "seal: no page opened" in p
+                            for p in problems), problems)
+
+    def test_covered_elsewhere_stays_owed(self):
+        entries = self._tree2_entries(seal_page=False,
+                                      seal_query=False)
+        entries.append({
+            "type": "event", "kind": "covered_elsewhere",
+            "category": "seal", "message": "searched last round",
+            "invocation_id": "inv-rl-round-1",
+            "at": entries[-1]["at"], "depth": 2})
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log(
+            "rl-tree2-covered.jsonl", entries)
+        self.assertTrue(any("seal: covered elsewhere" in p
+                            for p in problems), problems)
+
+    def test_saturation_and_out_of_scope_close_branch(self):
+        for kind in ("saturation", "out_of_scope"):
+            problems = self._with_round_log(
+                f"rl-tree2-{kind}.jsonl",
+                self._tree2_entries(close_emblem=kind))
+            self.assertFalse(any("computed depth" in p
+                                 or "depth_open_branches" in p
+                                 or "depth_problems" in p
+                                 for p in problems),
+                             (kind, problems))
+
+    def test_flat_fake_depth_blocks(self):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 4
+            if e["type"] == "query":
+                e["depth"] = 4
+        problems = self._with_round_log("rl-flat4.jsonl", entries)
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_stale_240_below_254_floor_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "attestation":
+                    e["skill_version"] = "2.4.0"
+                    e["expected_version"] = "2.4.0"
+        problems = self._round_log_variant(mutate, "rl-stale240.jsonl")
+        self.assertTrue(any("stale below" in p and "2.5.4" in p
+                            for p in problems), problems)
+
+    def test_typed_duplicate_excluded_and_blocks(self):
+        entries = round_log_entries()
+        typed = dict(next(e for e in entries
+                          if e["type"] == "query"))
+        typed.pop("source", None)
+        typed.pop("sig", None)
+        typed["at"] = entries[-1]["at"]
+        entries.append(typed)
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log("rl-typed-dup.jsonl",
+                                        entries)
+        self.assertTrue(any("no_typed_duplicate_queries" in p
+                            and "duplicate typed query" in p
+                            for p in problems), problems)
+        self.assertFalse(any("searches=" in p
+                             for p in problems), problems)
+
+    def test_target_depth_above_four_without_override_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "mode":
+                    e["target_depth"] = 5
+        problems = self._round_log_variant(
+            mutate, "rl-target5.jsonl")
+        self.assertTrue(any("depth_override" in p
+                            for p in problems), problems)
+
+    def test_target_depth_lowered_without_reason_blocks(self):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
+        entries.append({
+            "type": "event", "kind": "mode", "mode": "full",
+            "target_depth": 1, "message": "full",
+            "invocation_id": "inv-rl-round-1",
+            "at": entries[-1]["at"], "depth": 1})
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log("rl-target-lowered.jsonl",
+                                        entries)
+        self.assertTrue(any("target depth lowered" in p
+                            for p in problems), problems)
 
     def test_receipt_from_validator_024_blocks_as_stale(self):
         events = full_events()
@@ -2056,8 +2390,193 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.27.0" in p
+                            or "validator 0.34.0" in p
                             for p in problems), problems)
+
+
+class DevReviewValidatorTest(unittest.TestCase):
+    """Bugs 1, 2, 4: pair roles, evidence-hash, witnessed approval."""
+
+    def _bakery(self, role=None, reason=None, cvd_role="same"):
+        palette = {"ink": "#111111", "yellow": "#f2c200",
+                   "bone": "#f5efe0"}
+        events = full_events()
+        find(events, "palette")["artifact"] = write_artifact(
+            "palette-bakery.json", {"colours": [
+                {"name": n, "hex": h} for n, h in palette.items()]})
+        bakery_svg = svg_artifact("candidate-bakery.svg", palette)
+        for e in events:
+            if e["kind"] == "construction_record":
+                e["artifact"] = bakery_svg
+            if e["kind"] == "comparison":
+                for entry in e["candidates"]:
+                    entry["artifact"] = bakery_svg
+            if e["kind"] == "checker":
+                e.update(checker_event(e["name"], palette))
+        for name in ("contrast", "cvd"):
+            checker = find(events, "checker", name=name)
+            pair_role = role if name == "contrast" or cvd_role == "same" \
+                else cvd_role
+            for pair in checker["pairs"]:
+                if {pair["fg"], pair["bg"]} == {"yellow", "bone"} \
+                        and pair_role:
+                    pair["role"] = pair_role
+                    if reason:
+                        pair["reason"] = reason
+            floored = [q["value"] for q in checker["pairs"]
+                       if q.get("role") != "decorative"]
+            checker["value"] = min(floored) if floored else 0
+        return rechain(events)
+
+    def test_decorative_pair_disclosed_not_floored(self):
+        events = self._bakery(
+            "decorative", "yellow disc and bone ground never adjacent "
+            "in A or B; ink ring separates them")
+        problems = validate(events)
+        self.assertFalse(any("below 3.0" in p for p in problems),
+                         problems)
+
+    def test_decorative_without_reason_blocks(self):
+        problems = validate(self._bakery("decorative"))
+        self.assertTrue(any("decorative" in p and "reason" in p
+                            for p in problems), problems)
+
+    def test_pair_role_divergence_blocks(self):
+        events = self._bakery("decorative", "never adjacent",
+                              cvd_role="touching")
+        problems = validate(events)
+        self.assertTrue(any("role" in p for p in problems), problems)
+
+    def test_all_decorative_blocks(self):
+        events = self._bakery("decorative", "never adjacent")
+        for name in ("contrast", "cvd"):
+            checker = find(events, "checker", name=name)
+            for pair in checker["pairs"]:
+                pair["role"] = "decorative"
+                pair["reason"] = "never adjacent"
+            checker["value"] = 0
+        problems = validate(rechain(events))
+        self.assertTrue(any("decorative" in p for p in problems),
+                        problems)
+
+    def _ledger_file(self, events):
+        path = FIXTURE / "evidence-hash-ledger.jsonl"
+        path.write_text("\n".join(json.dumps(e) for e in events),
+                        encoding="utf-8")
+        return str(path)
+
+    def test_evidence_hash_refuses_invalid_ledger(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = validator_main(
+                ["gate_validator.py", "--evidence-hash",
+                 "--through", "G6",
+                 self._ledger_file([{"kind": "nonsense"}])])
+        self.assertEqual(code, 1)
+        self.assertIn("BLOCKED:", out.getvalue())
+        self.assertNotIn('"evidence_sha256":', out.getvalue())
+
+    def test_evidence_hash_valid_through_gate(self):
+        events = full_events()
+        gate_at = next(i for i, e in enumerate(events)
+                       if e["kind"] == "gate" and e["gate"] == "G4")
+        witness = FIXTURE / "witness.jsonl"
+        witness.write_text(json.dumps({
+            "prompt_sha256": "b" * 64,
+            "ts": "2026-12-23T08:10:30+02:00"}), encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = validator_main(
+                ["gate_validator.py", "--evidence-hash",
+                 "--through", "G4", "--user-prompts", str(witness),
+                 self._ledger_file(events[:gate_at + 1])])
+        self.assertEqual(code, 0, out.getvalue())
+        body = json.loads(out.getvalue())
+        self.assertEqual(body["evidence_sha256"],
+                         evidence_sha256(events[:gate_at + 1]))
+
+    def test_witnessed_approval_matches_prompt(self):
+        events = full_events()
+        signoff = find(events, "brief_signoff")
+        signoff["approval"] = {
+            "source": "user_prompt_submit", "clear_yes": True,
+            "prompt_sha256": "b" * 64,
+            "prompt_ts": "2026-12-23T08:10:30+02:00"}
+        events = rechain(events)
+        witness = [{"prompt_sha256": "b" * 64,
+                    "ts": "2026-12-23T08:10:30+02:00"},
+                   {"prompt_sha256": "c" * 64,
+                    "ts": "2026-12-23T08:37:30+02:00"}]
+        problems = validate(events, user_prompts=witness)
+        self.assertFalse(any("approval" in p for p in problems),
+                         problems)
+        problems = validate(events, user_prompts=[])
+        self.assertTrue(any("approval" in p and "witness" in p
+                            for p in problems), problems)
+
+    def test_typed_approval_with_hooks_claimed_blocks(self):
+        events = full_events()
+        find(events, "brief_signoff")["approval"] = {
+            "source": "typed_unwitnessed"}
+        problems = validate(rechain(events), user_prompts=[])
+        self.assertTrue(any("approval" in p for p in problems),
+                        problems)
+
+    def test_picker_tap_approval_and_rejection_label(self):
+        events = full_events()
+        shown = find(events, "decision_picker",
+                     decision="brief-signoff")
+        shown["options"] = [
+            {"label": "Approve brief", "tradeoff": "draw next",
+             "recommended": True, "approve": True},
+            {"label": "Stop", "tradeoff": "revise"}]
+        signoff = find(events, "brief_signoff")
+        signoff["approval"] = {
+            "source": "picker_tap",
+            "prompt_sha256": "b" * 64,
+            "prompt_ts": "2026-12-23T08:10:30+02:00",
+            "option_label": "Approve brief"}
+        witness = [{"prompt_sha256": "b" * 64, "source": "picker_tap",
+                    "picker_sha256": event_picker_sha256(shown),
+                    "ts": "2026-12-23T08:10:30+02:00"},
+                   {"prompt_sha256": "c" * 64,
+                    "ts": "2026-12-23T08:37:30+02:00"}]
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertFalse(any("approval" in p for p in problems),
+                         problems)
+        signoff["approval"]["option_label"] = "Stop"
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertTrue(any("approval" in p and "rejection" in p
+                            for p in problems), problems)
+        signoff["approval"]["option_label"] = "Approve brief"
+        witness[0]["picker_sha256"] = "d" * 64
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertTrue(any("different question" in p
+                            for p in problems), problems)
+
+    def test_same_yes_witness_consumed_once_by_hash_and_ts(self):
+        events = full_events()
+        # Selection reuses the brief-signoff yes (same hash + ts);
+        # a duplicated witness line must not double-count it.
+        find(events, "selection")["approval"] = {
+            "source": "user_prompt_submit", "clear_yes": True,
+            "prompt_sha256": "b" * 64,
+            "prompt_ts": "2026-12-23T08:10:30+02:00"}
+        witness = [{"prompt_sha256": "b" * 64,
+                    "ts": "2026-12-23T08:10:30+02:00"},
+                   {"prompt_sha256": "b" * 64,
+                    "ts": "2026-12-23T08:10:30+02:00"}]
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertTrue(any("selection approval" in p
+                            for p in problems), problems)
+        # A second yes at a different timestamp is a new witness.
+        find(events, "selection")["approval"]["prompt_ts"] = \
+            "2026-12-23T08:37:30+02:00"
+        witness[1]["ts"] = "2026-12-23T08:37:30+02:00"
+        problems = validate(rechain(events), user_prompts=witness)
+        self.assertFalse(any("approval" in p for p in problems),
+                         problems)
+
 
 
 if __name__ == "__main__":

@@ -502,3 +502,134 @@ Search mode arms the round: mode full is declared before searching, a lowered mo
 category/layer before searching it. Undeclared/skip/light,
 lowered without reason, or query-before-mode blocks.
 Claimed mode/mode_history/mode_problems recomputed.
+
+## v0.28 validator boundary shapes
+
+Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+
+- Gate: `{"kind":"gate","gate":"G0","status":"pass",
+  "artifact":{"path":"...","sha256":"..."},
+  "validator_version":"0.30.0","evidence_sha256":"..."}`
+  where evidence_sha256 is printed by
+  `gate_validator.py --evidence-hash ledger.jsonl` before
+  appending the gate (exact prefix before the gate).
+- Validator run: same binding fields, printed by
+  `--evidence-hash --through G0` after the gate event
+  (exact prefix through the gate), recorded only after
+  `--through G0` actually passes.
+- Sketch: label sketch artefacts `source_tier:"sketch"`
+  (or keep them under out/sketches/); that tier/path/hash
+  must never appear as a comparison candidate, verdict
+  binding, sheet entry, or receipt candidate.
+- Checker: `{"kind":"checker","name":"contrast"|"cvd",
+  "tool":"checkers.py","artifact":{...},"result":"pass",
+  "candidates":["A","B"],"pairs":[...]}` covering every
+  finalist; artifact JSON records `"tool":"checkers.py"`.
+  Own-script tools and checker_skip do not satisfy finalists.
+
+## v0.29 start-ledger shapes
+
+Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+
+- Start: `run.py start` (omit --ledger) creates `run.jsonl`
+  in the run folder and records `"ledger":"run.jsonl"` in
+  `.branding-run/state.json` and `.logo-run/active.json`;
+  the stage card prints `Ledger: run.jsonl`.
+- Explicit: `--ledger <file>` only when the file already
+  exists and is writable; missing/unwritable refuses at
+  start, no state created. Existing non-empty `run.jsonl`
+  refuses untouched (earlier run's evidence).
+- Legacy: state with `"ledger":""` recovers at submit by
+  creating/recording `run.jsonl`; a non-empty unrecorded
+  `run.jsonl` blocks with the stop/restart recovery instead
+  of silent adoption. Sketch mode creates no ledger.
+
+## v0.30 witnessed-approval shapes
+
+Approvals are witnessed, not typed: record writes picker and acceptance events, a typed approval matches a hook-witnessed user prompt or the run stays provisional, and kit files live only in out/kit at full deliver.
+
+- Picker: `run.py record picker --decision
+  provisional-acceptance|brief-signoff|direction|
+  select-finalist --title ... --status-line ...
+  --option 'label|tradeoff|recommended' --option ...`
+  before presenting it; visual decisions need the sheet first.
+- Acceptance: `run.py record brief-signoff|provisional-
+  acceptance --by <Approver> --approval-text "<user's exact
+  words>"` after the user answers in a real prompt. Code
+  derives scope_tokens and the brief sha256; approval binds
+  the witness prompt_sha256 + prompt_ts.
+- Checker pair: `{"fg":"yellow","bg":"bone","value":1.47,
+  "role":"decorative","reason":"never adjacent in A or B"}`
+  identical in contrast and cvd; undeclared pairs are floored.
+- Kit: write kit files only under out/kit, full deliver only.
+
+## v0.31 export shapes
+
+Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.
+
+- Command: `run.py export [--dir .] [--out DIR]`; success
+  prints the manifest path and its sha256.
+- Bundle: neutral artefact names plus ledger.jsonl,
+  receipt.json, redacted state.json, export-manifest.json.
+
+## v0.32 tap-witness / record / judge shapes
+
+Approvals are witnessed, not typed: a picker tap or a clear-yes prompt witnesses approval once, a rejection never counts, and export --judge is read-only evidence, never delivery.
+
+- Tap: presenting the host picker is witnessed by the
+  PostToolUse hook; record acceptance/selection with
+  --approval-text "<exact tapped option label>".
+- Selection: `run.py record selection --by <Approver>
+  --candidate A --approval-text "A - ribbon"`.
+- Depth: `run.py record generation-depth --depth 4
+  --idea-quality weak`, then depth 8, `depth-disclosure
+  --by <Approver>`, picker beyond-depth-8,
+  `depth-permission --by <Approver> --approval-text
+  "<clear yes or tapped approve label>"`.
+- Judge: `run.py export --judge` any stage/mode, read-only,
+  NOT DELIVERY, problems listed in the manifest.
+
+## v0.33 approval and judge file shapes
+
+Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
+
+- Picker: `run.py record picker --decision brief-signoff
+  --title "Is this brief right?" --status-line "..."
+  --option "Approve brief|draw next|recommended,approve"
+  --option "Change it|revise|"`, then ask exactly that title
+  with exactly those labels.
+- Selection pickers have no approve option: the tapped
+  candidate is the answer.
+- Judge file: `run.py export --judge` prints
+  `Send this file to the user: .../judge-export.md`.
+
+## v0.34 run record
+
+Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+
+- Sketch: ask exactly "Approve this brief?" with "Approve brief"
+  and "Change it", then `run.py submit --approved "Approve brief"`.
+- Rooms/judges: one sub-agent per file; the file name is claimed by
+  whoever writes it first.
+
+## v0.35 SearchUnsearchable 2.5.4 shapes
+
+Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+
+- Fetch Prod 2.5.4 (bf106085). Declare mode full with target
+  depth first: `round_log.py event mode full --target-depth N`
+  (above 4: warning, explicit go-ahead, `--override`, and a
+  recorded depth_override event; lowering target depth needs
+  `--reason`).
+- Declare the tree before searching: `event category "<name>"`
+  at layer 1, `event category "<sub>" --parent "<name>"` below
+  it, then declare the category again before its search so the
+  recorder stamps it. Each category needs its own search and
+  its own opened page.
+- Close a branch only by splitting it, `event saturation
+  "..." --category X`, or `event out_of_scope "<reason>"
+  --category X`. `event covered_elsewhere "<where>" --category
+  X` stays owed in depth_open_branches.
+- In hook mode never type a query the recorder already wrote:
+  typed duplicates are excluded from counts and block as
+  no_typed_duplicate_queries.

@@ -1,5 +1,122 @@
 # Breaking changes
 
+## logo-studio 0.2.0 (2026-12-29, Dev only, not promoted)
+
+- SearchUnsearchable 2.5.4 or newer is required. Without it
+  `start`, `look`, `ask`, `next` and `deeper` refuse to run.
+- `no web access` in research.md is no longer accepted.
+  Research needs a finished depth 4 round in `round-log.jsonl`,
+  and competitor links must be pages that round opened.
+- New `deeper --why`: 4 more layers, once, to depth 8. A user
+  who refuses every idea triggers it.
+- Jobs started on 0.1.0 and already past research must go
+  `back research`.
+- fonttools 4.69.1; numpy 2.6.0 (2.4.6 on Python 3.11).
+
+## logo-maker 0.35.0 (2026-12-29, Dev only, not promoted)
+
+- SearchUnsearchable 2.5.4 adoption (Prod bf106085):
+  Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+- Expected version 2.5.4: 2.4.0 round logs read stale.
+  Depth is recomputed from the category tree (parents set
+  the layer, own search + opened page per category,
+  saturation/out_of_scope close, covered_elsewhere owed,
+  target depth on the mode event, depth_override above 4);
+  flat number-claimed depth blocks. Typed queries beside
+  signed recorder queries are excluded and block.
+- Validator version is 0.34.0: receipts written by 0.33.0
+  must be re-made with present.py.
+
+## 0.1.14 / logo-studio 0.1.0 (2026-12-29, new)
+
+- New separate skill `logo-studio`; nothing in `brand-naming` or
+  `logo-maker` changed, so there is no break.
+- The plugin now registers a second hook. It exits at once unless
+  the folder, or a parent, holds `.logo-studio/record.json`.
+- The upload zip from `scripts/package_skill.py` leaves
+  `logo-studio/` out for now.
+
+## logo-maker 0.34.0 (2026-12-28, Dev only, not promoted)
+
+- Sketch `submit --approved` needs a plain yes or the tapped
+  "Approve brief"; with hooks on it must be witnessed after the
+  last save of brief.md.
+- Brief sign-off refuses while out/ holds images made since start.
+- Sub-agents are denied other rooms' and judges' files.
+- `start` moves the finished run's state to
+  .branding-run/history/<run_id>/.
+- Validator version stays 0.33.0: receipts remain valid.
+
+## logo-maker 0.33.0 (2026-12-28, Dev only, not promoted)
+
+- record picker needs --title, and provisional-acceptance,
+  brief-signoff and beyond-depth-8 pickers need one option
+  marked approve (`label|tradeoff|recommended,approve`).
+- A tap counts only on the recorded question; taps witnessed by
+  0.32.0 carry no question identity and must be repeated.
+- A typed approval must be a plain yes in full and the first
+  reply after the picker.
+- Validator version is 0.33.0: receipts written by 0.32.0 must
+  be re-made with present.py.
+
+## 0.1.13 / logo-maker 0.32.0 (2026-12-28, Dev only, not promoted)
+
+- Approval must bind an approve option (clear-yes label) or a
+  clear-yes prompt; a tapped rejection or "no" no longer
+  records as acceptance. Picker taps are witnessed by the
+  PostToolUse hook; one witness hash+ts is consumed once.
+- Validator version is 0.32.0: receipts written by 0.30.0
+  must be re-made with present.py; prompt approvals without
+  the code-derived clear_yes binding block.
+- record selection/generation-depth/depth-disclosure/
+  depth-permission added; export --judge added (read-only,
+  NOT DELIVERY).
+
+## logo-maker 0.31.0 (2026-12-28)
+
+- run.py export added; hand-assembled delivery bundles are
+  no longer the route. Validator version stays 0.30.0.
+
+## logo-maker 0.30.0 (2026-12-28)
+
+- Contrast/CVD floor applies to touching, meaning, and
+  undeclared pairs; decorative pairs need a reason and an
+  identical role map in both checker events.
+- --evidence-hash validates first and refuses an invalid
+  ledger; no binding is printed for blocked evidence.
+- Typed approval with enforcement hooks claimed blocks:
+  acceptance must match a UserPromptSubmit prompt witness
+  (run.py record --approval-text). Without hooks, typed
+  approval is provisional and kit packaging blocked.
+- Kit files only in out/kit at full deliver; write/shell
+  kit paths elsewhere are denied by the hook.
+- Validator version is 0.30.0: receipts written by 0.28.0
+  must be re-made with present.py.
+
+## logo-maker 0.29.0 (2026-12-28)
+
+- run.py start with an explicit --ledger that does not exist
+  (or is not writable) now refuses at start instead of
+  creating a run whose submit dead-ends with no ledger.
+  Omit --ledger and start creates run.jsonl itself.
+- An existing non-empty run.jsonl refuses start untouched;
+  it is never truncated or silently adopted.
+- Validator version stays 0.28.0: existing receipts remain
+  valid.
+
+## logo-maker 0.28.0 (2026-12-28)
+
+- Gate and validator_run passes must bind validator_version
+  plus evidence_sha256 over the exact ledger prefix;
+  hand-written or stale passes no longer count.
+- Sketch-tier/path/hash artefacts block as candidates,
+  verdict targets, sheet entries, and receipt candidates.
+- Contrast/CVD checker events must use bundled checkers.py
+  and name every finalist in candidates; own-script runs
+  and checker skips no longer satisfy a finalist picker.
+- Validator version is 0.28.0: receipts written by 0.27.0
+  must be re-made with present.py.
+
 ## logo-maker 0.27.0 (2026-12-28)
 
 - SearchUnsearchable 2.3.9 round logs are stale; expected 2.4.0.

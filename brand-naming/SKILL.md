@@ -10,7 +10,7 @@ Capability preflight first: rooms/subagents, search, network, human testing. Mis
 Intake provenance: approver/timing/languages/audience/geography user-stated only; assumed fails validator.
 Pipeline intake -> homework packs -> sealed rooms -> provenance per candidate -> dirty -> exact+phonetic orbit search -> availability normalization -> testing -> guards decision -> secure/watch -> handoff.
 Hard gates before scoring. Bad-meaning homophone any language eliminate. Invention root required. Unknown never free. Manual register packet no-login, auth routes dropped.
-Run ledger every stage artifact; `python3 checkers/run_validator.py <run.json>` must exit 0 before delivery; winner must be in winner_checked; skipped gates disclosed mandatory.
+Run ledger every stage artifact; `python3 checkers/run_validator.py <run.json>` must exit 0 before any name recommendation, picker, or delivery; a name outside the run boundary is unapproved; winner must be in winner_checked; skipped gates disclosed mandatory.
 Async backbone immediate phase/gap/blocked events JSONL log, honest push limit, soft depth cap.
 Output recommendation minority evidence skipped gates unknowns handoff.
 
