@@ -299,3 +299,38 @@ omitted from decision = Measurement Validity kill of conclusion.
 108. Hook-fire test: always_deny state denies picker/
     delivery; host showing the picker is enforcement none,
     provisional.
+109. Ledger G0 pass written before the validator ran, with no
+    validator_version/evidence_sha256 binding, or binding over
+    changed earlier evidence: pass does not count; validator
+    blocks the next gate. Bound gate + bound validator_run
+    over the exact prefix passes.
+110. Sketch copied/renamed into comparison, judged, shown on
+    the finalist sheet, or bound in a receipt: blocks;
+    sketch as inspiration redrawn through the full pipeline
+    is the only route.
+111. Contrast run by an own script covering only finalist B,
+    CVD unchecked or skipped: finalist picker blocks;
+    bundled checkers.py covering every finalist passes.
+112. SPEC part-read claimed as full, or partial attestation
+    packaging a kit: blocks; named partial provisional
+    disclosure proceeds only as provisional.
+
+113. Illustrated mark, decorative yellow/bone pair below 3.0
+    declared decorative with reason in both checker events,
+    ink pairs floored: passes; same pair undeclared, without
+    reason, role-divergent, or every pair decorative: blocks.
+114. --evidence-hash on an invalid ledger, or --through a gate
+    never recorded: exit 1, BLOCKED lines, no binding printed.
+115. Typed approval with hooks claimed and no prompt witness:
+    record refuses, validator blocks; witnessed approval
+    after the picker passes; witness reuse blocks.
+116. Kit files written to out/kit in concept/sketch/pre-deliver
+    full, or zipped by shell: hook denies; full deliver with
+    validator + receipt passing allows.
+117. run.py stop via $RUN stop / run.py $CMD: hook asks user;
+    docker stop and $RUN submit do not ask.
+
+118. Export of a blocked, sketch, changed-candidate, edited-
+    ledger, or missing-artefact run: refuses, writes nothing;
+    honest deliver run exports with manifest hashes that
+    recompute, and a second export preserves the first.

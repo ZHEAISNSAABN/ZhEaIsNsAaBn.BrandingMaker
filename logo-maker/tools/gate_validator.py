@@ -1,5 +1,36 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.35: SearchUnsearchable 2.5.4 adoption (Prod bf106085).
+Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+Expected version is 2.5.4 or newer; a 2.4.0 attestation reads
+stale and the log may raise the floor, never lower it. Depth is
+recomputed from the category tree, mirroring upstream
+category_tree: a category event names its parent (no parent =
+layer 1, whatever depth number is typed), every category in a
+layer needs its own executed search and its own opened page
+(one page URL evidences one category), and every category above
+the goal layer must be split, saturated, or out_of_scope.
+covered_elsewhere is named and still owed, never a close.
+depth_open_branches names what is owed; target_depth is declared
+on the mode event, lowering it needs a reason, and asserted or
+target depth above 4 needs a recorded depth_override. A typed
+query beside signed recorder queries is a duplicate: excluded
+from searches, executed, categories, and depth, named in
+duplicate_query_problems, and blocks as
+no_typed_duplicate_queries. Validator version is 0.34.0:
+receipts written by 0.33.0 must be re-made with present.py.
+
+v0.28: validator boundaries. Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+A gate pass binds validator_version plus evidence_sha256 over
+the exact ledger prefix before the gate; validator_run binds
+the prefix through the gate. Hand-written or stale passes do
+not count. Sketch-tier/path/sha artefacts block as comparison
+candidates, verdict targets, sheet entries, or receipt
+candidates. Contrast/CVD checker events use bundled
+checkers.py and name every comparison candidate; candidate
+SVG colours enter the recomputed all-pairs floor. A checker
+skip never satisfies a finalist picker.
+
 v0.27: SearchUnsearchable 2.4.0 adoption (Prod 0445519a).
 Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
 A logo design round declares mode full (round_log.py event mode
@@ -246,11 +277,35 @@ licence, and source. Size proofs at 16px and 32px are required. Hash
 chain: each event may carry `hash` = sha256(prev_hash + canonical
 JSON without hash); kit packaging requires a verified chain.
 
+v0.30: pair roles, evidence-hash validates, witnessed approval.
+Contrast/CVD floor applies to touching, meaning, and undeclared
+pairs; a pair declared decorative with a reason is listed and
+recomputed but not floored (identical roles in both checker
+events, every colour floored against at least one partner).
+--evidence-hash validates before printing a binding and refuses
+an invalid ledger. Approvals are witnessed, not typed: record
+writes picker and acceptance events, a typed approval matches a
+hook-witnessed user prompt or the run stays provisional, and kit
+files live only in out/kit at full deliver.
+
+v0.32: picker taps witness approval; approval binds the
+approve option or a clear yes, a rejection never counts, and
+one witness hash+ts is consumed once. Approvals are
+witnessed, not typed: a picker tap or a clear-yes prompt
+witnesses approval once, a rejection never counts, and
+export --judge is read-only evidence, never delivery.
+
+v0.33: a tap must answer the recorded question on its approve
+option; a typed approval is a plain yes in full. Rules shared in
+approval.py.
+
 Usage: python3 gate_validator.py [--through Gx] <run-ledger.jsonl>
+       python3 gate_validator.py --evidence-hash [--through Gx] <run-ledger.jsonl>
 Artifact paths resolve relative to the ledger file. Exit 0 = allowed.
 Exit 1 = blocked, reasons on stdout.
 """
 import hashlib
+import importlib.util
 import itertools
 import json
 import os
@@ -258,12 +313,20 @@ import re
 import sys
 from datetime import UTC, datetime
 
+# Shared approval rules, loaded by path: never another package that
+# happens to be called approval, and it works under python -I.
+_SPEC = importlib.util.spec_from_file_location(
+    "branding_maker_approval", os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "approval.py"))
+approval_rules = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(approval_rules)
+
 REQUIRED_GATES = ["G0", "G1", "G2", "G3", "G4", "G5", "G6"]
 CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.27.0"
+VALIDATOR_VERSION = "0.34.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -332,6 +395,26 @@ def event_hash(event, prev_hash):
     payload = {k: v for k, v in event.items() if k != "hash"}
     canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256((prev_hash + canonical).encode()).hexdigest()
+
+
+def evidence_sha256(events):
+    """Hash the exact ledger prefix a gate/validator pass binds."""
+    canonical = json.dumps(events, sort_keys=True,
+                           separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+def _binding_problem(event, prefix, label):
+    if event.get("validator_version") != VALIDATOR_VERSION:
+        return (f"{label} is not validator-bound: validator_version "
+                f"{event.get('validator_version')!r} does not match "
+                f"validator {VALIDATOR_VERSION} (a hand-written pass "
+                "does not count)")
+    if event.get("evidence_sha256") != evidence_sha256(prefix):
+        return (f"{label} evidence_sha256 does not match the exact "
+                "ledger prefix (hand-written or stale pass; record "
+                "the binding from gate_validator.py --evidence-hash)")
+    return None
 
 
 def load_events(path):
@@ -688,19 +771,26 @@ def _open_artifact_dict(artifact, base_dir, problems, label):
     return data
 
 
-def _check_gates(events, problems, through_idx):
+def _check_gates(events, problems, through_idx, pending_gate=None):
     passed = set()
-    for event in events:
+    for index, event in enumerate(events):
         if event.get("kind") != "gate" or event.get("status") != "pass":
             continue
         if not _artifact_ok(event):
             problems.append(
                 f"gate {event.get('gate')} pass without artifact path+sha256")
             continue
+        binding = _binding_problem(
+            event, events[:index], f"gate {event.get('gate')} pass")
+        if binding:
+            problems.append(binding)
+            continue
         passed.add(event.get("gate"))
     required = REQUIRED_GATES if through_idx is None \
         else REQUIRED_GATES[:through_idx + 1]
     for gate in required:
+        if gate == pending_gate:
+            continue
         if gate not in passed:
             problems.append(f"gate {gate} missing pass with artifact")
 
@@ -801,30 +891,41 @@ def _check_invocation_batching(events, problems):
                 "gaps)")
 
 
+def _validator_run_recorded(events, gate, gate_at, problems):
+    next_gate = min(
+        (i for i, e in enumerate(events)
+         if i > gate_at and e.get("kind") == "gate"
+         and e.get("status") == "pass"),
+        default=len(events))
+    recorded = False
+    for run in events[gate_at + 1:next_gate]:
+        if run.get("kind") != "validator_run" or \
+                run.get("through") != gate or \
+                run.get("result") != "pass":
+            continue
+        binding = _binding_problem(
+            run, events[:gate_at + 1],
+            f"validator_run --through {gate} pass")
+        if binding:
+            problems.append(binding)
+        else:
+            recorded = True
+    return recorded
+
+
 def _check_validator_runs(events, problems, through_idx):
-    if through_idx is None:
-        required = REQUIRED_GATES
-    else:
-        required = REQUIRED_GATES[:through_idx]
+    required = REQUIRED_GATES if through_idx is None \
+        else REQUIRED_GATES[:through_idx]
     for gate in required:
         gate_at = _gate_index(events, gate)
         if gate_at is None:
             continue
-        next_gate = min(
-            (i for i, e in enumerate(events)
-             if i > gate_at and e.get("kind") == "gate"
-             and e.get("status") == "pass"),
-            default=len(events))
-        recorded = any(
-            e.get("kind") == "validator_run"
-            and e.get("through") == gate and e.get("result") == "pass"
-            for e in events[gate_at + 1:next_gate])
-        if not recorded:
+        if not _validator_run_recorded(events, gate, gate_at,
+                                       problems):
             problems.append(
                 f"validator --through {gate} pass not recorded before "
                 "the next gate (per-gate validator execution required, "
                 "not a final-delivery run)")
-
 
 def _approver_named(event, field):
     name = str(event.get(field, "")).strip()
@@ -1053,15 +1154,30 @@ def _palette_from_bytes(data):
     return colours
 
 
+def _svg_colour_sources(events):
+    sources = [(f"{event.get('kind')} SVG", event.get("artifact") or {})
+               for event in events]
+    _comparison, entries = _comparison_candidates(events)
+    sources += [(f"comparison candidate {entry.get('candidate')} SVG",
+                 entry.get("artifact") or {}) for entry in entries]
+    seen, unique = set(), []
+    for label, artifact in sources:
+        key = (str(artifact.get("path", "")),
+               str(artifact.get("sha256", "")))
+        if key not in seen:
+            seen.add(key)
+            unique.append((label, artifact))
+    return unique
+
+
 def _svg_colours(events, base_dir, problems, colours):
     known = set(colours.values())
-    for event in events:
-        artifact = event.get("artifact") or {}
+    for label, artifact in _svg_colour_sources(events):
         path = str(artifact.get("path", ""))
-        if not path.lower().endswith(".svg") or not _artifact_ok(event):
+        if not path.lower().endswith(".svg") or not _artifact_ok(
+                {"artifact": artifact}):
             continue
-        data = _open_artifact(event, base_dir, problems,
-                              f"{event.get('kind')} SVG")
+        data = _open_artifact_dict(artifact, base_dir, problems, label)
         if data is None:
             continue
         for match in HEX_RE.findall(data.decode("utf-8", "replace")):
@@ -1143,6 +1259,33 @@ def _label(colours, hex_value):
     return f"{names[0]} ({hex_value})" if names else hex_value
 
 
+PAIR_ROLES = {"touching", "meaning", "decorative"}
+
+
+def _pair_role(pair, name, colours, key, problems):
+    """Declared pair role; undeclared pairs stay floored."""
+    role = pair.get("role")
+    if role is None:
+        return "touching"
+    if role not in PAIR_ROLES:
+        fg, bg = sorted(key)
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} role {role!r} is not touching, "
+            "meaning, or decorative (pair role is declared "
+            "exactly, or the pair stays floored)")
+        return "touching"
+    if role == "decorative" and not str(
+            pair.get("reason") or "").strip():
+        fg, bg = sorted(key)
+        problems.append(
+            f"checker {name} pair {_label(colours, fg)} on "
+            f"{_label(colours, bg)} declared decorative without a "
+            "reason (a decorative pair names why the colours "
+            "never touch and carry no meaning distinction)")
+    return role
+
+
 def _recompute_checker(event, name, colours, problems):
     ratio = contrast_ratio if name == "contrast" else cvd_ratio
     listed = _listed_pairs(event, name, colours, problems)
@@ -1161,14 +1304,42 @@ def _recompute_checker(event, name, colours, problems):
             f"checker {name} pair {fg} on {bg} not in palette/SVG "
             "artifacts (hand-filled pair list)")
     worst = None
+    roles = {}
+    floored_colours = set()
     for key, pair in listed.items():
+        role = _pair_role(pair, name, colours, key, problems)
+        roles[key] = role
         recomputed = _pair_problems(pair, key, name, colours, ratio,
-                                    problems)
-        worst = recomputed if worst is None else min(worst, recomputed)
+                                    problems, floored=role != "decorative")
+        if role != "decorative":
+            floored_colours |= set(key)
+            worst = recomputed if worst is None else min(
+                worst, recomputed)
+    _pair_coverage_problems(name, colours, listed, worst,
+                            floored_colours, problems)
     _declared_worst(event, name, worst, problems)
+    return roles
 
 
-def _pair_problems(pair, key, name, colours, ratio, problems):
+def _pair_coverage_problems(name, colours, listed, worst,
+                            floored_colours, problems):
+    if not listed:
+        return
+    if worst is None:
+        problems.append(
+            f"checker {name} every pair declared decorative "
+            "(at least one touching or meaning pair is floored; "
+            "wholesale decorative exemption blocks)")
+    for hex_value in sorted(set(colours.values()) - floored_colours):
+        problems.append(
+            f"checker {name} colour {_label(colours, hex_value)} "
+            "declared decorative against every partner "
+            "(every colour touches something or the ground; "
+            "a colour floored nowhere blocks)")
+
+
+def _pair_problems(pair, key, name, colours, ratio, problems,
+                   floored=True):
     fg, bg = sorted(key)
     recomputed = ratio(fg, bg)
     declared = pair.get("value")
@@ -1183,7 +1354,7 @@ def _pair_problems(pair, key, name, colours, ratio, problems):
             f"{_label(colours, bg)} declared {declared} "
             f"but recomputed {recomputed:.2f} from artifacts "
             "(hand-filled checker values block)")
-    if recomputed < CHECKER_THRESHOLDS[name]:
+    if floored and recomputed < CHECKER_THRESHOLDS[name]:
         problems.append(
             f"checker {name} pair {_label(colours, fg)} on "
             f"{_label(colours, bg)} recomputed "
@@ -1199,7 +1370,8 @@ def _declared_worst(event, name, worst, problems):
     elif worst is not None and abs(declared - worst) > PAIR_TOLERANCE:
         problems.append(
             f"checker {name} claimed {declared} but worst recomputed "
-            f"pair is {worst:.2f} (false pass claim)")
+            f"floored pair is {worst:.2f} (false pass claim; "
+            "checker value is the worst touching/meaning pair)")
 
 
 def _valid_checker_skips(events, problems):
@@ -1240,6 +1412,12 @@ def _valid_checker_skips(events, problems):
 def _check_checker_run_evidence(event, name, base_dir, problems):
     """A checker pass is a recorded run, not hand-computed values."""
     tool = str(event.get("tool", "")).strip()
+    if os.path.basename(tool.replace("\\", "/")) != "checkers.py":
+        problems.append(
+            f"checker {name} tool {tool!r} is not bundled "
+            "checkers.py (an own-script checker run does not "
+            "satisfy a finalist; run logo-maker/checkers/checkers.py "
+            "or record a provisional checker_skip)")
     if not tool or event.get("result") != "pass" \
             or not _artifact_ok(event):
         problems.append(
@@ -1261,10 +1439,11 @@ def _check_checker_run_evidence(event, name, base_dir, problems):
             problems.append(
                 f"checker {name} artifact result is not pass "
                 "(the recorded run did not pass)")
-        if content.get("tool") not in (None, tool):
+        if content.get("tool") != tool:
             problems.append(
                 f"checker {name} artifact tool does not match the "
-                "ledger tool (checker-run evidence names one run)")
+                "ledger tool (checker-run evidence names one run; "
+                "the artifact records tool checkers.py)")
 
 
 def _checker_before_selection(events, name, problems):
@@ -1311,15 +1490,44 @@ def _check_construction_checker(events, base_dir, problems, skips,
             "selection)")
 
 
+def _checker_candidate_coverage(event, name, comparison, problems):
+    candidate_ids = {str(c.get("candidate")) for c in
+                     (comparison or {}).get("candidates", [])
+                     if isinstance(c, dict) and c.get("candidate")}
+    covered = {str(c) for c in event.get("candidates") or []}
+    if candidate_ids and not candidate_ids <= covered:
+        problems.append(
+            f"checker {name} does not cover every finalist "
+            f"(missing {sorted(candidate_ids - covered)}; every "
+            "finalist is contrast- and CVD-checked before the "
+            "picker, not only the recommended option)")
+
+
+def _role_divergence_problem(role_maps, problems):
+    if len(role_maps) == 2 and role_maps["contrast"] != \
+            role_maps["cvd"]:
+        problems.append(
+            "checker pair role declarations diverge between "
+            "contrast and cvd (identical role map in both checker "
+            "events; exempting a pair only where it fails blocks)")
+
+
 def _check_checkers(events, base_dir, problems, comparison=None):
     _check_separate_pair_lists(events, problems)
     skips = _valid_checker_skips(events, problems)
     colours = _artifact_colours(events, base_dir, problems)
+    role_maps = {}
     for name in CHECKER_THRESHOLDS:
         matches = [e for e in events if e.get("kind") == "checker"
                    and e.get("name") == name]
         if not matches:
-            if name not in skips:
+            if comparison and comparison.get("candidates"):
+                problems.append(
+                    f"checker {name} does not cover every finalist "
+                    "(missing checker run; a checker_skip is "
+                    "provisional exploration only and never "
+                    "satisfies a finalist picker)")
+            elif name not in skips:
                 problems.append(
                     f"checker {name} missing (checker-run evidence: "
                     "tool + artifact path+sha256 + result before "
@@ -1334,9 +1542,13 @@ def _check_checkers(events, base_dir, problems, comparison=None):
                 "evade the floor)")
             continue
         _check_checker_run_evidence(matches[0], name, base_dir, problems)
+        _checker_candidate_coverage(matches[0], name, comparison,
+                                    problems)
         _checker_before_selection(events, name, problems)
         if len(set(colours.values())) >= 2:
-            _recompute_checker(matches[0], name, colours, problems)
+            role_maps[name] = _recompute_checker(
+                matches[0], name, colours, problems)
+    _role_divergence_problem(role_maps, problems)
     _check_construction_checker(events, base_dir, problems, skips,
                                 comparison)
     return skips
@@ -1418,7 +1630,10 @@ ROUND_LOG_EVENT_KINDS = {"phase", "gap", "provisional", "blocked",
                          "saturation", "depth_override", "note",
                          "category", "relation", "script",
                          "decision", "presentation", "attestation",
-                         "sections_read", "depth_offer"}
+                         "sections_read", "depth_offer", "mode",
+                         "out_of_scope", "covered_elsewhere",
+                         "human_summary", "human_summary_opt_out",
+                         "vocabulary_orbit"}
 STUFFED_REJECTED_KINDS = {"stuffed_query_rejected",
                           "stuffed_rejected", "intake_rejected"}
 
@@ -1468,11 +1683,33 @@ def _round_log_entries(data, problems):
     return entries
 
 
+def _duplicate_query_ids(entries):
+    """Ids of typed queries beside signed recorder queries.
+
+    Upstream 2.5.4: in hook enforcement the recorder already wrote
+    every host search it saw, so an unsigned typed query is a
+    duplicate copy, excluded from counts and named, never counted
+    toward searches, categories, or depth.
+    """
+    typed = _rl_typed(entries)
+    enforcement = ""
+    for entry, entry_type, kind in typed:
+        if entry_type == "event" and kind == "attestation":
+            enforcement = str(entry.get("enforcement")
+                              or "").strip().lower()
+    queries = [e for e, t, _k in typed if t == "query"]
+    signed = [q for q in queries if _signed(q)]
+    if enforcement != "hook" or not signed:
+        return set()
+    return {id(q) for q in queries if not _signed(q)}
+
+
 def _computed_counts(entries):
     computed = {field: 0 for field in DIAGNOSTIC_COUNTS}
+    duplicates = _duplicate_query_ids(entries)
     for entry in entries:
         entry_type, kind = _round_log_type(entry)
-        if entry_type == "query":
+        if entry_type == "query" and id(entry) not in duplicates:
             computed["searches"] += 1
         elif entry_type == "page":
             if str(entry.get("status") or "opened").strip().lower() \
@@ -1685,28 +1922,6 @@ def _query_executed(entry):
             and _parse_ts(entry.get("executed_at") or "") is not None)
 
 
-def _rl_computed_depth(executed, categories, pages_opened, relations,
-                       layers=None):
-    """Scaled depth (2.3.8): depth N needs N categories, N pages,
-    and N-2 relations (depth 8: 8/8/6), each layer holding an
-    executed query. Counts are distinct evidence (see _rl_depth)."""
-    if not executed and not pages_opened:
-        return 0
-    depth = 1
-    while (categories >= depth + 1 and pages_opened >= depth + 1
-           and relations >= max(0, depth - 1)
-           and (layers is None or depth + 1 in layers)):
-        depth += 1
-    return depth
-
-
-def _executed_layers(typed):
-    return {e["depth"] for e, t, _k in typed if t == "query"
-            and _query_executed(e)
-            and isinstance(e.get("depth"), int)
-            and not isinstance(e.get("depth"), bool)}
-
-
 def _parent_log_refs(typed):
     return sorted({str(e["parent_log"]) for e, _t, _k in typed
                    if str(e.get("parent_log") or "").strip()})
@@ -1724,15 +1939,14 @@ def _resolve_parent_log(ref, log_dir, base_dir):
     return None
 
 
-def _parent_layers(typed, log_dir=".", base_dir="."):
-    """Executed layers inherited from opened parent logs.
+def _parent_entries(typed, log_dir=".", base_dir="."):
+    """Opened parent log entries, or named problems.
 
     A parent_log reference alone inherits nothing: the file must be
-    opened and its executed query layers unioned with the branch's
-    own (upstream depth_evidence). Missing/unreadable parents give
-    branch layers only plus a parent_log_problems issue.
+    opened. Missing/unreadable parents give branch evidence only
+    plus a parent_log_problems issue.
     """
-    layers, issues = set(), []
+    entries, issues = [], []
     for ref in _parent_log_refs(typed):
         path = _resolve_parent_log(ref, log_dir, base_dir)
         if path is None:
@@ -1747,78 +1961,326 @@ def _parent_layers(typed, log_dir=".", base_dir="."):
             issues.append(f"parent log {ref} cannot be opened")
             continue
         sink = []
-        entries = _round_log_entries(data, sink)
-        if sink or not entries:
+        found = _round_log_entries(data, sink)
+        if sink or not found:
             issues.append(f"parent log {ref} has no readable entries")
             continue
-        layers |= _executed_layers(_rl_typed(entries))
-    return layers, issues
+        entries.extend(found)
+    return entries, issues
 
 
-def _depth_problems(typed, asserted, computed, problems, layers):
-    if asserted > computed:
-        problems.append(
-            f"round_log asserted search depth {asserted} above "
-            f"computed depth {computed} (computed depth evidence: "
-            "depth N needs N distinct categories, N distinct opened "
-            "page URLs, N-2 distinct relations, and an executed "
-            "query at every layer; asserted above computed is "
-            "provisional and blocks)")
-    # Branch log: opened parent executed layers count as reached
-    # (union in _rl_depth); an unopened/missing parent adds none.
-    missing_layers = [n for n in range(1, asserted + 1)
-                      if n not in layers]
-    if asserted > 1 and missing_layers:
-        problems.append(
-            "round_log depth layers without an executed query: "
-            + ", ".join(str(n) for n in missing_layers)
-            + " (every layer 1..asserted needs its own query)")
-    if asserted > 4 and not any(
-            k == "depth_override" for _e, t, k in typed
-            if t == "event"):
-        problems.append(
-            f"round_log asserted depth {asserted} above soft cap "
-            "4 without a recorded depth_override event (warning "
-            "plus explicit go-ahead, or provisional)")
+# Category tree depth (SearchUnsearchable 2.5.4, category_tree):
+# parents set the layer, never a typed number.
+CLOSING_KINDS = ("saturation", "out_of_scope", "covered_elsewhere")
 
 
-def _distinct_depth_counts(typed, layers):
-    """Distinct evidence only (upstream depth_evidence): repeated
-    page URLs, relation messages, or categories never inflate
-    depth. Raw pages_opened stays for the diagnostic count check."""
-    executed_queries = [e for e, t, _k in typed
-                        if t == "query" and _query_executed(e)]
-    categories = {str(e.get("category")).strip().lower()
-                  for e in executed_queries
-                  if str(e.get("category") or "").strip()}
-    distinct_pages = len({str(e.get("url")) for e, t, _k in typed
-                          if t == "page" and _page_opened(e)})
-    relations = len({str(e.get("message")) for e, t, k in typed
-                     if t == "event" and k == "relation"})
-    return len(categories), distinct_pages, relations, layers
+def _cat_key(value):
+    return " ".join(str(value or "").split()).casefold()
 
 
-def _asserted_depth(typed, counts):
-    depths = [e["depth"] for e, _t, _k in typed
-              if isinstance(e.get("depth"), int)
+def _cat_name(entry):
+    return str(entry.get("category")
+               or entry.get("message") or "").strip()
+
+
+def _tree_declare(nodes, entry):
+    """Add one category event to the tree; return a problem or ''."""
+    name = _cat_name(entry)
+    parent = _cat_key(entry.get("parent"))
+    known = nodes.get(_cat_key(name))
+    if known:
+        if parent and parent != known["parent"]:
+            return (f"category {name!r} already sits under "
+                    f"{known['parent'] or 'the main topic'!r}; "
+                    "use a distinct name")
+        return ""
+    if parent:
+        if parent not in nodes:
+            nodes[_cat_key(name)] = _tree_node(name, "", 1)
+            return (f"category {name!r} names unknown parent "
+                    f"{entry.get('parent')!r}")
+        nodes[_cat_key(name)] = _tree_node(
+            name, parent, nodes[parent]["layer"] + 1)
+        return ""
+    nodes[_cat_key(name)] = _tree_node(name, "", 1)
+    label = entry.get("depth", 1)
+    if isinstance(label, int) and label > 1:
+        return (f"category {name!r} is labelled layer {label} "
+                "but names no parent, so it is a main category")
+    return ""
+
+
+def _tree_node(name, parent, layer):
+    return {"name": name, "parent": parent, "layer": layer,
+            "searched": False, "opened": False, "saturated": False,
+            "out_of_scope": False, "covered_elsewhere": False}
+
+
+def _node_evidenced(node):
+    return node["searched"] and node["opened"]
+
+
+def _node_status(node):
+    if node["out_of_scope"]:
+        return "out_of_scope"
+    if not _node_evidenced(node) and node["covered_elsewhere"]:
+        return "covered_elsewhere"
+    if not _node_evidenced(node):
+        return ("not_searched" if not node["searched"]
+                else "no_page_opened")
+    return "saturated" if node["saturated"] else "searched"
+
+
+def _tree_declarations(every, executed):
+    nodes, problems = {}, []
+    for entry, _t, kind in every:
+        if kind == "category" and _cat_name(entry):
+            problem = _tree_declare(nodes, entry)
+            if problem:
+                problems.append(problem)
+    for query in executed:
+        if _cat_key(query.get("category")):
+            problem = _tree_declare(nodes, {
+                "category": query["category"],
+                "depth": query.get("depth", 1)})
+            if problem:
+                problems.append(problem)
+    return nodes, problems
+
+
+def _tree_evidence(nodes, every, executed):
+    for query in executed:
+        if _cat_key(query.get("category")):
+            nodes[_cat_key(query["category"])]["searched"] = True
+    used = set()  # one opened page is evidence for one category
+    for entry, entry_type, _k in every:
+        if entry_type != "page" or not _page_opened(entry):
+            continue
+        node = nodes.get(_cat_key(entry.get("category")))
+        url = str(entry.get("url"))
+        if node and url not in used:
+            used.add(url)
+            node["opened"] = True
+
+
+def _tree_closings(nodes, every):
+    problems = []
+    for entry, _t, kind in every:
+        if kind not in CLOSING_KINDS or not entry.get("category"):
+            continue
+        node = nodes.get(_cat_key(entry["category"]))
+        if node is None:
+            problems.append(
+                f"{kind} names unknown category "
+                f"{entry['category']!r}")
+        elif kind == "saturation":
+            node["saturated"] = True
+        else:
+            node[kind] = True
+    return problems
+
+
+def _branch_only(nodes, typed):
+    own = {_cat_key(e.get("category") or e.get("message"))
+           for e, t, k in typed
+           if t == "query" or k == "category"}
+    keep = set()
+    for name in own:
+        while name and name in nodes and name not in keep:
+            keep.add(name)
+            name = nodes[name]["parent"]
+    return {name: node for name, node in nodes.items()
+            if name in keep}
+
+
+def _build_tree(typed, parent_typed):
+    """The category tree with its evidence, and what is wrong.
+
+    Mirrors upstream category_tree.build over parent + branch
+    events; a branch log answers for its own categories and their
+    ancestors only.
+    """
+    every = list(parent_typed) + list(typed)
+    executed = [e for e, t, _k in every
+                if t == "query" and _query_executed(e)]
+    nodes, problems = _tree_declarations(every, executed)
+    _tree_evidence(nodes, every, executed)
+    problems.extend(_tree_closings(nodes, every))
+    if parent_typed:
+        nodes = _branch_only(nodes, typed)
+    return nodes, problems
+
+
+def _open_branches(nodes, goal):
+    """Categories still owed work before the goal layer."""
+    parents = {node["parent"] for node in nodes.values()}
+    owed = []
+    for name, node in sorted(nodes.items(),
+                             key=lambda item: item[1]["layer"]):
+        if node["out_of_scope"] or node["layer"] > goal:
+            continue
+        if not _node_evidenced(node):
+            owed.append(
+                f"{node['name']}: "
+                f"{_node_status(node).replace('_', ' ')}")
+        elif node["layer"] < goal and not node["saturated"] \
+                and name not in parents:
+            owed.append(
+                f"{node['name']}: not split into subcategories")
+    return owed
+
+
+def _reached_depth(nodes):
+    depth = 0
+    while (any(n["layer"] == depth + 1 and _node_evidenced(n)
+               and not n["out_of_scope"] for n in nodes.values())
+           and not _open_branches(nodes, depth + 1)):
+        depth += 1
+    return depth
+
+
+def _deepest_chain(nodes):
+    best = 0
+    for node in nodes.values():
+        step = node
+        while step and _node_evidenced(step):
+            step = nodes.get(step["parent"])
+        if step is None:
+            best = max(best, node["layer"])
+    return best
+
+
+def _target_value(entry):
+    value = entry.get("target_depth")
+    if isinstance(value, int) and not isinstance(value, bool) \
+            and value > 0:
+        return value
+    return 0
+
+
+def _target_depth(typed):
+    """Latest target_depth declared; lowering needs a reason."""
+    target, problems = 0, []
+    for entry, entry_type, kind in typed:
+        value = _target_value(entry) if entry_type == "event" else 0
+        if not value:
+            continue
+        lowered = kind == "mode" and target and value < target
+        if lowered and not str(entry.get("reason") or "").strip():
+            problems.append(
+                f"target depth lowered from {target} to {value} "
+                "without a reason (lowering the declared depth "
+                "needs what the user said)")
+        target = value
+    return target, problems
+
+
+def _asserted_depth(typed, counts, nodes):
+    # Depth on a mode/override/offer event is permission, not a
+    # claim; only queries, pages, and category events assert.
+    depths = [e["depth"] for e, t, k in typed
+              if (t != "event" or k == "category")
+              and isinstance(e.get("depth"), int)
               and not isinstance(e.get("depth"), bool)]
     asserted = max(depths) if depths else 0
     claimed = counts.get("asserted_depth")
     if isinstance(claimed, int) and claimed > asserted:
         asserted = claimed
+    if nodes:
+        asserted = max(asserted, 1)
     return asserted
 
 
-def _rl_depth(typed, executed, pages_opened, counts, problems,
-              parent_layers=frozenset()):
-    layers = _executed_layers(typed) | set(parent_layers)
-    categories, distinct_pages, relations, layers = \
-        _distinct_depth_counts(typed, layers)
-    computed = _rl_computed_depth(
-        executed, categories, distinct_pages, relations, layers)
-    asserted = _asserted_depth(typed, counts)
-    _depth_problems(typed, asserted, computed, problems, layers)
-    return asserted, computed
+def _depth_goal_problems(typed, asserted, computed, target, owed):
+    problems = []
+    if asserted > computed:
+        problems.append(
+            f"round_log asserted search depth {asserted} above "
+            f"computed depth {computed} (category tree: every "
+            "category in a layer needs its own executed search "
+            "and opened page, every category above split, "
+            "saturated, or out_of_scope; depth_open_branches: "
+            + (", ".join(owed) or "none")
+            + "; asserted above computed is provisional and "
+            "blocks)")
+    if target > computed and owed:
+        problems.append(
+            f"round_log target depth {target} not reached: "
+            f"computed depth {computed}, depth_open_branches: "
+            + ", ".join(owed)
+            + " (open branches stay owed; covered_elsewhere is "
+            "named and still owed, never a close)")
+    goal = max(asserted, target)
+    override = any(k == "depth_override"
+                   for _e, t, k in typed if t == "event")
+    if goal > 4 and not override:
+        problems.append(
+            f"round_log depth {goal} above soft cap 4 without "
+            "a recorded depth_override event (target depth is "
+            "declared on the mode event; above 4 needs the "
+            "warning, explicit go-ahead, and a recorded "
+            "override, or provisional)")
+    return problems
+
+
+def _depth_result(computed, target, owed):
+    if not target:
+        return "no target depth declared"
+    if computed >= target:
+        return "reached"
+    return ("incomplete" if owed
+            else "stopped early: nothing left to split")
+
+
+def _empty_tree_depth(typed, counted, nodes, tree_problems):
+    """No categories: full rounds owe a tree, light rounds depth 1."""
+    if nodes:
+        return None
+    searched = any(t == "query" and _query_executed(e)
+                   for e, t, _k in counted)
+    opened = any(t == "page" and _page_opened(e)
+                 for e, t, _k in counted)
+    if not (searched or opened):
+        return None
+    full = any(k == "mode" and _mode_value(e) == "full"
+               for e, t, k in typed if t == "event")
+    if full:
+        tree_problems.append("full round logged no categories")
+        return None
+    return 1
+
+
+def _rl_depth(typed, counted, counts, problems, parent_typed=()):
+    """Category-tree depth recomputed (2.5.4). Returns info dict."""
+    nodes, tree_problems = _build_tree(counted, parent_typed)
+    computed = _reached_depth(nodes)
+    empty = _empty_tree_depth(typed, counted, nodes, tree_problems)
+    if empty is not None:
+        computed = empty
+    asserted = _asserted_depth(typed, counts, nodes)
+    target, target_problems = _target_depth(typed)
+    tree_problems.extend(target_problems)
+    owed = _open_branches(nodes, target or asserted)
+    if tree_problems:
+        problems.append(
+            "round_log depth_problems floor: "
+            + "; ".join(tree_problems)
+            + " (Search depth is a tree: category parents set "
+            "the layer, open branches stay owed, and typed "
+            "duplicates never count beside signed recorder "
+            "queries)")
+    problems.extend(_depth_goal_problems(
+        typed, asserted, computed, target, owed))
+    return {"asserted": asserted, "computed": computed,
+            "target": target, "owed": owed,
+            "depth_problems": tree_problems,
+            "result": _depth_result(computed, target, owed),
+            "deepest": _deepest_chain(nodes),
+            "tree": [{"category": n["name"], "layer": n["layer"],
+                      "status": _node_status(n),
+                      "parent": nodes[n["parent"]]["name"]
+                      if n["parent"] in nodes else ""}
+                     for n in nodes.values()]}
 
 
 def _orbit_scripts_required(blob):
@@ -1926,7 +2388,7 @@ CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
                  "phase_1", "phase_2", "phase_3", "phase_4",
                  "phase_5", "provisional_ledger",
                  "merged_intake_extraction")
-EXPECTED_SEARCH_VERSION = "2.4.0"
+EXPECTED_SEARCH_VERSION = "2.5.4"
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
 
@@ -2142,14 +2604,16 @@ def _evidence_provisional(typed, batch, missing, executed, logged,
                           asserted, computed, attest_bad,
                           intake_issues, sections_unread,
                           invocation_issues=(), page_issues=(),
-                          enforcement=""):
-    return bool(batch or missing or executed < logged
-                or asserted > computed or attest_bad
-                or intake_issues or sections_unread
-                or invocation_issues or page_issues
-                or enforcement == "none"
-                or any(k == "provisional" for _e, t, k in typed
-                       if t == "event"))
+                          enforcement="", depth_issues=(),
+                          duplicate_issues=()):
+    flags = (batch, missing, executed < logged,
+             asserted > computed, attest_bad, intake_issues,
+             sections_unread, invocation_issues, page_issues,
+             depth_issues, duplicate_issues,
+             enforcement == "none",
+             any(k == "provisional" for _e, t, k in typed
+                 if t == "event"))
+    return bool(any(flags))
 
 
 def _needs_signature(entry, entry_type):
@@ -2276,48 +2740,89 @@ def _rl_parent_log(typed, problems, file_issues=()):
     return issues
 
 
+def _rl_duplicates(typed, enforcement, problems):
+    """Typed duplicates beside signed queries (2.5.4 floor)."""
+    queries = [e for e, t, _k in typed if t == "query"]
+    signed = [q for q in queries if _signed(q)]
+    if enforcement != "hook" or not signed:
+        return list(typed), [], len(signed), 0
+    duplicates = [q for q in queries if not _signed(q)]
+    issues = [
+        f"duplicate typed query {i}: signed recorder evidence "
+        "is present, typed copy excluded from counts"
+        for i, q in enumerate(queries, start=1)
+        if not _signed(q)]
+    if issues:
+        problems.append(
+            "round_log no_typed_duplicate_queries floor: "
+            + "; ".join(issues)
+            + " (duplicate_query_problems: typed duplicates "
+            "never count beside signed recorder queries)")
+    drop = {id(q) for q in duplicates}
+    counted = [item for item in typed if id(item[0]) not in drop]
+    return counted, issues, len(signed), len(duplicates)
+
+
+def _depth_claimed(depth, duplicate_issues, duplicate_count,
+                   signed_queries):
+    return {
+        "target_depth": depth["target"],
+        "depth_result": depth["result"],
+        "depth_open_branches": depth["owed"],
+        "depth_problems": depth["depth_problems"],
+        "deepest_branch": depth["deepest"],
+        "category_tree": depth["tree"],
+        "duplicate_query_problems": duplicate_issues,
+        "duplicate_typed_queries": duplicate_count,
+        "signed_queries": signed_queries,
+    }
+
+
 def _check_round_log_236(entries, counts, pages_opened, problems,
                          log_dir=".", base_dir="."):
-    """SearchUnsearchable 2.4.0 floors recomputed from round_log."""
+    """SearchUnsearchable 2.5.4 floors recomputed from round_log."""
     typed = _rl_typed(entries)
-    parent_layers, parent_file_issues = _parent_layers(
+    parent_entries, parent_file_issues = _parent_entries(
         typed, log_dir, base_dir)
+    parent_typed = _rl_typed(parent_entries)  # branch tree join
     _rl_integrity(typed, problems)
-    logged, executed = _rl_execution(typed, problems)
-    batch = _rl_batch(typed, problems)
-    invocation_id, invocation_ids, invocation_issues = \
-        _rl_invocation(typed, problems)
-    host_fetch_pages, page_ceiling, page_issues = \
-        _rl_page_methods(typed, problems)
-    asserted, computed = _rl_depth(
-        typed, executed, pages_opened, counts, problems,
-        parent_layers)
-    missing = _rl_scripts(typed, problems)
     loaded, expected, stale, attest_bad, enforcement = \
         _rl_attestation(typed, problems)
+    counted, duplicate_issues, signed_queries, duplicate_count = \
+        _rl_duplicates(typed, enforcement, problems)
+    logged = sum(1 for _e, t, _k in typed if t == "query")
+    _counted_logged, executed = _rl_execution(counted, problems)
+    batch = _rl_batch(counted, problems)
+    invocation_id, invocation_ids, invocation_issues = \
+        _rl_invocation(typed, problems)
+    host_fetch_pages, page_ceiling, page_issues = _rl_page_methods(
+        typed, problems)
+    depth = _rl_depth(typed, counted, counts, problems, parent_typed)
+    asserted, computed = depth["asserted"], depth["computed"]
+    missing = _rl_scripts(counted, problems)
     mode, mode_history, mode_issues = _rl_mode(typed, problems)
     hook_issues = _rl_hook_evidence(typed, enforcement, problems)
-    parent_issues = _rl_parent_log(
-        typed, problems, parent_file_issues)
-    with_intake, intake_issues = _rl_intake(typed, problems)
+    parent_issues = _rl_parent_log(typed, problems, parent_file_issues)
+    with_intake, intake_issues = _rl_intake(counted, problems)
     sections_read, sections_unread = _rl_sections(typed, problems)
+    depth_issues = depth["depth_problems"] + (
+        depth["owed"] if depth["target"] > computed else [])
     evidence_provisional = _evidence_provisional(
-        typed, batch, missing, executed, logged, asserted,
-        computed, attest_bad, intake_issues, sections_unread,
-        invocation_issues, page_issues, enforcement)
+        typed, batch, missing, executed, _counted_logged,
+        asserted, computed, attest_bad, intake_issues,
+        sections_unread, invocation_issues, page_issues,
+        enforcement, depth_issues, duplicate_issues)
     audience, summary_present, conclusions, opt_out, \
         audience_issues = _rl_audience(
             typed, evidence_provisional, problems, page_ceiling)
-    presentation_issues = _rl_presentation(
-        typed, problems, audience)
+    presentation_issues = _rl_presentation(typed, problems, audience)
     provisional = bool(evidence_provisional or audience_issues
                        or presentation_issues or hook_issues
-                       or parent_issues or mode_issues)
+                       or parent_issues or mode_issues
+                       or duplicate_issues)
     _rl_claimed(counts, {
-        "logged_queries": logged,
-        "executed_queries": executed,
-        "asserted_depth": asserted,
-        "computed_depth": computed,
+        "logged_queries": logged, "executed_queries": executed,
+        "asserted_depth": asserted, "computed_depth": computed,
         "batch_written": batch,
         "missing_scripts": missing,
         "diagnostic_status": "provisional" if provisional
@@ -2327,15 +2832,13 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
         "skill_version_stale": stale,
         "queries_with_intake_gate": with_intake,
         "intake_problems": intake_issues,
-        "sections_read": sections_read,
-        "sections_unread": sections_unread,
+        "sections_read": sections_read, "sections_unread": sections_unread,
         "audience": audience,
         "human_summary_present": summary_present,
         "conclusions_status": conclusions,
         "audience_problems": audience_issues,
         "human_summary_opt_out": opt_out,
-        "invocation_id": invocation_id,
-        "invocation_ids": invocation_ids,
+        "invocation_id": invocation_id, "invocation_ids": invocation_ids,
         "invocation_problems": invocation_issues,
         "enforcement": enforcement,
         "host_fetch_pages": host_fetch_pages,
@@ -2344,10 +2847,11 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
         "uniform_spacing_dodge": any(
             "uniform_spacing_dodge" in p for p in problems),
         "hook_evidence_problems": hook_issues,
-        "mode": mode,
-        "mode_history": mode_history,
+        "mode": mode, "mode_history": mode_history,
         "mode_problems": mode_issues,
         "parent_log_problems": parent_issues,
+        **_depth_claimed(depth, duplicate_issues,
+                         duplicate_count, signed_queries),
     }, problems)
 
 
@@ -2881,26 +3385,30 @@ def _computed_diagnostic(events, base_dir):
         return None, None
     typed = _rl_typed(entries)
     sink = []
-    logged, executed = _rl_execution(typed, sink)
-    batch = _rl_batch(typed, sink)
-    _inv, _ids, invocation_issues = _rl_invocation(typed, sink)
-    _hf, page_ceiling, page_issues = _rl_page_methods(typed, sink)
-    counts = _computed_counts(entries)
-    log_dir = _round_log_dir(round_log, base_dir)
-    parent_layers, parent_file_issues = _parent_layers(
-        typed, log_dir, base_dir)
-    asserted, computed = _rl_depth(
-        typed, executed, counts["pages_opened"], {}, sink,
-        parent_layers)
-    missing = _rl_scripts(typed, sink)
     _loaded, _expected, _stale, attest_bad, enforcement = \
         _rl_attestation(typed, sink)
-    _with, intake_issues = _rl_intake(typed, sink)
+    counted, duplicate_issues, _signed_n, _dup_n = \
+        _rl_duplicates(typed, enforcement, sink)
+    logged, executed = _rl_execution(counted, sink)
+    batch = _rl_batch(counted, sink)
+    _inv, _ids, invocation_issues = _rl_invocation(typed, sink)
+    _hf, page_ceiling, page_issues = _rl_page_methods(typed, sink)
+    log_dir = _round_log_dir(round_log, base_dir)
+    parent_entries, parent_file_issues = _parent_entries(
+        typed, log_dir, base_dir)
+    depth = _rl_depth(typed, counted, {}, sink,
+                      _rl_typed(parent_entries))
+    asserted, computed = depth["asserted"], depth["computed"]
+    missing = _rl_scripts(counted, sink)
+    _with, intake_issues = _rl_intake(counted, sink)
     _read, sections_unread = _rl_sections(typed, sink)
+    depth_issues = depth["depth_problems"] + (
+        depth["owed"] if depth["target"] > computed else [])
     evidence_provisional = _evidence_provisional(
         typed, batch, missing, executed, logged, asserted,
         computed, attest_bad, intake_issues, sections_unread,
-        invocation_issues, page_issues, enforcement)
+        invocation_issues, page_issues, enforcement,
+        depth_issues, duplicate_issues)
     _aud, _present, _status, _opt, audience_issues = \
         _rl_audience(typed, evidence_provisional, sink,
                      page_ceiling)
@@ -3847,18 +4355,184 @@ def _check_fonts(events, problems):
                 problems.append(f"font event missing {field}")
 
 
+APPROVAL_KINDS = ("provisional_acceptance", "brief_signoff",
+                  "selection", "depth_permission")
+WITNESS_SOURCES = ("user_prompt_submit", "picker_tap")
+
+
+def _witness_index(user_prompts):
+    """Witnesses keyed by hash + timestamp: a duplicated line
+    is one witness, the same yes later is a new one."""
+    witnesses = {}
+    for entry in user_prompts or []:
+        if isinstance(entry, dict) and entry.get("prompt_sha256"):
+            key = (str(entry["prompt_sha256"]),
+                   str(entry.get("ts") or ""))
+            witnesses.setdefault(key, entry)
+    return witnesses
+
+
+def _typed_approval_problem(kind, approval, hooks_claimed,
+                            user_prompts, problems):
+    if hooks_claimed and user_prompts is not None:
+        problems.append(
+            f"{kind} approval is typed, not witnessed "
+            "(enforcement hooks are claimed, so approval "
+            "must match a hook-witnessed picker tap or user "
+            "prompt; record it with run.py record "
+            "--approval-text after the user answers)")
+    elif hooks_claimed and isinstance(approval, dict):
+        problems.append(
+            f"{kind} approval is typed, not witnessed "
+            "(enforcement hooks are claimed; a typed "
+            "approval does not count)")
+
+
+def _approval_binding_problems(event, approval, picker, problems):
+    """A tap binds one option of the recorded picker: the option
+    marked approve, or the selected candidate's own option."""
+    kind = event.get("kind")
+    if approval.get("source") != "picker_tap":
+        if kind != "selection" and approval.get("clear_yes") is not True:
+            problems.append(
+                f"{kind} approval does not bind a clear yes "
+                "(a rejection or unclear prompt never counts as "
+                "approval; record it with run.py record so the "
+                "clear-yes binding is code-derived)")
+        return
+    label = approval_rules.expected_label(
+        kind, picker or {}, event.get("candidate"))
+    if not label or approval_rules.plain_label(
+            approval.get("option_label")) != label:
+        problems.append(
+            f"{kind} approval binds a rejection or another option "
+            "(a tap counts only on the recorded picker's approve "
+            "option, or on the selected candidate's option)")
+
+
+def _witness_lookup(approval, witnesses, used):
+    digest = str(approval.get("prompt_sha256") or "")
+    prompt_ts = str(approval.get("prompt_ts") or "")
+    if prompt_ts:
+        key = (digest, prompt_ts)
+        return key, witnesses.get(key)
+    for (found_digest, found_ts), entry in witnesses.items():
+        if found_digest == digest \
+                and (found_digest, found_ts) not in used:
+            return (found_digest, found_ts), entry
+    return (digest, ""), None
+
+
+def _tap_question_problem(kind, match, picker, problems):
+    shown = approval_rules.event_picker_sha256(picker or {})
+    if match.get("picker_sha256") != shown:
+        problems.append(
+            f"{kind} approval tap answered a different question "
+            "(the question and labels the user saw must be the "
+            "recorded picker's)")
+
+
+def _witnessed_approval_problems(event, approval, witnesses,
+                                 used, picker, problems):
+    kind = event.get("kind")
+    key, match = _witness_lookup(approval, witnesses, used)
+    if match is None or key in used:
+        problems.append(
+            f"{kind} approval has no matching unconsumed "
+            "witness (one witness hash+ts is consumed once; "
+            "typed approval text does not prove the user "
+            "said it)")
+        return
+    used.add(key)
+    source = match.get("source")
+    if source and source != approval.get("source"):
+        problems.append(
+            f"{kind} approval source does not match the "
+            "witness source (approval binds one witnessed "
+            "tap or prompt)")
+    if source == "picker_tap":
+        _tap_question_problem(kind, match, picker, problems)
+    event_ts = _parse_ts(event.get("ts"))
+    witnessed_ts = _parse_ts(match.get("ts"))
+    if event_ts and witnessed_ts and witnessed_ts > event_ts:
+        problems.append(
+            f"{kind} approval witnessed after the acceptance "
+            "was recorded (approval precedes acceptance)")
+
+
+def _check_approvals(events, problems, capabilities, user_prompts):
+    """Approvals are witnessed, not typed.
+
+    An acceptance carrying approval source user_prompt_submit
+    or picker_tap must match an unconsumed hook witness entry
+    (hash + timestamp) and bind an approve option or clear
+    yes. Typed/unwitnessed approval on a host claiming
+    enforcement hooks blocks; on a host without hooks it stays
+    provisional and kit packaging is blocked in _check_kit.
+    user_prompts=None means no witness was supplied (library
+    call): shape only.
+    """
+    hooks_claimed = bool((capabilities or {}).get(
+        "enforcement_hooks"))
+    witnesses = _witness_index(user_prompts)
+    used = set()
+    for index, event in enumerate(events):
+        kind = event.get("kind")
+        if kind not in APPROVAL_KINDS:
+            continue
+        picker = approval_rules.latest_picker(events[:index], kind)
+        approval = event.get("approval")
+        if not isinstance(approval, dict) or \
+                approval.get("source") not in WITNESS_SOURCES:
+            _typed_approval_problem(kind, approval, hooks_claimed,
+                                    user_prompts, problems)
+            continue
+        _approval_binding_problems(event, approval, picker,
+                                   problems)
+        if user_prompts is None:
+            if not SHA256_RE.match(
+                    str(approval.get("prompt_sha256") or "")):
+                problems.append(
+                    f"{kind} approval prompt_sha256 is not a "
+                    "sha256 (witnessed approval binds the prompt "
+                    "hash)")
+        else:
+            _witnessed_approval_problems(
+                event, approval, witnesses, used, picker, problems)
+
+
+def _kit_approval_problem(events, user_prompts, problems):
+    if user_prompts is None:
+        return
+    unwitnessed = any(
+        e.get("kind") in APPROVAL_KINDS and (
+            not isinstance(e.get("approval"), dict)
+            or e["approval"].get("source") not in WITNESS_SOURCES)
+        for e in events)
+    if unwitnessed:
+        problems.append(
+            "kit packaging blocked: approval not witnessed "
+            "(typed approval on a host without a tap/prompt "
+            "witness is provisional; it never packages a kit)")
+
+
+def _kit_capability_problems(capabilities, problems):
+    for capability in KIT_BLOCKING_MISSING:
+        if not capabilities.get(capability):
+            problems.append(
+                f"kit packaging blocked: capability {capability} missing")
+
+
 def _check_kit(events, problems, capabilities, handoff, chain_ok,
-               checker_skips=None, attestation_partial=False):
+               checker_skips=None, attestation_partial=False,
+               user_prompts=None):
     if not any(e.get("kind") == "package" and e.get("kit")
                for e in events):
         return
     if not chain_ok:
         problems.append("kit packaging blocked: ledger hash chain "
                         "missing or unverified")
-    for capability in KIT_BLOCKING_MISSING:
-        if not capabilities.get(capability):
-            problems.append(
-                f"kit packaging blocked: capability {capability} missing")
+    _kit_capability_problems(capabilities, problems)
     if handoff is not None and not handoff.get("approved"):
         problems.append("kit packaging blocked: handoff not approved")
     if attestation_partial:
@@ -3866,6 +4540,7 @@ def _check_kit(events, problems, capabilities, handoff, chain_ok,
             "kit packaging blocked: SPEC attestation is a "
             "partial read (part-read is provisional; finish "
             "reading before packaging a kit)")
+    _kit_approval_problem(events, user_prompts, problems)
     for tool in sorted(checker_skips or {}):
         problems.append(
             f"kit packaging blocked: checker {tool} skipped "
@@ -4222,7 +4897,141 @@ def _check_present_receipts(events, base_dir, problems):
                                           base_dir))
 
 
+SKETCH_LABEL_FIELDS = ("tier", "mode", "source_tier", "origin_tier",
+                       "artefact_tier", "artifact_tier", "source",
+                       "presented_as")
+
+
+def _sketch_labelled(value):
+    if not isinstance(value, dict):
+        return False
+    treatment = value.get("treatment") or {}
+    labels = [value.get(field) for field in SKETCH_LABEL_FIELDS]
+    labels.append(treatment.get("tier") if isinstance(
+        treatment, dict) else None)
+    return any(str(label or "").strip().lower().replace(
+        "-", "_") in ("sketch", "sketch_mode", "sketch_tier")
+        for label in labels)
+
+
+def _sketch_path(path):
+    parts = [part.lower() for part in str(path or "").replace(
+        "\\", "/").split("/") if part]
+    return "sketches" in parts or "sketch" in parts or (
+        bool(parts) and parts[-1] == "sketches.html")
+
+
+def _artifact_dicts(value):
+    if isinstance(value, dict):
+        if value.get("path") and value.get("sha256"):
+            yield value
+        for item in value.values():
+            yield from _artifact_dicts(item)
+    elif isinstance(value, list):
+        for item in value:
+            yield from _artifact_dicts(item)
+
+
+def _sketch_sha256s(events):
+    """Hashes of artefacts labelled sketch or stored as sketches."""
+    hashes = set()
+    for event in events:
+        kind = str(event.get("kind") or "").lower()
+        labelled = "sketch" in kind or _sketch_labelled(event)
+        for artifact in _artifact_dicts(event):
+            if labelled or _sketch_path(artifact.get("path")):
+                hashes.add(str(artifact.get("sha256")))
+    return hashes
+
+
+def _sketch_artifact_problem(label, artifact, sketch_hashes,
+                             problems):
+    artifact = artifact or {}
+    if _sketch_path(artifact.get("path")) or str(
+            artifact.get("sha256") or "") in sketch_hashes:
+        problems.append(
+            f"{label} is a sketch artefact (sketches never become "
+            "candidates; a sketch enters a real run as inspiration "
+            "only and must be redrawn through the full pipeline)")
+        return True
+    return False
+
+
+def _check_sketch_candidates(events, sketch_hashes, problems):
+    _comparison, entries = _comparison_candidates(events)
+    for entry in entries:
+        label = f"comparison candidate {entry.get('candidate')}"
+        if _sketch_labelled(entry):
+            problems.append(
+                f"{label} is sketch tier (sketches never become "
+                "candidates; redraw through the full pipeline)")
+        _sketch_artifact_problem(label, entry.get("artifact"),
+                                 sketch_hashes, problems)
+
+
+def _check_sketch_verdicts(events, base_dir, sketch_hashes,
+                           problems):
+    for event in events:
+        if event.get("kind") != "judge_verdict":
+            continue
+        fields = None
+        if _artifact_ok({"artifact": _verdict_artifact(event)}):
+            fields = _open_verdict_file(event, "judge_verdict",
+                                        base_dir, problems)
+        for label, sha in sorted(
+                _verdict_bindings(event, fields).items()):
+            if sha in sketch_hashes:
+                problems.append(
+                    f"judge_verdict target {label} is a sketch "
+                    "artefact (sketches never become candidates or "
+                    "verdict targets)")
+
+
+def _check_sketch_sheet(events, sketch_hashes, problems):
+    for event in events:
+        if event.get("kind") != "visual_pick_sheet":
+            continue
+        for entry in event.get("candidates") or []:
+            if not isinstance(entry, dict):
+                continue
+            label = entry.get("label") or entry.get("candidate")
+            if _sketch_labelled(entry):
+                problems.append(
+                    f"visual_pick_sheet candidate {label} is "
+                    "sketch tier (sketches never become candidates)")
+            _sketch_artifact_problem(
+                f"visual_pick_sheet candidate {label}",
+                entry.get("artifact"), sketch_hashes, problems)
+
+
+def _check_sketch_receipts(events, base_dir, sketch_hashes,
+                           problems):
+    for _at, receipt in _receipt_events(events):
+        data = _silent_artifact_bytes(receipt.get("artifact") or {},
+                                      base_dir)
+        try:
+            body = json.loads(data.decode("utf-8")) if data else {}
+        except (ValueError, UnicodeDecodeError):
+            body = {}
+        bound = _binding_map(body.get("candidates") or
+                             body.get("candidate_sha256"))
+        for label, sha in sorted(bound.items()):
+            if sha in sketch_hashes:
+                problems.append(
+                    f"present_receipt candidate {label} is a sketch "
+                    "artefact (sketches never become candidates)")
+
+
+def _check_sketch_boundary(events, base_dir, problems):
+    sketch_hashes = _sketch_sha256s(events)
+    _check_sketch_candidates(events, sketch_hashes, problems)
+    _check_sketch_verdicts(events, base_dir, sketch_hashes, problems)
+    _check_sketch_sheet(events, sketch_hashes, problems)
+    _check_sketch_receipts(events, base_dir, sketch_hashes, problems)
+
+
 def _check_enforcement(events, base_dir, problems):
+    _check_sketch_boundary(events, base_dir, problems)
     _check_stale_verdicts(events, base_dir, problems)
     _check_flag_disclosure(events, problems)
     _check_concept_only(events, problems)
@@ -4236,7 +5045,8 @@ def _check_enforcement(events, base_dir, problems):
             "a kit)")
 
 
-def validate(events, through=None, base_dir="."):
+def validate(events, through=None, base_dir=".",
+             user_prompts=None, pending_gate=None):
     """Full validation, or mid-run stop check with through="Gx".
 
     Mid-run mode checks only what must already be true at that gate, so
@@ -4258,7 +5068,8 @@ def validate(events, through=None, base_dir="."):
         events, base_dir, problems)
     _check_invocation_batching(events, problems)
     _check_provisional_acceptance(events, problems, capabilities, handoff)
-    _check_gates(events, problems, through_idx)
+    _check_approvals(events, problems, capabilities, user_prompts)
+    _check_gates(events, problems, through_idx, pending_gate)
     _check_gate_sequence(events, problems)
     _check_validator_runs(events, problems, through_idx)
     _check_brief_signoff(events, problems, through_idx)
@@ -4281,7 +5092,7 @@ def validate(events, through=None, base_dir="."):
     if through_idx is None:
         _validate_packaging(events, base_dir, problems, capabilities,
                             handoff, chain_ok, provisional,
-                            attestation_partial)
+                            attestation_partial, user_prompts)
     else:
         _validate_mid_run(events, base_dir, problems, through_idx)
     return problems
@@ -4290,11 +5101,13 @@ def validate(events, through=None, base_dir="."):
 def _validate_mid_run(events, base_dir, problems, through_idx):
     if through_idx >= 5:
         _artifact_colours(events, base_dir, problems)
-    if through_idx >= 6:
+    comparison = _first(events, "comparison")
+    if through_idx >= 6 and comparison is not None:
+        _check_checkers(events, base_dir, problems, comparison)
+    elif through_idx >= 6:
         _check_construction_checker(
             events, base_dir, problems,
             _valid_checker_skips(events, problems), None)
-    comparison = _first(events, "comparison")
     if comparison is not None:
         _check_candidate_evidence(events, comparison, base_dir,
                                   problems)
@@ -4302,7 +5115,7 @@ def _validate_mid_run(events, base_dir, problems, through_idx):
 
 def _validate_packaging(events, base_dir, problems, capabilities,
                         handoff, chain_ok, provisional,
-                        attestation_partial=False):
+                        attestation_partial=False, user_prompts=None):
     comparison = _check_comparison(events, problems)
     checker_skips = _check_checkers(events, base_dir, problems,
                                     comparison)
@@ -4315,7 +5128,7 @@ def _validate_packaging(events, base_dir, problems, capabilities,
     if not any(e.get("kind") == "disclosure" for e in events):
         problems.append("skipped-gates disclosure missing")
     _check_kit(events, problems, capabilities, handoff, chain_ok,
-               checker_skips, attestation_partial)
+               checker_skips, attestation_partial, user_prompts)
 
 
 def _acceptance_command(paths):
@@ -4336,30 +5149,126 @@ def _print_result(problems, receipts_only, through):
     return 0
 
 
+def _load_witness(path):
+    """User-prompt witness entries; missing file = no witness."""
+    entries = []
+    try:
+        with open(path, encoding="utf-8") as handle:
+            for line in handle:
+                line = line.strip()
+                if line:
+                    entries.append(json.loads(line))
+    except (OSError, ValueError):
+        return []
+    return [e for e in entries if isinstance(e, dict)]
+
+
+def _witness_for(base_dir, explicit):
+    """Witness entries to check approvals against, or None.
+
+    Explicit --user-prompts always counts (missing file = empty
+    witness, approvals block). Otherwise a ledger in a run root
+    (.branding-run/ beside it) uses its witness file; a
+    standalone ledger gets shape-only approval checks.
+    """
+    if explicit:
+        return _load_witness(explicit)
+    run_dir = os.path.join(base_dir, ".branding-run")
+    if os.path.isdir(run_dir):
+        return _load_witness(
+            os.path.join(run_dir, "user-prompts.jsonl"))
+    return None
+
+
+def _evidence_hash_command(events, through, base_dir, user_prompts):
+    """Validate first; only a passing ledger earns a binding."""
+    if through is not None:
+        gate_at = _gate_index(events, through)
+        if gate_at is None:
+            print(f"BLOCKED: gate {through} pass not recorded; "
+                  "--evidence-hash --through binds the prefix "
+                  "through a recorded gate, never the whole "
+                  "ledger by fallback")
+            return 1
+        problems = validate(events, through=through,
+                            base_dir=base_dir,
+                            user_prompts=user_prompts)
+        prefix = events[:gate_at + 1]
+    else:
+        pending = next(
+            (gate for gate in REQUIRED_GATES
+             if _gate_index(events, gate) is None), None)
+        if pending is None:
+            problems = validate(events, base_dir=base_dir,
+                                user_prompts=user_prompts)
+        else:
+            problems = validate(events, through=pending,
+                                base_dir=base_dir,
+                                user_prompts=user_prompts,
+                                pending_gate=pending)
+        prefix = events
+    if problems:
+        for problem in problems:
+            print(f"BLOCKED: {problem}")
+        return 1
+    print(json.dumps({
+        "validator_version": VALIDATOR_VERSION,
+        "evidence_sha256": evidence_sha256(prefix)}, sort_keys=True))
+    return 0
+
+
+def _take_flag(args, flag):
+    """(value, rest) for --flag value; value None when absent."""
+    if flag not in args:
+        return "", args
+    pos = args.index(flag)
+    if pos + 1 >= len(args):
+        return None, args
+    return args[pos + 1], args[:pos] + args[pos + 2:]
+
+
+def _usage_error(argv, args, witness_path, through,
+                 evidence_hash, receipts_only):
+    return witness_path is None or (
+        through is None and "--through" in argv) or \
+        len(args) != 1 or (evidence_hash and receipts_only)
+
+
 def main(argv):
     args = argv[1:]
     if args[:1] == ["--acceptance-pending"]:
         return _acceptance_command(args[1:])
-    through = None
+    evidence_hash = "--evidence-hash" in args
+    args = [a for a in args if a != "--evidence-hash"]
     receipts_only = "--receipts" in args
     args = [a for a in args if a != "--receipts"]
-    if "--through" in args:
-        pos = args.index("--through")
-        if pos + 1 >= len(args):
-            print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
-            return 2
-        through = args[pos + 1]
-        args = args[:pos] + args[pos + 2:]
-    if len(args) != 1:
-        print("usage: gate_validator.py [--through Gx] <ledger.jsonl>")
+    witness_path, args = _take_flag(args, "--user-prompts")
+    through, args = _take_flag(args, "--through")
+    through = through or None
+    if _usage_error(argv, args, witness_path, through,
+                    evidence_hash, receipts_only):
+        print("usage: gate_validator.py [--through Gx] "
+              "[--evidence-hash | --receipts] "
+              "[--user-prompts <witness.jsonl>] <ledger.jsonl>")
         return 2
-    base_dir = os.path.dirname(os.path.abspath(args[0]))
+    return _run_cli(args[0], through, evidence_hash, receipts_only,
+                    witness_path)
+
+
+def _run_cli(ledger, through, evidence_hash, receipts_only,
+             witness_path):
+    base_dir = os.path.dirname(os.path.abspath(ledger))
+    user_prompts = _witness_for(base_dir, witness_path)
+    if evidence_hash:
+        return _evidence_hash_command(load_events(ledger), through,
+                                      base_dir, user_prompts)
     if receipts_only:
         problems = validate_present_receipts(
-            load_events(args[0]), base_dir=base_dir)
+            load_events(ledger), base_dir=base_dir)
     else:
-        problems = validate(load_events(args[0]), through=through,
-                            base_dir=base_dir)
+        problems = validate(load_events(ledger), through=through,
+                            base_dir=base_dir,
+                            user_prompts=user_prompts)
     return _print_result(problems, receipts_only, through)
 
 

@@ -9,6 +9,24 @@
           }
         ],
         "matcher": "^(Skill|AskUserQuestion|ask_user.*|decision_picker|SendUserFile|send_user_file|Artifact|present.*|deliver.*|package.*|export.*|publish.*|Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|mcp__.*)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\" read",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(Read|Grep|Glob)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-studio/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|SendUserFile|send_user_file|present_files)$"
       }
     ],
     "UserPromptExpansion": [
@@ -20,6 +38,36 @@
           }
         ],
         "matcher": "^(.*:)?branding-maker$"
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(AskUserQuestion|ask_user.*|decision_picker)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-studio/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(AskUserQuestion|ask_user.*|decision_picker)$"
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ]
       }
     ]
   }

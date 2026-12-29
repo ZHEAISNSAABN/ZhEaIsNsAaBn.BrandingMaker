@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.12
+version: 0.1.14
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
@@ -18,7 +18,7 @@ Provisional is a state, not permission: provisional/degraded work requires expli
 
 Rich picker contract: Approver picks label+trade-off+recommendation, host native picker else numbered list, provisional status above picker, one decision per picker, no host tool named. Approval scope exact recorded. SearchUnsearchable counted diagnostic artifact or provisional; false loaded claim hard disclosure failure.
 
-SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod (2.4.0 or newer; 2.4.0 is 0445519a), verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked. Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine. Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
+SearchUnsearchable fetch step: fetch public ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod (2.5.4 or newer; 2.5.4 is bf106085), verify presence, counted diagnostic artifact proof; fetch fail = provisional, kit blocked. Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries. Declare target depth on the mode event (round_log.py event mode full --target-depth N); above depth 4 needs the warning, explicit go-ahead, and a recorded depth_override. A 2.4.0 attestation reads stale. Search evidence is signed in hook mode: unsigned hook logs are provisional, browser_load caps at supported, and a missing provisional ledger fails unless declared. This validator checks signature presence only (source hook_recorder plus a non-empty sig); cryptographic HMAC verification is SearchUnsearchable round_log.py check on the recorder machine. Search mode arms the round: mode full is declared before searching, a lowered mode needs a reason, and enforcement hook is declared only after a signed event is seen.
 Depth rule: start depth 4; if ideas weak/no good ideas, go deeper to depth 8 automatically; if still no good ideas, say plainly to consumer and ask permission before more depth beyond 8. Saturation stop applies.
 Clean-room evidence: search counts are computed from the round_log artifact, judges verdict only from blind packets, and cross-type finalists are allowed at equal fidelity, each declaring a design type from the room homework.
 Evidence gate: AI lettering is exploration only until deterministically rebuilt; checker, micro, and one-colour proofs are recorded artifacts (or named provisional skips), the ledger is append-only with corrections superseding by seq, sealing level is recorded honestly (inherited context is not blind), and every Approver decision uses the host native rich picker when supported, plain text only as a named recorded fallback.
@@ -36,3 +36,13 @@ Enforcement limits: the hook arms when this skill is loaded (Skill tool or slash
 Search invocation is generated: one invocation_id on every round-log event, host_fetch pages cap conclusions at supported, and enforcement none stays provisional.
 
 The run is owned by code: run.py creates the state, hooks read the stage from the state file, and concept mode never packages a kit.
+
+Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
+
+Start creates the ledger: run.py start records a ledger it created or verified, and a run without a ledger never reaches submit.
+
+Approvals are witnessed, not typed: a tap counts only on the recorded question's approve option, a typed reply only when all of it is a plain yes, and export --judge writes one read-only file that can be sent at any stage, never a delivery.
+
+Every run keeps its own record: a sketch brief needs the user's own yes, a restart names the run it follows, rooms and judges run by sub-agents are sealed from each other, nothing is drawn before the brief, and a stopped run's files are sent only when the user agrees.
+
+Export is code-owned: run.py export copies artefacts from disk with a hash manifest, never overwrites an earlier export, and refuses blocked, sketch, changed, or missing evidence.

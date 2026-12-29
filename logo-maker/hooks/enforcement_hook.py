@@ -32,14 +32,65 @@ typed slash command). While armed without a run, pickers,
 delivery and logo drawing are denied until `run.py start`.
 Drawing also waits for the signed brief inside a run. Sketch
 mode is the short honest route; `run.py stop` asks the user.
+
+v0.30: approvals witnessed, kit folder reserved, stop variables.
+UserPromptSubmit records a hash-only witness of the user's real
+prompt in .branding-run/user-prompts.jsonl (never raw text);
+record/validator match typed approval against it. Kit files
+live only in out/kit at full deliver with validator + receipt
+passing; write/shell kit paths elsewhere deny. run.py stop via
+a variable executable or variable subcommand still asks.
+Approvals are witnessed, not typed: record writes picker and
+acceptance events, a typed approval matches a hook-witnessed
+user prompt or the run stays provisional, and kit files live
+only in out/kit at full deliver.
+
+v0.32: picker taps witnessed. PostToolUse on AskUserQuestion
+records a hash-only witness of the tapped option label, so a
+taps-only run can approve without a typed prompt. Approvals
+are witnessed, not typed: a picker tap or a clear-yes prompt
+witnesses approval once, a rejection never counts, and
+export --judge is read-only evidence, never delivery.
+
+v0.33: a tap is witnessed with the question it answered, so a tap
+on another question never approves this one. The Markdown file from
+`run.py export --judge` may be sent at any stage while its bytes
+match what run.py wrote; an edited one is denied.
+
+v0.34: rooms and judges run by sub-agents cannot read each other's
+files, a command that runs a drawing script counts as drawing, and
+sending a stopped run's files asks the user first.
 """
+import datetime
+import hashlib
+import hmac
+import importlib.util
 import json
 import os
 import re
+import secrets
 import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load_sibling(name, *folder):
+    """A bundled module, by path: never another package with the
+    same name, and it works under python -I."""
+    spec = importlib.util.spec_from_file_location(
+        "branding_maker_" + name,
+        os.path.join(HERE, *folder, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+approval_rules = _load_sibling("approval", "..", "tools")
+room_seal = _load_sibling("room_seal")
 
 VALIDATOR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "..", "tools",
@@ -61,7 +112,6 @@ IMAGE_TOOLS = ("generate_image", "image_gen", "imagegen",
 SHELL_DRAWING = re.compile(
     r"(?:>|\s-o|--output[= ])\s*[\"']?[^\s\"']+"
     r"\.(?:svg|png|jpe?g|webp|ico|eps|ai)\b", re.IGNORECASE)
-STOP_COMMAND = re.compile(r"\brun\.py[\"']?\s+stop\b")
 DELIVERY_MARKERS = ("senduserfile", "send_user_file",
                     "sendfile", "deliver", "package", "export",
                     "present", "publish", "download")
@@ -90,8 +140,15 @@ def _run_validator(arguments):
         capture_output=True, text=True, check=False, shell=False)
 
 
+def _witness_path(ledger):
+    return os.path.join(os.path.dirname(os.path.abspath(ledger)),
+                        ".branding-run", "user-prompts.jsonl")
+
+
 def _validator_problems(ledger, gate, receipt):
-    commands = [(["--through", gate] if gate else []) + [ledger]]
+    witness = ["--user-prompts", _witness_path(ledger)]
+    commands = [witness + (["--through", gate] if gate else [])
+                + [ledger]]
     if receipt:
         commands.append(["--receipts", ledger])
     problems = []
@@ -228,10 +285,45 @@ def _delivered_paths(payload):
     return [str(path) for path in paths if path]
 
 
+def _kit_segment(segment):
+    return segment == "kit" or segment.endswith("-kit") \
+        or segment.startswith("kit-")
+
+
 def _looks_like_kit(path):
-    name = os.path.basename(path.replace("\\", "/")).lower()
+    parts = [part for part in
+             path.replace("\\", "/").lower().split("/") if part]
+    if any(_kit_segment(part) for part in parts):
+        return True
+    name = parts[-1] if parts else ""
     return name.endswith((".zip", ".tar", ".gz", ".7z")) \
         or "kit" in re.split(r"[^a-z0-9]+", name)
+
+
+def _marker_ledger(marker):
+    ledger = str(marker.get("ledger") or "")
+    root = str(marker.get("root") or "")
+    if not ledger and root:
+        ledger = os.path.join(root, "run.jsonl")
+    if ledger and not os.path.isabs(ledger) and root:
+        ledger = os.path.join(root, ledger)
+    return ledger
+
+
+def _kit_allowed(marker):
+    """Kit files only at full deliver, validator + receipt pass."""
+    if not marker or marker.get("mode") != "full" \
+            or marker.get("stage") not in ("deliver", "done"):
+        return False
+    ledger = _marker_ledger(marker)
+    if not ledger or not os.path.isfile(ledger):
+        return False
+    return not _validator_problems(ledger, None, True)
+
+
+KIT_DENY = ("kit files live only in out/kit at full deliver "
+            "with validator and receipt passing; concept and "
+            "sketch never package a kit")
 
 
 def _concept_report(marker, stage):
@@ -251,15 +343,48 @@ def _concept_report(marker, stage):
 def _is_drawing(payload):
     """A tool call that makes a logo: SVG text or an image file.
 
-    Reads names and text only, so a script that draws is missed.
+    Also a command that runs a drawing script. A script that hides
+    what it does is missed here; run.py then finds the image files
+    when the brief is signed.
     """
     tool_input = payload.get("tool_input") or {}
     name = str(payload.get("tool_name") or "").lower()
     if any(word in name for word in IMAGE_TOOLS) \
             or "<svg" in json.dumps(tool_input).lower():
         return True
+    if name in SHELL_TOOLS and _runs_drawing_script(payload):
+        return True
     return isinstance(tool_input, dict) \
         and _names_image_file(name, tool_input)
+
+
+_SCRIPT_NAME = re.compile(
+    r"[^\s\"';|&<>()]+\.(?:py|js|mjs|ts|sh|rb)\b", re.IGNORECASE)
+_DRAWING_CODE = ("<svg", "svgwrite", "drawsvg", "cairosvg",
+                 "imagedraw", "image.new(", "savefig(")
+SCRIPT_READ_LIMIT = 1_000_000
+
+
+def _runs_drawing_script(payload):
+    """The command runs a script whose own text draws an image.
+
+    The plugin's own tools are not the user's logo script.
+    """
+    command = str((payload.get("tool_input") or {}).get("command")
+                  or "")
+    cwd = str(payload.get("cwd") or os.getcwd())
+    bundled = os.path.realpath(os.path.join(HERE, "..", ".."))
+    for name in _SCRIPT_NAME.findall(command):
+        path = os.path.realpath(os.path.join(cwd, name))
+        if path.startswith(bundled + os.sep) \
+                or not os.path.isfile(path):
+            continue
+        with open(path, encoding="utf-8",
+                  errors="replace") as handle:
+            text = handle.read(SCRIPT_READ_LIMIT).lower()
+        if any(sign in text for sign in _DRAWING_CODE):
+            return True
+    return False
 
 
 def _names_image_file(name, tool_input):
@@ -385,7 +510,30 @@ def _armed_decide(payload):
         "longer wants branding work, `run.py stop` asks them")
 
 
-def _write_decide(payload):
+_VARIABLE = re.compile(
+    r"^(\$\{[^}]+\}|\$env:[a-z_][\w]*|\$[a-z_][\w]*"
+    r"|%[a-z_][\w]*%)$")
+
+
+def _stop_command(command):
+    """run.py stop, including variable executable/subcommand."""
+    text = command.replace("\\", "").replace('"', " ") \
+        .replace("'", " ").casefold()
+    for segment in re.split(r";|&&|\|\||\||\n", text):
+        tokens = segment.split()
+        for index, token in enumerate(tokens):
+            following = tokens[index + 1] if index + 1 < len(tokens) \
+                else ""
+            if token.endswith("run.py") and (
+                    following == "stop"
+                    or _VARIABLE.match(following)):
+                return True
+            if _VARIABLE.match(token) and following == "stop":
+                return True
+    return False
+
+
+def _write_decide(payload, marker=None):
     tool_input = payload.get("tool_input") or {}
     target = str(tool_input.get("file_path")
                  or tool_input.get("notebook_path")
@@ -393,19 +541,33 @@ def _write_decide(payload):
     if any(name in target for name in STATE_DIRS):
         return _deny("run state is owned by run.py: direct "
                      "writes to .branding-run/.logo-run denied")
+    if _looks_like_kit(target) and not _kit_allowed(marker):
+        return _deny(KIT_DENY)
     return _allow("write outside run state")
 
 
-def _shell_decide(payload):
+_SHELL_KIT = re.compile(
+    r"(?:^|[\s\"\'=])(?:[^\s\"\']*/)?"
+    r"(?:kit|[\w.-]*-kit|kit-[\w.-]*)(?:/|\b|\.)")
+_SHELL_MUTATING = re.compile(
+    r"\b(mkdir|cp|mv|zip|tar|7z|tee|touch|install|rsync)\b"
+    r"|>|generate_kit|kit\.py")
+
+
+def _shell_decide(payload, marker=None):
     tool_input = payload.get("tool_input") or {}
     command = str(tool_input.get("command") or "")
-    if STOP_COMMAND.search(command):
+    if _stop_command(command):
         return _ask("Stop the Branding Maker run? Its gates no "
                     "longer apply after this.")
     if any(name in command for name in STATE_DIRS):
         return _deny("run state is owned by run.py: use `run.py "
                      "status`, `card` or `submit` instead of a "
                      "shell command on .branding-run/.logo-run")
+    if _SHELL_KIT.search(command.casefold()) \
+            and _SHELL_MUTATING.search(command.casefold()) \
+            and not _kit_allowed(marker):
+        return _deny(KIT_DENY)
     return _allow("shell command outside run state")
 
 
@@ -427,9 +589,9 @@ def decide(payload, marker):
 
 def _gated_decide(payload, marker, kind):
     if kind == "write":
-        return _write_decide(payload)
+        return _write_decide(payload, marker)
     if kind == "shell":
-        return _shell_decide(payload)
+        return _shell_decide(payload, marker)
     if marker.get("test_mode") == "always_deny":
         return _deny("enforcement hook test mode: always_deny "
                      "(proving the host blocks picker/delivery)")
@@ -490,17 +652,267 @@ def _read_payload():
     return payload if isinstance(payload, dict) else {}
 
 
+def _prompt_digest(secret, prompt):
+    normalized = unicodedata.normalize(
+        "NFC", str(prompt or "").replace("\r\n", "\n")).strip()
+    return hmac.new(secret.encode(), normalized.encode(),
+                    hashlib.sha256).hexdigest()
+
+
+def _prompt_secret(run_dir):
+    secret_path = os.path.join(run_dir, "prompt-secret")
+    if os.path.isfile(secret_path):
+        with open(secret_path, encoding="utf-8") as handle:
+            return handle.read().strip()
+    secret = secrets.token_hex(32)
+    with open(secret_path, "w", encoding="utf-8") as handle:
+        handle.write(secret + "\n")
+    return secret
+
+
+def _append_witness(run_dir, entry):
+    witness_path = os.path.join(run_dir, "user-prompts.jsonl")
+    needs_newline = os.path.isfile(witness_path) \
+        and os.path.getsize(witness_path) > 0
+    if needs_newline:
+        with open(witness_path, "rb") as handle:
+            handle.seek(-1, os.SEEK_END)
+            needs_newline = handle.read() != b"\n"
+    with open(witness_path, "a", encoding="utf-8") as handle:
+        if needs_newline:
+            handle.write("\n")
+        handle.write(json.dumps(entry, sort_keys=True) + "\n")
+
+
+def _witness_context(payload):
+    """(marker, run_dir) for an active run, else (None, "")."""
+    cwd = str(payload.get("cwd") or os.getcwd())
+    marker_path = find_marker(cwd)
+    if marker_path is None:
+        return None, ""
+    marker = _load_marker(payload)
+    if not marker or marker.get("stage") in FINISHED:
+        return None, ""
+    run_dir = os.path.join(
+        os.path.dirname(os.path.dirname(
+            os.path.abspath(marker_path))), ".branding-run")
+    os.makedirs(run_dir, exist_ok=True)
+    return marker, run_dir
+
+
+def _witness_entry(payload, marker, run_dir, source, text):
+    return {
+        "ts": datetime.datetime.now(
+            datetime.timezone.utc).isoformat(),
+        "run_id": marker.get("run_id", ""),
+        "session_id_sha256": hashlib.sha256(
+            str(payload.get("session_id") or "").encode()
+        ).hexdigest(),
+        "source": source,
+        "prompt_sha256": _prompt_digest(
+            _prompt_secret(run_dir), text),
+        "stage": marker.get("stage", ""),
+    }
+
+
+def _record_user_prompt(payload):
+    """Hash-only witness of a real user prompt; never raw text."""
+    marker, run_dir = _witness_context(payload)
+    if marker is None:
+        return _allow("no active run; prompt not witnessed")
+    _append_witness(run_dir, _witness_entry(
+        payload, marker, run_dir, "user_prompt_submit",
+        payload.get("prompt")))
+    return _allow("prompt witnessed (hash only)")
+
+
+def _picker_questions(payload):
+    tool_input = payload.get("tool_input") or {}
+    questions = tool_input.get("questions") \
+        if isinstance(tool_input, dict) else None
+    return [q for q in questions if isinstance(q, dict)] \
+        if isinstance(questions, list) else []
+
+
+def _offered_labels(question):
+    return [str(option["label"]) if isinstance(option, dict)
+            else str(option)
+            for option in question.get("options") or []
+            if isinstance(option, str) or (
+                isinstance(option, dict) and option.get("label"))]
+
+
+def _answer_texts(value):
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, list):
+        return [text for item in value
+                for text in _answer_texts(item)]
+    if isinstance(value, dict):
+        texts = []
+        for key in ("answers", "answer", "selected", "choice",
+                    "label"):
+            if key in value:
+                texts += _answer_texts(value[key])
+        return texts
+    return []
+
+
+def _question_answers(payload, question, alone):
+    """Answer texts for one question of the picker response."""
+    response = payload.get("tool_response")
+    if isinstance(response, str):
+        try:
+            response = json.loads(response)
+        except ValueError:
+            response = {"answer": response}
+    answers = response.get("answers") \
+        if isinstance(response, dict) else None
+    if isinstance(answers, dict):
+        text = str(question.get("question") or "")
+        if text in answers:
+            return _answer_texts(answers[text])
+        return [found for value in answers.values()
+                for found in _answer_texts(value)] if alone else []
+    return _answer_texts(response) if alone else []
+
+
+def _tapped_label(payload, question, alone):
+    """The one offered label the user tapped, or "".
+
+    Free text, or several answers at once, is not a tap.
+    """
+    offered = {approval_rules.plain_label(label)
+               for label in _offered_labels(question)}
+    answers = [approval_rules.plain_label(answer) for answer in
+               _question_answers(payload, question, alone)]
+    return answers[0] if len(answers) == 1 \
+        and answers[0] in offered else ""
+
+
+def _record_picker_tap(payload):
+    """Witness each tap together with the question it answered."""
+    marker, run_dir = _witness_context(payload)
+    if marker is None:
+        return _allow("no active run; tap not witnessed")
+    questions = _picker_questions(payload)
+    tapped = False
+    for question in questions:
+        label = _tapped_label(payload, question,
+                              len(questions) == 1)
+        if not label:
+            continue
+        tapped = True
+        entry = _witness_entry(payload, marker, run_dir,
+                               "picker_tap", label)
+        entry["tool"] = str(payload.get("tool_name") or "")
+        entry["picker_sha256"] = approval_rules.picker_sha256(
+            question.get("question"), _offered_labels(question))
+        _append_witness(run_dir, entry)
+    return _allow("picker tap witnessed (hash only)"
+                  if tapped else "no offered label tapped")
+
+
+FILE_SENDERS = ("senduserfile", "send_user_file", "sendfile",
+                "send_file", "present_files")
+
+
+def _is_judge_export(payload, marker):
+    """Files `run.py export --judge` wrote, byte for byte."""
+    name = str(payload.get("tool_name") or "").lower()
+    paths = _delivered_paths(payload)
+    if not marker or marker.get("test_mode") or not paths \
+            or not any(word in name for word in FILE_SENDERS):
+        return False
+    cwd = str(payload.get("cwd") or os.getcwd())
+    try:
+        with open(os.path.join(_run_root(payload), ".branding-run",
+                               "judge-exports.json"),
+                  encoding="utf-8") as handle:
+            known = json.load(handle)
+        return all(_file_sha256(os.path.join(cwd, path)) in known
+                   for path in paths)
+    except (OSError, ValueError):
+        return False
+
+
+def _run_root(payload):
+    marker_path = find_marker(
+        str(payload.get("cwd") or os.getcwd()))
+    return os.path.dirname(os.path.dirname(marker_path))
+
+
+def _note_hook_runs(payload, marker):
+    """Proof for run.py that this host really runs the hook."""
+    if payload.get("hook_event_name") != "PreToolUse" \
+            or marker.get("stage") in FINISHED:
+        return
+    run_dir = os.path.join(_run_root(payload), ".branding-run")
+    path = os.path.join(run_dir, "hook-seen")
+    if os.path.isdir(run_dir) and not os.path.isfile(path):
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("PreToolUse\n")
+
+
+def _stopped_delivery(payload, marker):
+    """Files of a stopped run go out only when the user says so."""
+    if marker.get("stage") != "stopped" \
+            or _tool_kind(payload.get("tool_name")) != "delivery":
+        return ""
+    cwd = str(payload.get("cwd") or os.getcwd())
+    out = os.path.realpath(os.path.join(_run_root(payload), "out"))
+    if not any(os.path.realpath(os.path.join(cwd, path)).startswith(
+            out + os.sep) for path in _delivered_paths(payload)):
+        return ""
+    history = marker.get("history") or [{}]
+    return ("This Branding Maker run was stopped at stage "
+            f"{history[-1].get('stage', 'unknown')}. This file did "
+            "not pass its checks. Send it anyway?")
+
+
+def _run_decide(payload, marker):
+    """Checks that need the run folder, then the stage rules."""
+    if not marker:
+        return decide(payload, marker)
+    _note_hook_runs(payload, marker)
+    question = _stopped_delivery(payload, marker)
+    if question:
+        return _ask(question)
+    refusal = room_seal.refusal(payload, marker, _run_root(payload))
+    return _deny(refusal) if refusal else decide(payload, marker)
+
+
+def _file_sha256(path):
+    with open(path, "rb") as handle:
+        return hashlib.sha256(handle.read()).hexdigest()
+
+
 def _guarded_decide(payload):
     """A hook that crashes must not open the gate during a run."""
     marker = None
     try:
+        if payload.get("hook_event_name") == "UserPromptSubmit":
+            # Fail open for the prompt itself; a missing witness
+            # fails closed later at record/validator.
+            try:
+                return _record_user_prompt(payload)
+            except Exception:  # noqa: BLE001 - never block user
+                return _allow("prompt witness failed")
+        if payload.get("hook_event_name") == "PostToolUse":
+            # The tap already happened; witness it, never block.
+            try:
+                return _record_picker_tap(payload)
+            except Exception:  # noqa: BLE001 - never block user
+                return _allow("picker tap witness failed")
         if _loads_skill(payload):
             _arm(payload)
             return _allow("armed for this session")
         marker = _load_marker(payload)
+        if _is_judge_export(payload, marker):
+            return _allow("judge export, unchanged")
         if _needs_start(payload, marker):
             return _armed_decide(payload)
-        return decide(payload, marker)
+        return _run_decide(payload, marker)
     except Exception as error:  # noqa: BLE001 - fail closed in a run
         reason = f"enforcement hook failed: {error!r}"
         return _deny(reason + " (blocked)") if marker \

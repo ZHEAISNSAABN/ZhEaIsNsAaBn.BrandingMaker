@@ -1,4 +1,7 @@
 {
   "allow": [],
-  "allow_packages": {}
+  "allow_packages": {
+    "numpy": "BSD-3-Clause; its licence file also lists bundled compiler libraries (GCC runtime exception), which do not affect this repo's MIT licence. Used only by logo-studio, installed by the user, never redistributed here",
+    "pillow": "MIT-CMU: a permissive MIT-style licence (HPND). Used only by logo-studio, installed by the user, never redistributed here"
+  }
 }

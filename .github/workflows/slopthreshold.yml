@@ -1,7 +1,7 @@
 name: SlopThreshold
 "on":
   push:
-    paths: ['brand-naming/**','logo-maker/**','shared/**','hooks/**','scripts/**','SKILL.md','.github/workflows/slopthreshold.yml']
+    paths: ['brand-naming/**','logo-maker/**','logo-studio/**','shared/**','hooks/**','scripts/**','SKILL.md','.github/workflows/slopthreshold.yml']
   pull_request:
     branches: [Dev, UAT, Prod]
   workflow_dispatch:
@@ -24,8 +24,31 @@ jobs:
       - name: Install SlopThreshold (pinned)
         run: python -m pip install slopthreshold==2.9.0
       - name: Ruff
-        run: python -m pip install ruff==0.14.10 && ruff check brand-naming logo-maker scripts
+        run: python -m pip install ruff==0.14.10 && ruff check brand-naming logo-maker logo-studio scripts
+      - name: Install Logo Studio libraries (pinned)
+        run: python -m pip install -r logo-studio/requirements.txt
+      - name: Logo Studio tests
+        run: python -m unittest discover -s logo-studio/tests -v
       - name: Unit tests
         run: python -m unittest discover -s brand-naming/checkers -v && python -m unittest discover -s logo-maker/checkers -v && python -m unittest discover -s logo-maker/tools -v && python -m unittest discover -s scripts -v
       - name: SlopThreshold (zh check)
         run: zh check --skip metrics,health,drift,lint  # lint: explicit Ruff step above (zh lint defaults to tools/)
+  windows-tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Install Logo Studio libraries (pinned)
+        run: python -m pip install -r logo-studio/requirements.txt
+      - name: Logo Studio tests
+        run: python -m unittest discover -s logo-studio/tests -v
+      - name: Unit tests (hook runs through sh, as on a user's machine)
+        run: python -m unittest discover -s brand-naming/checkers && python -m unittest discover -s logo-maker/checkers && python -m unittest discover -s logo-maker/tools && python -m unittest discover -s scripts

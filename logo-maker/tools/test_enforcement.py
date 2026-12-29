@@ -22,6 +22,15 @@ def write_ledger(events, directory):
     path = pathlib.Path(directory) / "run.jsonl"
     path.write_text("\n".join(json.dumps(e) for e in events),
                     encoding="utf-8")
+    witness_dir = pathlib.Path(directory) / ".branding-run"
+    witness_dir.mkdir(parents=True, exist_ok=True)
+    (witness_dir / "user-prompts.jsonl").write_text(
+        "\n".join(json.dumps(entry) for entry in (
+            {"prompt_sha256": "b" * 64,
+             "ts": "2026-12-23T08:10:30+02:00"},
+            {"prompt_sha256": "c" * 64,
+             "ts": "2026-12-23T08:37:30+02:00"})) + "\n",
+        encoding="utf-8")
     return str(path)
 
 
@@ -34,7 +43,7 @@ class PresentTest(unittest.TestCase):
             problems, body = present_tool.present(
                 ledger, sheet, receipt)
             self.assertEqual(problems, [])
-            self.assertEqual(body["validator_version"], "0.27.0")
+            self.assertEqual(body["validator_version"], "0.34.0")
             self.assertEqual(body["open_flags"], [])
             self.assertEqual(
                 body["candidates"]["A"],
