@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Draws a logo with real curves, looks at it, fixes it and delivers a full kit. The new path, separate from logo-maker.
-version: 0.2.0
+version: 0.3.0
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
@@ -21,6 +21,16 @@ Read one lesson at a time, when its stage starts.
 ## The loop that makes the logo good
 
 Draw, run `look A`, **open the picture**, say what is wrong, fix it, look again. Numbers cannot see. A clean check only means there are no measurable faults, never that the logo is good.
+
+## Structure
+
+A logo has three structures. Choose the first two in `directions.md`, build the third while drawing.
+
+1. **Type**: what it is made of (name, initials, symbol, name + symbol, emblem ...).
+2. **Layout**: how the parts sit together (side by side, stacked, built in ...).
+3. **Construction**: one `UNIT` behind thickness, gaps and lines.
+
+`look` measures the last one and draws it under the sheet. Fix what it finds, or write why it is on purpose: `MEANT = {"weight": "the heavy bowl is the idea itself"}`. The user sees that reason in the report.
 
 ## Rules
 

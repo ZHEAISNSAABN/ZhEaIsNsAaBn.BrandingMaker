@@ -11,13 +11,16 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import kit, search
-from .art import HEX, Art
+from .art import HEX
 from .measure import check_art, twins
 from .record import Record, digest
 from .sheets import contact, look
-from .workshop import ScriptError, ideas, mark
+from .structure import check_structure, guides, measures, sort_out
+from .workshop import Mark, ScriptError, ideas, mark
 
 LEAST_IDEAS = 12
+TYPES = ("wordmark", "initials", "single letter", "symbol", "name + symbol", "emblem", "mascot")
+LAYOUTS = ("side by side", "stacked", "built in", "inside", "alone")
 LETTERS = ("A", "B", "C")
 BRIEF = (("Name", 1), ("What it does", 5), ("Who it is for", 3), ("Should feel", 3),
          ("Must avoid", 3), ("Where it appears", 3))
@@ -44,10 +47,11 @@ def _filled(path: pathlib.Path, wanted: tuple[tuple[str, int], ...]) -> list[str
 
 # --- building and looking ----------------------------------------------
 
-def built(record: Record, name: str) -> tuple[str, dict[str, Art], str]:
-    """(idea, artwork, digest of what it draws) for a mark or the final."""
+def built(record: Record, name: str) -> tuple[Mark, str]:
+    """(the logo, digest of what it draws) for a mark or the final."""
     script = record.work / ("final.py" if name == "final" else f"marks/{name}.py")
-    idea, logo = mark(script, record.root)
+    drawing = mark(script, record.root)
+    logo = drawing.logo
     folder = record.work / "build" / name
     folder.mkdir(parents=True, exist_ok=True)
     seal = hashlib.sha256()
@@ -55,33 +59,40 @@ def built(record: Record, name: str) -> tuple[str, dict[str, Art], str]:
         svg = logo[role].svg(0.1, str(record.data["name"]))
         (folder / f"{role}.svg").write_text(svg, encoding="utf-8")
         seal.update(role.encode() + svg.encode())
-    return idea, logo, seal.hexdigest()
+    seal.update(f"{drawing.unit}{sorted(drawing.meant.items())}".encode())
+    return drawing, seal.hexdigest()
 
 
-def faults(logo: dict[str, Art]) -> tuple[list[str], list[str]]:
+def faults(drawing: Mark) -> tuple[list[str], list[str]]:
     """(must fix, worth a look) over all versions of one logo."""
     fix: list[str] = []
     notes: list[str] = []
-    for role, art in logo.items():
+    for role, art in drawing.logo.items():
         for finding in check_art(art, small=role == "small").findings:
             line = f"{role}: {finding.code}: {finding.text}"
             (notes if finding.level == "note" else fix).append(line)
+        if role in ("primary", "stacked"):
+            broken, kept = sort_out(check_structure(art, drawing.unit), drawing.meant)
+            fix += [f"{role}: {line}" for line in broken]
+            notes += [f"{role}: {line}" for line in kept]
     return fix, notes
 
 
 def look_mark(record: Record, name: str, fixed: str) -> tuple[pathlib.Path, list[str], list[str]]:
     """Draw the look sheet of one logo and record that it was looked at."""
-    _, logo, seal = built(record, name)
+    drawing, seal = built(record, name)
+    logo = drawing.logo
     before = record.looks(name)
     if before and before[-1]["seal"] != seal and len(fixed.split()) < 4:
         raise ScriptError(f'say what you saw last time and changed: look {name} --fixed "..."')
-    fix, notes = faults(logo)
+    fix, notes = faults(drawing)
     again = bool(before) and before[-1]["seal"] == seal
     number = len(before) + (0 if again else 1)
     sheet = record.work / "sheets" / f"{name}-{number}.png"
     sheet.parent.mkdir(parents=True, exist_ok=True)
     look(logo["primary"].svg(0.1), logo["small"].svg(), f"{name}, look {number}",
-         logo["symbol"].svg(), logo["stacked"].svg(0.1) if "stacked" in logo else None).save(sheet)
+         logo["symbol"].svg(), logo["stacked"].svg(0.1) if "stacked" in logo else None,
+         (guides(logo["primary"], drawing.unit), measures(logo["primary"], drawing.unit))).save(sheet)
     entry = {"seal": seal, "faults": fix, "notes": notes, "fixed": fixed.strip()}
     if again:
         entry["fixed"] = entry["fixed"] or before[-1]["fixed"]
@@ -109,7 +120,7 @@ def look_ideas(record: Record) -> tuple[pathlib.Path, list[str], list[str]]:
 def _look_problems(record: Record, name: str) -> list[str]:
     """Two different versions seen, the last one current and without faults."""
     try:
-        _, _, seal = built(record, name)
+        _, seal = built(record, name)
     except ScriptError as error:
         return [str(error)]
     looks = record.looks(name)
@@ -155,8 +166,15 @@ def need_directions(record: Record) -> list[str]:
     found = directions(record)
     if len(found) != 3:
         return [f"directions.md: write exactly 3 directions as `## name` (found {len(found)})"]
-    return [f"directions.md: `{name}` needs at least 25 words" for name, text in found.items()
-            if len(text.split()) < 25]
+    problems = [f"directions.md: `{name}` needs at least 25 words" for name, text in found.items()
+                if len(text.split()) < 25]
+    for name, text in found.items():
+        for label, known in (("Type", TYPES), ("Layout", LAYOUTS)):
+            line = re.search(rf"^{label}:\s*(.+)$", text, re.MULTILINE)
+            if not line or not line[1].lower().startswith(known) or len(line[1].split()) < 5:
+                problems.append(f"directions.md: `{name}` needs a line `{label}: ...` that starts with "
+                                f"one of {', '.join(known)}, then says why")
+    return problems
 
 
 def need_ideas(record: Record) -> list[str]:
@@ -182,13 +200,13 @@ def need_draw(record: Record) -> list[str]:
     problems = [p for name in drawn(record) for p in _look_problems(record, name)]
     if problems:
         return problems
-    svgs = {name: built(record, name)[1]["primary"].svg() for name in drawn(record)}
+    svgs = {name: built(record, name)[0].logo["primary"].svg() for name in drawn(record)}
     return [f"{a} and {b} look the same; make them really different" for a, b in twins(svgs)]
 
 
 def need_refine(record: Record) -> list[str]:
     problems = _look_problems(record, "final")
-    if not problems and built(record, "final")[2] == built(record, record.data["picked"])[2]:
+    if not problems and built(record, "final")[1] == built(record, record.data["picked"])[1]:
         return ["final: nothing was refined since the pick"]
     return problems
 
@@ -223,7 +241,7 @@ def need_system(record: Record) -> list[str]:
     problems = [f"system.json: {code} is not a #rrggbb colour" for code in codes if not HEX.match(code)]
     if problems:
         return problems
-    used = {colour for art in built(record, "final")[1].values() for colour in art.colours}
+    used = {colour for art in built(record, "final")[0].logo.values() for colour in art.colours}
     problems = [f"system.json: the logo uses {c}, which is not listed" for c in sorted(used - codes)]
     if not any(ratio >= 4.5 for _, _, ratio in kit.pairs(system)):
         problems.append("system.json: no two colours are readable together (4.5:1); add one")
@@ -231,12 +249,12 @@ def need_system(record: Record) -> list[str]:
 
 
 def deliver(record: Record) -> list[str]:
-    idea, logo, _ = built(record, "final")
+    final, _ = built(record, "final")
     system = json.loads(_read(record.work / "system.json"))
     folder = record.work / "kit"
     if folder.exists():
         shutil.rmtree(folder)
-    return kit.build(str(record.data["name"]), idea, logo, system, folder)
+    return kit.build(str(record.data["name"]), final.idea, final.logo, system, folder)
 
 
 # --- questions ---------------------------------------------------------
@@ -272,7 +290,7 @@ def ask_ideas(record: Record, keep: list[str]) -> Question:
 
 def ask_pick(record: Record, keep: list[str]) -> Question:
     del keep
-    logos = {name: built(record, name)[1] for name in drawn(record)}
+    logos = {name: built(record, name)[0].logo for name in drawn(record)}
     sheet = record.work / "sheets" / "pick.png"
     contact({n: logo["primary"].svg(0.1) for n, logo in logos.items()}, columns=3,
             title="Which logo should I finish?", size=(460, 380),

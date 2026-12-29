@@ -1,5 +1,13 @@
 # Breaking changes
 
+## logo-studio 0.3.0 (2026-12-29, Dev only, not promoted)
+
+- Every logo script must set `UNIT`. Jobs in the draw stage or
+  later need that one line added.
+- Each direction needs a `Type:` and a `Layout:` line with a reason.
+- New faults: weight, no-shared-line, lines-apart, almost-line, gap.
+  Fix them, or explain them in the script with `MEANT`.
+
 ## logo-studio 0.2.0 (2026-12-29, Dev only, not promoted)
 
 - SearchUnsearchable 2.5.4 or newer is required. Without it

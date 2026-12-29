@@ -8,19 +8,19 @@ fingerprints:
   rule_id: AST4
   file: logostudio/search.py
   reason: 'AST4 accepted: runs only SearchUnsearchable''s own round_log.py `check` on the job''s log, with an explicit argument list, shell=False and a time limit'
-- hash: sha256:351b3ad4fe16852dd6cb0b4dc24d1b523a9dc97a5ba2507142ca7ada309e4420
+- hash: sha256:c47f3aab424cdf1ec07be12e5ddb3ddc99e0fd333c94b8f8de533f688077b5be
   rule_id: AST3
   file: logostudio/workshop.py
   reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in stages.py (logo/ideas.py, logo/marks/*.py, logo/final.py); running that script is the purpose of the tool'
-- hash: sha256:f7af48445e3ebd6ac86be8828705c881deca8d61b9d2bc73b95276234f177708
+- hash: sha256:d81697f29f297b14e0d458ab603987f32287e1990608a7ddb0ce450a7fde0518
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:c53d8371cc37f1710287f4506395738d69e7ec89fcf158a7d9013b4aa1eea8f4
+- hash: sha256:0c273429d2467eaea7923757d0bbe60081648766e90394a0ea538df58b5b7ad5
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:cc86b8dc086b7aa592c5d9ca38921b8909795378124a1309c6d99156fa91ee76
+- hash: sha256:cc9fd6918699fee1d82a7ff0b55d1d67db97af58a63a5afacdc43fea207879d8
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
@@ -44,7 +44,7 @@ fingerprints:
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'
-- hash: sha256:2eab29dff507d2908ebae165cb6d6fbbd31eb1944e04d7a5e8a889e5b9f84644
+- hash: sha256:0c3ddf2e0cde08790277c637d8b62da285c850bbaf2d0a00c2bdfa16839a430a
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'

@@ -58,7 +58,7 @@ def _tiny(svg: str, size: int, zoom: int) -> Image.Image:
 
 
 def look(svg: str, small: str | None = None, title: str = "", symbol: str | None = None,
-         stacked: str | None = None) -> Image.Image:
+         stacked: str | None = None, structure: tuple[str, list[str]] | None = None) -> Image.Image:
     """One sheet with everything a designer checks by eye."""
     parse(svg)
     tiles = [
@@ -73,13 +73,20 @@ def look(svg: str, small: str | None = None, title: str = "", symbol: str | None
         ("small version, 32 px x9", _tiny(small or svg, 32, 9)),
         ("small version, 16 px x18", _tiny(small or svg, 16, 18)),
     ]
-    sheet = Image.new("RGB", (1000, 2036), (238, 238, 238))
+    sheet = Image.new("RGB", (1000, 2526 if structure else 2036), (238, 238, 238))
     pen = ImageDraw.Draw(sheet)
     pen.text((16, 10), title, fill=INK, font=_font(22))
     for index, (name, tile) in enumerate(tiles):
         x, y = 12 + index % 2 * 494, 46 + index // 2 * 396
         sheet.paste(tile, (x + (480 - tile.width) // 2, y + 22))
         pen.text((x, y), name, fill=GREY, font=_font(15))
+    if structure:
+        guides, measures = structure
+        pen.text((12, 2026), "structure: symbol edges green, word edges red, one square is one unit",
+                 fill=GREY, font=_font(15))
+        sheet.paste(on_paper(guides, 976, 430, margin=0.02), (12, 2048))
+        for row, part in enumerate((measures[:4], measures[4:])):
+            pen.text((12, 2484 + row * 20), "   ".join(part), fill=INK, font=_font(15))
     return sheet
 
 
