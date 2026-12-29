@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Draws a logo with real curves, looks at it, fixes it and delivers a full kit. The new path, separate from logo-maker.
-version: 0.2.0
+version: 0.3.0
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
@@ -22,9 +22,20 @@ Read one lesson at a time, when its stage starts.
 
 Draw, run `look A`, **open the picture**, say what is wrong, fix it, look again. Numbers cannot see. A clean check only means there are no measurable faults, never that the logo is good.
 
+## Structure
+
+A logo has three structures. Choose the first two in `directions.md`, build the third while drawing.
+
+1. **Type**: what it is made of (name, initials, symbol, name + symbol, emblem ...).
+2. **Layout**: how the parts sit together (side by side, stacked, built in ...).
+3. **Construction**: one `UNIT` behind thickness, gaps and lines.
+
+`look` measures the last one and draws it under the sheet. Fix what it finds, or write why it is on purpose: `MEANT = {"weight": "the heavy bowl is the idea itself"}`. The user sees that reason in the report.
+
 ## Rules
 
 - **The user decides** the brief, the direction, the ideas, the pick and the final. Run `ask`, show the files it names, and put exactly that question in the host's picker. Never answer for the user.
+- **Show, do not describe.** Every choice comes with a picture they can see, sent before the question. Words only explain the picture, in the user's language, without design terms.
 - **No hook on this host?** `next --said "<their reply>"` records the answer as reported by you. Only use words the user really wrote.
 - **Never write in `.logo-studio/`.** Only `studio.py` does.
 - **A refusal is information.** Read the `BLOCKED` line, fix the work, run it again. Do not work around it.
@@ -39,7 +50,7 @@ Draw, run `look A`, **open the picture**, say what is wrong, fix it, look again.
 |---|---|---|
 | brief | `logo/brief.md` | is it right |
 | research | a SearchUnsearchable round to depth 4, then `logo/research.md` | |
-| directions | `logo/directions.md`, three | which one |
+| directions | `logo/directions.md` and three rough sketches in `logo/directions.py` | which one |
 | ideas | `logo/ideas.py`, 12 or more | which 1 to 3 |
 | draw | `logo/marks/A.py` ... | |
 | pick | review, then ask | which logo |

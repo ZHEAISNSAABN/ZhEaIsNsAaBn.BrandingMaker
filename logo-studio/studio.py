@@ -2,7 +2,8 @@
 
   start "Name"            begin a job
   status                  where the job is and what is missing
-  look ideas|A|B|C|final  draw the sheet to look at (--fixed "...")
+  look directions|ideas|A|B|C|final
+                          draw the sheet to look at (--fixed "...")
   ask                     the exact question for the user (--keep "03,07")
   next                    check the stage and move on (--said "..." without a hook)
   back STAGE --why "..."  go back and redo
@@ -104,9 +105,10 @@ def status(options: argparse.Namespace, record: Record) -> int:
 
 def look(options: argparse.Namespace, record: Record) -> int:
     name = options.what
-    if name != "ideas" and name not in (*stages.LETTERS, "final"):
-        return _blocked(["look at ideas, A, B, C or final"])
-    sheet, fix, notes = stages.look_ideas(record) if name == "ideas" \
+    whole = {"directions": stages.look_directions, "ideas": stages.look_ideas}
+    if name not in (*whole, *stages.LETTERS, "final"):
+        return _blocked(["look at directions, ideas, A, B, C or final"])
+    sheet, fix, notes = whole[name](record) if name in whole \
         else stages.look_mark(record, name, options.fixed)
     print(f"LOOK  open this picture now: {sheet}")
     for line in fix:
@@ -125,7 +127,7 @@ def ask(options: argparse.Namespace, record: Record) -> int:
         return _blocked(problems)
     question = stage.ask(record, [k.strip() for k in options.keep.split(",") if k.strip()])
     ready = answers.ask(record, question.text, question.options, question.shown, question.several)
-    print("SHOW  " + ", ".join(str(path) for path in question.shown))
+    print("SHOW  send these to the user as pictures, before the question: " + ", ".join(str(path) for path in question.shown))
     print("ASK   exactly this, with the host's picker:")
     print(json.dumps({"questions": [ready]}, ensure_ascii=False))
     return 0

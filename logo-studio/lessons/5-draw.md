@@ -5,6 +5,7 @@ One script per logo: `logo/marks/A.py`, `B.py`, `C.py`.
 ```python
 from logostudio import *
 IDEA = "The Arabic noon, a bowl under a dot, as calm air settling"
+UNIT = 60   # the main stroke; everything else is built from it
 
 def symbol(heavy=0):
     bowl = stroke([toward(150, 400, 90), toward(500, 790, 0), toward(850, 400, 270)],
@@ -21,7 +22,17 @@ LOGO = {"primary": primary, "symbol": symbol(), "small": symbol(heavy=40)}   # "
 - **Few points.** Put them at the outer edges of a curve: top, bottom, left, right. Aim them with `toward`: 0, 90, 180 or 270 degrees.
 - **Build by joining and cutting**, not by tracing. Cut holes with `-`; never paint white on top.
 - **One idea, few sizes.** Repeat the same thickness, the same radius, the same angle. Relations make a mark look meant.
-- **A grid helps you repeat, it does not make a mark good.** Neither does the golden ratio.
+
+## Structure
+
+Decide `UNIT` first, before the first curve. Added afterwards, a grid only decorates.
+
+- **Thickness**: symbol lines and letter strokes belong to one family. Change the symbol's size, its stroke or the font weight, one at a time.
+- **Lines**: beside each other, symbol and words share a top, a middle or a foot. Above each other, they share a left edge, a right edge or a middle.
+- **Gaps**: whole or half units. Start with 1 to 1.5 small-letter heights between symbol and words.
+- **Symbol height**: start near 1 to 1.2 capital heights beside the words, about 2 when stacked. Sources differ; your eye decides.
+- **Build order**: words first, then the symbol to match them, then the layouts.
+- A grid keeps a good idea tidy. It does not make a weak idea good, and neither does the golden ratio.
 
 ## The eye is not a ruler
 
@@ -56,5 +67,6 @@ Trust the picture over the numbers. These are starting values; experts disagree 
 4. **Upside down**: does one side pull? Are gaps even?
 5. **16 pixels**: still a clear shape? If not, redraw the small version heavier with fewer parts. Do not just shrink it.
 6. **Points**: any crowd of red dots on a simple curve?
+7. **Structure**: the guide lines under the sheet. Which edges meet, and which only almost meet?
 
 Write what you changed: `look A --fixed "..."`. Two looks are the least; good marks take five or more.
