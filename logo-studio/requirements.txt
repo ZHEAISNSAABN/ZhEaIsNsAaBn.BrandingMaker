@@ -1,7 +1,7 @@
 booleanOperations==0.10.0  # joins and cuts shapes while keeping real curves
 fonttools==4.67.0  # reads SVG paths and font outlines
 numpy==2.3.5  # curve fitting and pixel measurements
-pillow==12.0.0  # look sheets, PNG and icon files
+pillow==13.0.0  # look sheets, PNG and icon files
 pyclipper==1.4.0  # needed by booleanOperations
 resvg-py==0.6.0  # turns an SVG into the picture that gets checked
 uharfbuzz==0.57.0  # joins Arabic letters and applies kerning
