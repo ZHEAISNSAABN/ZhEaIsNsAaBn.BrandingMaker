@@ -1,5 +1,18 @@
 # Breaking changes
 
+## logo-studio 0.2.0 (2026-12-29, Dev only, not promoted)
+
+- SearchUnsearchable 2.5.4 or newer is required. Without it
+  `start`, `look`, `ask`, `next` and `deeper` refuse to run.
+- `no web access` in research.md is no longer accepted.
+  Research needs a finished depth 4 round in `round-log.jsonl`,
+  and competitor links must be pages that round opened.
+- New `deeper --why`: 4 more layers, once, to depth 8. A user
+  who refuses every idea triggers it.
+- Jobs started on 0.1.0 and already past research must go
+  `back research`.
+- fonttools 4.69.1; numpy 2.6.0 (2.4.6 on Python 3.11).
+
 ## logo-maker 0.35.0 (2026-12-29, Dev only, not promoted)
 
 - SearchUnsearchable 2.5.4 adoption (Prod bf106085):

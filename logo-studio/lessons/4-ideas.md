@@ -23,4 +23,6 @@ Run `look ideas`, open it, and judge **only the idea**. Finish does not matter y
 2. Would I remember it tomorrow and draw it from memory?
 3. Is it one of the repeated ideas from research? Drop it.
 
-Then `ask --keep "03,07,11"` with your strongest one to three. Nothing strong? Draw more; do not send weak ones.
+Then `ask --keep "03,07,11"` with your strongest one to three. Nothing strong? Draw more; do not send weak ones. Still nothing? `deeper --why "..."` searches 4 layers further.
+
+If the user taps "None, try again", `next` goes back to research at depth 8. Use what it finds to draw **new** ideas; the refused ones are not accepted again.

@@ -32,7 +32,7 @@ class Record:
     def create(cls, root: pathlib.Path, name: str, first_stage: str) -> Record:
         record = cls(root, {"version": 1, "name": name, "created": now(), "stage": first_stage,
                             "looks": {}, "answers": [], "picked": "", "shortlist": [],
-                            "pending": None, "history": []})
+                            "pending": None, "history": [], "depth": 4, "research": None})
         (root / FOLDER).mkdir(parents=True, exist_ok=True)
         (root / FOLDER / "taps.jsonl").touch()
         record.note("start", name)
