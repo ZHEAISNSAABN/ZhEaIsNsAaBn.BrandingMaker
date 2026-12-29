@@ -138,7 +138,7 @@ def need_research(record: Record) -> list[str]:
     links = set(re.findall(r"https?://[^\s)>\]]+", sections(_read(path))["Competitors"]))
     if len(links) < LEAST_COMPETITORS:
         more = "" if search.depth(record) == search.LAST_DEPTH else \
-            '. Not enough data at this depth? Run `deeper --why "..."`'
+            ". Not enough data at this depth? Run deeper and say why"
         return [f"research.md: link at least {LEAST_COMPETITORS} competitors you opened{more}"]
     problems = [f"research.md: {link} was never opened in the search"
                 for link in search.not_opened(record, links)]

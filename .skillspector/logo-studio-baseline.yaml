@@ -28,11 +28,11 @@ fingerprints:
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
-- hash: sha256:3d94f229260cc84d5092a19473e3cc616d4c242a44bd9184711948c6606b4585
+- hash: sha256:ec72280d63f542a11e02728945e0f6547f95ecc360efb87156f7cf7fa65c45d2
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:d9c810c321b4b1aa9c4b6722d6064a93c8cff422ca7dcf7d2fd7c95a37a86429
+- hash: sha256:82c79ce63cbe89a1f3406852ccb60ca44d8e1e6e3f55e6b0d7828f2350d8ef75
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
@@ -40,7 +40,7 @@ fingerprints:
   rule_id: TT2
   file: logostudio/search.py
   reason: 'TT2 accepted: the environment only names the SearchUnsearchable folder and its log file; the value is used as a path for SearchUnsearchable''s own round_log.py, never as shell text'
-- hash: sha256:bc43670c9be1c5df26d2aac83a4567c8b049f113b369ca290819064b2437a437
+- hash: sha256:26e48ac33e2a2988302db63912d1be8c75cd6ab18eaedbc58bc2669565fb0f66
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'

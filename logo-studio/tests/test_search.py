@@ -118,7 +118,7 @@ class Deeper(Job):
         self.write("research.md", test_job.RESEARCH.replace("https://one.example", "one"))
         self.blocked("finish the depth 4 round first", "deeper", "--why", "too few real competitors")
         self.search()
-        self.blocked("Run `deeper", "next")
+        self.blocked("Run deeper and say why", "next")
         self.blocked("say what is missing", "deeper")
         said = self.passes("deeper", "--why", "too few real competitors")
         self.assertIn("mode full --target-depth 8 --override", said)
