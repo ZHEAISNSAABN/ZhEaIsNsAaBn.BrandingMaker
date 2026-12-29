@@ -29,4 +29,4 @@ findings and name it in any OVERRIDE/BYPASS tag below.
 
 ## Generalized guide overrides
 
-<!-- OVERRIDE ST-XXX-00 reason="..." -->
+<!-- OVERRIDE ST-GIT-10 reason="owner decision 2026-12-29: no AI attribution in commits, pull requests or files" -->

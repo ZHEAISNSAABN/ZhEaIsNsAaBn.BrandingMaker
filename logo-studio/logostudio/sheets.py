@@ -58,7 +58,7 @@ def _tiny(svg: str, size: int, zoom: int) -> Image.Image:
 
 
 def look(svg: str, small: str | None = None, title: str = "", symbol: str | None = None,
-         stacked: str | None = None) -> Image.Image:
+         stacked: str | None = None, structure: tuple[str, list[str]] | None = None) -> Image.Image:
     """One sheet with everything a designer checks by eye."""
     parse(svg)
     tiles = [
@@ -73,13 +73,20 @@ def look(svg: str, small: str | None = None, title: str = "", symbol: str | None
         ("small version, 32 px x9", _tiny(small or svg, 32, 9)),
         ("small version, 16 px x18", _tiny(small or svg, 16, 18)),
     ]
-    sheet = Image.new("RGB", (1000, 2036), (238, 238, 238))
+    sheet = Image.new("RGB", (1000, 2526 if structure else 2036), (238, 238, 238))
     pen = ImageDraw.Draw(sheet)
     pen.text((16, 10), title, fill=INK, font=_font(22))
     for index, (name, tile) in enumerate(tiles):
         x, y = 12 + index % 2 * 494, 46 + index // 2 * 396
         sheet.paste(tile, (x + (480 - tile.width) // 2, y + 22))
         pen.text((x, y), name, fill=GREY, font=_font(15))
+    if structure:
+        guides, measures = structure
+        pen.text((12, 2026), "structure: symbol edges green, word edges red, one square is one unit",
+                 fill=GREY, font=_font(15))
+        sheet.paste(on_paper(guides, 976, 430, margin=0.02), (12, 2048))
+        for row, part in enumerate((measures[:4], measures[4:])):
+            pen.text((12, 2484 + row * 20), "   ".join(part), fill=INK, font=_font(15))
     return sheet
 
 
@@ -101,4 +108,69 @@ def contact(marks: dict[str, str], columns: int = 4, title: str = "",
             for step, pixels in enumerate((32, 16)):
                 sheet.paste(on_paper(tiny.get(name, svg), pixels, pixels, margin=0),
                             (x + width - 44 - step * 26, y + height - 18))
+    return sheet
+
+
+# --- in use, so nobody has to imagine it -------------------------------
+
+def _paint(page: Image.Image, svg: str, box: tuple[int, int, int, int], ink: RGB | None = None) -> None:
+    """The logo in the middle of a box on the page, optionally in one colour."""
+    x, y, width, height = box
+    under = page.crop((x, y, x + width, y + height))
+    paper = under.convert("RGB").getpixel((width // 2, height // 2))
+    flat = paper if isinstance(paper, tuple) else PAPER
+    page.paste(on_paper(svg, width, height, (flat[0], flat[1], flat[2]), 0.0, ink), (x, y))
+
+
+def _icon(symbol: str, main: RGB) -> Image.Image:
+    """On a phone, between other apps."""
+    page = Image.new("RGB", (430, 250), (226, 232, 238))
+    pen = ImageDraw.Draw(page)
+    for index in range(8):
+        x, y = 34 + index % 4 * 96, 24 + index // 4 * 112
+        chosen = index == 1
+        pen.rounded_rectangle((x, y, x + 76, y + 76), 18, fill=main if chosen else (203, 210, 218))
+        if chosen:
+            _paint(page, symbol, (x + 11, y + 11, 54, 54), PAPER)
+        pen.rounded_rectangle((x + 14, y + 86, x + 62, y + 92), 3, fill=(180, 188, 197))
+    return page
+
+
+def _shop(logo: str, main: RGB) -> Image.Image:
+    """On the sign of a shop."""
+    page = Image.new("RGB", (430, 250), (238, 233, 225))
+    pen = ImageDraw.Draw(page)
+    pen.rectangle((0, 218, 430, 250), fill=(196, 190, 181))
+    pen.rectangle((24, 104, 406, 218), fill=(214, 226, 230))
+    for x in (24, 146, 284, 402):
+        pen.rectangle((x, 104, x + 5, 218), fill=(120, 116, 110))
+    pen.rectangle((12, 18, 418, 104), fill=main)
+    _paint(page, logo, (75, 28, 280, 66), PAPER)
+    return page
+
+
+def _bag(logo: str, main: RGB) -> Image.Image:
+    """Printed in one colour on a paper bag."""
+    page = Image.new("RGB", (430, 250), (244, 244, 244))
+    pen = ImageDraw.Draw(page)
+    for x in (165, 225):
+        pen.arc((x, 14, x + 40, 84), 180, 360, fill=(150, 116, 78), width=5)
+    pen.rectangle((122, 48, 308, 242), fill=(214, 184, 146))
+    pen.polygon(((308, 48), (332, 64), (332, 232), (308, 242)), fill=(190, 159, 120))
+    _paint(page, logo, (134, 92, 162, 100), main)
+    return page
+
+
+def in_use(logos: dict[str, dict[str, str]], main: dict[str, RGB], title: str) -> Image.Image:
+    """One column for each logo: on paper, then phone, shop and bag."""
+    sheet = Image.new("RGB", (12 + len(logos) * 442, 1160), (238, 238, 238))
+    pen = ImageDraw.Draw(sheet)
+    pen.text((14, 10), title, fill=INK, font=_font(22))
+    for index, (name, art) in enumerate(logos.items()):
+        x, colour = 12 + index * 442, main[name]
+        label = name if name.isascii() else f"{index + 1}"  # the sheet font has Latin letters only
+        pen.text((x + 2, 46), label, fill=INK, font=_font(30))
+        for row, tile in enumerate((on_paper(art["logo"], 430, 250), _icon(art["symbol"], colour),
+                                    _shop(art["logo"], colour), _bag(art["logo"], colour))):
+            sheet.paste(tile, (x, 90 + row * 264))
     return sheet

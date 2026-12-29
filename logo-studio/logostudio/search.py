@@ -5,7 +5,7 @@ here and its verdict is read; none of its rules are copied, so a new
 release of it needs no change in this file.
 
 Limit: a log shows what was searched and opened, not that the notes
-understood it. Without its recorder hook the log is typed by Claude,
+understood it. Without its recorder hook the log is typed by the assistant,
 and the report says so.
 """
 from __future__ import annotations
@@ -179,7 +179,7 @@ def keep_proof(record: Record, verdict: dict[str, Any]) -> None:
         "result": verdict.get("depth_result"), "searches": verdict.get("searches"),
         "pages": verdict.get("pages_opened"), "log": digest(log_path(record)),
         "seen_by": "SearchUnsearchable's recorder hook" if signed and signed == verdict.get("searches")
-        else "typed by Claude; no recorder hook on this host"}
+        else "typed by the assistant; no recorder hook on this host"}
     record.save()
 
 

@@ -12,6 +12,7 @@ def _looks(record: Record) -> list[str]:
             rows.append(f"- **{name}, look {number}** ({entry['at']}): "
                         f"{len(entry['faults'])} fault(s). {entry.get('fixed') or ('first look' if number == 1 else 'drawn again')}")
             rows += [f"  - {fault}" for fault in entry["faults"]]
+            rows += [f"  - {note}" for note in entry.get("notes", []) if "on purpose:" in note]
     return rows or ["- none yet"]
 
 
