@@ -11,12 +11,12 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import kit, search
-from .art import HEX
+from .art import HEX, Art, channels
 from .measure import check_art, twins
 from .record import Record, digest
-from .sheets import contact, look
+from .sheets import contact, in_use, look
 from .structure import check_structure, guides, measures, sort_out
-from .workshop import Mark, ScriptError, ideas, mark
+from .workshop import Mark, ScriptError, ideas, mark, sketches
 
 LEAST_IDEAS = 12
 TYPES = ("wordmark", "initials", "single letter", "symbol", "name + symbol", "emblem", "mascot")
@@ -103,6 +103,28 @@ def look_mark(record: Record, name: str, fixed: str) -> tuple[pathlib.Path, list
     return sheet, fix, notes
 
 
+def _in_use(path: pathlib.Path, logos: dict[str, tuple[Art, Art]], title: str) -> pathlib.Path:
+    """The same logos on a phone, a shop and a bag."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    in_use({name: {"logo": logo.svg(), "symbol": symbol.svg()} for name, (logo, symbol) in logos.items()},
+           {name: channels(symbol.colours[0]) for name, (_, symbol) in logos.items()}, title).save(path)
+    return path
+
+
+def look_directions(record: Record) -> tuple[pathlib.Path, list[str], list[str]]:
+    """Rough sketches of the directions, so the user sees what the words mean."""
+    drawn = sketches(record.work / "directions.py", record.root)
+    broken = [f"{name}, {role}: {f.text}" for name, pair in drawn.items() for role, art in pair.items()
+              for f in check_art(art).findings if f.level == "stop"]
+    same = [f"{a} and {b} look the same" for a, b in twins({n: p["logo"].svg(0.1) for n, p in drawn.items()})]
+    sheet = _in_use(record.work / "sheets" / "directions.png",
+                    {name: (pair["logo"], pair["symbol"]) for name, pair in drawn.items()},
+                    "Rough sketches: choose the idea, not the finish")
+    record.add_look("directions", {"seal": digest(record.work / "directions.py"), "names": list(drawn),
+                                   "faults": broken + same, "notes": []})
+    return sheet, broken + same, []
+
+
 def look_ideas(record: Record) -> tuple[pathlib.Path, list[str], list[str]]:
     drawn = ideas(record.work / "ideas.py", record.root)
     svgs = {name: art.svg(0.1) for name, art in drawn.items()}
@@ -174,7 +196,17 @@ def need_directions(record: Record) -> list[str]:
             if not line or not line[1].lower().startswith(known) or len(line[1].split()) < 5:
                 problems.append(f"directions.md: `{name}` needs a line `{label}: ...` that starts with "
                                 f"one of {', '.join(known)}, then says why")
-    return problems
+    return problems or _sketch_problems(record, list(found))
+
+
+def _sketch_problems(record: Record, names: list[str]) -> list[str]:
+    looks = record.looks("directions")
+    if not looks or looks[-1]["seal"] != digest(record.work / "directions.py"):
+        return ["the user cannot choose from words: sketch the 3 directions in logo/directions.py, "
+                "then run `look directions`"]
+    if sorted(looks[-1]["names"]) != sorted(names):
+        return [f"directions.py must sketch exactly these: {', '.join(names)}"]
+    return list(looks[-1]["faults"])
 
 
 def need_ideas(record: Record) -> list[str]:
@@ -275,8 +307,11 @@ def ask_brief(record: Record, keep: list[str]) -> Question:
 
 def ask_directions(record: Record, keep: list[str]) -> Question:
     del keep
+    names = record.looks("directions")[-1]["names"]
     return Question("Which direction should the logo follow?",
-                    [*directions(record), "None, try again"], [record.work / "directions.md"])
+                    [*(name if name.isascii() else f"{i}. {name}" for i, name in enumerate(names, 1)),
+                     "None, try again"],
+                    [record.work / "sheets" / "directions.png", record.work / "directions.md"])
 
 
 def ask_ideas(record: Record, keep: list[str]) -> Question:
@@ -296,15 +331,20 @@ def ask_pick(record: Record, keep: list[str]) -> Question:
             title="Which logo should I finish?", size=(460, 380),
             tiny={n: logo["small"].svg() for n, logo in logos.items()}).save(sheet)
     return Question("Which logo should I finish?", [*logos, "None, try again"],
-                    [sheet, *(record.work / f"build/{n}/primary.svg" for n in logos)])
+                    [sheet, _in_use(record.work / "sheets" / "pick-in-use.png",
+                                    {n: (logo["primary"], logo["small"]) for n, logo in logos.items()},
+                                    "The same logos in use"),
+                     *(record.work / f"build/{n}/primary.svg" for n in logos)])
 
 
 def ask_refine(record: Record, keep: list[str]) -> Question:
     del keep
-    built(record, "final")
+    logo = built(record, "final")[0].logo
+    used = _in_use(record.work / "sheets" / "final-in-use.png",
+                   {"Final": (logo["primary"], logo["small"])}, "In use")
     sheet = record.work / "sheets" / f"final-{len(record.looks('final'))}.png"
     return Question("Is this the final logo?", ["Yes, final", "Change it"],
-                    [sheet, record.work / "build/final/primary.svg"])
+                    [used, sheet, record.work / "build/final/primary.svg"])
 
 
 @dataclass
@@ -324,7 +364,8 @@ def nothing(record: Record) -> list[str]:
 STAGES = (
     Stage("brief", "1-brief.md", "logo/brief.md", need_brief, ask_brief),
     Stage("research", "2-research.md", "logo/research.md", need_research),
-    Stage("directions", "3-directions.md", "logo/directions.md", need_directions, ask_directions),
+    Stage("directions", "3-directions.md", "logo/directions.md and logo/directions.py, then look directions",
+          need_directions, ask_directions),
     Stage("ideas", "4-ideas.md", "logo/ideas.py, then look ideas", need_ideas, ask_ideas),
     Stage("draw", "5-draw.md", "logo/marks/A.py (B.py, C.py), with look A after each change",
           need_draw),

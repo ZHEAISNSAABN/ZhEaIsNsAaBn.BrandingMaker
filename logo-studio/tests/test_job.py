@@ -35,6 +35,11 @@ They all sell cold. Nobody sells calm air, so this one should show rest.
 DIRECTIONS = "".join(f"## {name}\nType: name + symbol, because nobody knows it yet\n"
                      "Layout: side by side, because it lives on vans\n" + "word " * 26 + "\n"
                      for name in ("Tower", "Letter", "Edge"))
+SKETCHES = """from logostudio import *
+marks = {"Tower": rect(0, 0, 60, 160), "Letter": ring(80, 80, 80, 50), "Edge": polygon([(0, 160), (80, 0), (160, 160)])}
+SKETCHES = {name: {"symbol": Art().add(s, "#0f4c4a"), "logo": Art().add(s | rect(200, 60, 300, 40), "#0f4c4a")}
+            for name, s in marks.items()}
+"""
 IDEAS = """from logostudio import *
 IDEAS = {f"{n:02d} idea": Art().add(rect(0, 0, 300, 300) - rect(20 + n % 4 * 70, 20 + n // 4 * 90, 60, 80))
          for n in range(3)}
@@ -99,6 +104,8 @@ class Job(support.InFolder):
         self.write("research.md", RESEARCH)
         self.passes("next")
         self.write("directions.md", DIRECTIONS)
+        self.write("directions.py", SKETCHES)
+        self.passes("look", "directions")
         self.tap("Letter")
         self.passes("next")
 

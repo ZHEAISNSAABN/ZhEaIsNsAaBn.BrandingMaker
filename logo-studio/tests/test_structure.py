@@ -108,6 +108,22 @@ class Job(test_job.Job):
                                                                 "Layout: stacked"))
         self.blocked("`Layout: ...`", "ask")
 
+    def test_the_user_sees_every_direction_before_choosing(self) -> None:
+        self.to_ideas()
+        self.passes("back", "directions", "--why", "show me other sketches")
+        self.write("directions.py", test_job.SKETCHES + "# changed\n")
+        self.blocked("cannot choose from words", "ask")
+        self.write("directions.py", test_job.SKETCHES.replace('"Tower": rect', '"Other": rect'))
+        self.passes("look", "directions")
+        self.blocked("sketch exactly these", "ask")
+        arabic = test_job.SKETCHES.replace('"Tower"', '"\u0628\u0631\u062c"')
+        self.write("directions.py", arabic)
+        self.write("directions.md", test_job.DIRECTIONS.replace("## Tower", "## \u0628\u0631\u062c"))
+        self.passes("look", "directions")
+        said = self.passes("ask")
+        self.assertIn("sheets/directions.png", said.replace("\\", "/"))
+        self.assertIn("1. \u0628\u0631\u062c", said)
+
     def test_a_loose_layout_is_stopped_and_a_reason_is_reported(self) -> None:
         self.to_draw()
         said = self.draw("marks/A.py", 660)

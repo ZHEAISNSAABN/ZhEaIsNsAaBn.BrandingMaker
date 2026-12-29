@@ -35,6 +35,7 @@ A logo has three structures. Choose the first two in `directions.md`, build the 
 ## Rules
 
 - **The user decides** the brief, the direction, the ideas, the pick and the final. Run `ask`, show the files it names, and put exactly that question in the host's picker. Never answer for the user.
+- **Show, do not describe.** Every choice comes with a picture they can see, sent before the question. Words only explain the picture, in the user's language, without design terms.
 - **No hook on this host?** `next --said "<their reply>"` records the answer as reported by you. Only use words the user really wrote.
 - **Never write in `.logo-studio/`.** Only `studio.py` does.
 - **A refusal is information.** Read the `BLOCKED` line, fix the work, run it again. Do not work around it.
@@ -49,7 +50,7 @@ A logo has three structures. Choose the first two in `directions.md`, build the 
 |---|---|---|
 | brief | `logo/brief.md` | is it right |
 | research | a SearchUnsearchable round to depth 4, then `logo/research.md` | |
-| directions | `logo/directions.md`, three | which one |
+| directions | `logo/directions.md` and three rough sketches in `logo/directions.py` | which one |
 | ideas | `logo/ideas.py`, 12 or more | which 1 to 3 |
 | draw | `logo/marks/A.py` ... | |
 | pick | review, then ask | which logo |

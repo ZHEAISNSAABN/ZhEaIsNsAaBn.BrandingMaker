@@ -7,6 +7,8 @@
 - Each direction needs a `Type:` and a `Layout:` line with a reason.
 - New faults: weight, no-shared-line, lines-apart, almost-line, gap.
   Fix them, or explain them in the script with `MEANT`.
+- The directions stage needs `logo/directions.py` with a rough sketch
+  of each direction, seen with `look directions`.
 
 ## logo-studio 0.2.0 (2026-12-29, Dev only, not promoted)
 

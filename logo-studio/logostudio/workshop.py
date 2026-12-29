@@ -87,6 +87,19 @@ def _meant(found: Any, script: str) -> dict[str, str]:
     return {str(code): str(why) for code, why in reasons.items()}
 
 
+def sketches(script: pathlib.Path, root: pathlib.Path) -> dict[str, dict[str, Art]]:
+    """SKETCHES = {"Tower": {"logo": Art(), "symbol": Art()}, ...}, one for each direction"""
+    found = _run(script, root).get("SKETCHES")
+    if not isinstance(found, dict) or not found:
+        raise ScriptError(f'{script.name} must set SKETCHES = {{"direction": {{"logo": ..., "symbol": ...}}}}')
+    drawn = {str(name): _artworks(pair, f"SKETCHES[{name!r}]", script.name)
+             for name, pair in found.items()}
+    for name, pair in drawn.items():
+        if set(pair) != {"logo", "symbol"}:
+            raise ScriptError(f"{script.name}: SKETCHES[{name!r}] needs `logo` and `symbol`")
+    return drawn
+
+
 def mark(script: pathlib.Path, root: pathlib.Path) -> Mark:
     """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}"""
     found = _run(script, root)

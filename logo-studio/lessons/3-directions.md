@@ -31,5 +31,14 @@ Layout: side by side, because it lives in website headers and on vans
 
 - A symbol that shows what you sell helps a **new** brand, helps a known one less, and hurts when the product is unpleasant.
 - A picture symbol works best when the name is a real thing. Do not lock the brand to one product.
-- No drawings yet. A drawing makes people judge the drawing.
+- **Sketch each one.** Most people cannot see a logo in a sentence. Put a rough sketch of all three in `logo/directions.py`, with the same names as in `directions.md`:
+
+```python
+from logostudio import *
+SKETCHES = {"Tower": {"logo": Art()..., "symbol": Art()...}, "Letter": {...}, "Edge": {...}}
+```
+
+- Run `look directions`. Code shows each one on paper, on a phone, on a shop and on a bag. Open the picture and ask: does it say the idea **without** my text? Does the name still read right? If not, draw it again.
+- Give the three the same finish. A nicer drawing wins for the wrong reason.
+- When you ask, send the picture first. Then one plain sentence and one weakness for each.
 - One honest favourite is fine. Say why, then let the user choose.
