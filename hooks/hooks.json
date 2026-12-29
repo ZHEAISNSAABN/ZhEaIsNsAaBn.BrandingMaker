@@ -18,6 +18,15 @@
           }
         ],
         "matcher": "^(Read|Grep|Glob)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-studio/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(Write|Edit|MultiEdit|NotebookEdit|Bash|PowerShell|SendUserFile|send_user_file|present_files)$"
       }
     ],
     "UserPromptExpansion": [
@@ -36,6 +45,15 @@
         "hooks": [
           {
             "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-maker/hooks/run_hook.sh\"",
+            "type": "command"
+          }
+        ],
+        "matcher": "^(AskUserQuestion|ask_user.*|decision_picker)$"
+      },
+      {
+        "hooks": [
+          {
+            "command": "sh \"${CLAUDE_PLUGIN_ROOT}/logo-studio/hooks/run_hook.sh\"",
             "type": "command"
           }
         ],

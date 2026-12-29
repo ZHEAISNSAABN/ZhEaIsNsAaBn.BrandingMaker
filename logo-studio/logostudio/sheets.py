@@ -1,0 +1,104 @@
+"""Pictures to look at. Judging a logo from its numbers does not work."""
+from __future__ import annotations
+
+from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
+
+from .art import Drawing, number, parse, path_data, proportion, read, render
+
+INK, PAPER, GREY = (24, 24, 24), (255, 255, 255), (120, 120, 120)
+RGB = tuple[int, int, int]
+
+
+def _font(size: int) -> ImageFont.FreeTypeFont | ImageFont.ImageFont:
+    return ImageFont.load_default(size)
+
+
+def on_paper(svg: str, width: int, height: int, paper: RGB = PAPER, margin: float = 0.1,
+             ink: RGB | None = None) -> Image.Image:
+    """The logo centred on a page; `ink` repaints it in one colour."""
+    space = (max(1, int(width * (1 - 2 * margin))), max(1, int(height * (1 - 2 * margin))))
+    picture = render(svg, width=max(1, round(min(space[0], space[1] * proportion(svg)))))
+    if ink:
+        flat = Image.new("RGBA", picture.size, (*ink, 255))
+        grey = ImageOps.invert(picture.convert("L"))
+        clear = Image.composite(picture.getchannel("A"), Image.new("L", picture.size),
+                                grey.point(lambda v: 255 if v > 15 else 0))
+        flat.putalpha(clear)
+        picture = flat
+    page = Image.new("RGBA", (width, height), (*paper, 255))
+    page.alpha_composite(picture, ((width - picture.width) // 2, (height - picture.height) // 2))
+    return page.convert("RGB")
+
+
+def _points_svg(drawing: Drawing) -> str:
+    """Outline with its points (red) and handles (blue)."""
+    left, top, right, bottom = drawing.box
+    size = max(right - left, bottom - top) / 160
+    marks, outlines = [], []
+    for part in drawing.parts:
+        outlines.append(f'<path d="{path_data(part.shape)}" fill="#e4e4e4" stroke="#555" '
+                        f'stroke-width="{number(size / 4)}"/>')
+        for segment in (s for contour in part.shape.contours for s in contour):
+            x, y = segment[0]
+            marks.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="{size:.2f}" fill="#d22"/>')
+            handles = ((segment[0], segment[1]), (segment[3], segment[2])) \
+                if len(segment) == 4 else ()
+            for (ax, ay), (bx, by) in handles:
+                marks.insert(0, f'<path d="M{ax:.1f} {ay:.1f}L{bx:.1f} {by:.1f}" stroke="#48f" '
+                                f'stroke-width="{number(size / 4)}"/>')
+    box = f"{left} {top} {right - left} {bottom - top}"
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{box}">'
+            f'{"".join(outlines)}{"".join(marks)}</svg>')
+
+
+def _tiny(svg: str, size: int, zoom: int) -> Image.Image:
+    """Real pixels at a small size, enlarged so they can be seen."""
+    picture = on_paper(svg, size, size, margin=0.0)
+    return picture.resize((size * zoom, size * zoom), Image.Resampling.NEAREST)
+
+
+def look(svg: str, small: str | None = None, title: str = "", symbol: str | None = None,
+         stacked: str | None = None) -> Image.Image:
+    """One sheet with everything a designer checks by eye."""
+    parse(svg)
+    tiles = [
+        ("full size", on_paper(svg, 480, 360)),
+        ("points and handles", on_paper(_points_svg(read(svg)), 480, 360, margin=0.04)),
+        ("symbol alone", on_paper(symbol or svg, 480, 360, margin=0.16)),
+        ("stacked" if stacked else "no stacked version", on_paper(stacked or svg, 480, 360)),
+        ("black", on_paper(svg, 480, 360, ink=(0, 0, 0))),
+        ("on dark", on_paper(svg, 480, 360, (20, 24, 32), ink=(255, 255, 255))),
+        ("blurred: what stays?", on_paper(svg, 480, 360).filter(ImageFilter.GaussianBlur(9))),
+        ("upside down: balance and gaps", on_paper(svg, 480, 360, ink=(0, 0, 0)).rotate(180)),
+        ("small version, 32 px x9", _tiny(small or svg, 32, 9)),
+        ("small version, 16 px x18", _tiny(small or svg, 16, 18)),
+    ]
+    sheet = Image.new("RGB", (1000, 2036), (238, 238, 238))
+    pen = ImageDraw.Draw(sheet)
+    pen.text((16, 10), title, fill=INK, font=_font(22))
+    for index, (name, tile) in enumerate(tiles):
+        x, y = 12 + index % 2 * 494, 46 + index // 2 * 396
+        sheet.paste(tile, (x + (480 - tile.width) // 2, y + 22))
+        pen.text((x, y), name, fill=GREY, font=_font(15))
+    return sheet
+
+
+def contact(marks: dict[str, str], columns: int = 4, title: str = "",
+            size: tuple[int, int] = (330, 260), tiny: dict[str, str] | None = None) -> Image.Image:
+    """Many marks side by side, all shown the same way."""
+    columns = min(columns, len(marks)) or 1
+    rows = -(-len(marks) // columns)
+    width, height = size
+    sheet = Image.new("RGB", (columns * (width + 12) + 12, rows * (height + 46) + 50),
+                      (238, 238, 238))
+    pen = ImageDraw.Draw(sheet)
+    pen.text((14, 10), title, fill=INK, font=_font(22))
+    for index, (name, svg) in enumerate(marks.items()):
+        x, y = 12 + index % columns * (width + 12), 46 + index // columns * (height + 46)
+        sheet.paste(on_paper(svg, width, height), (x, y + 26))
+        pen.text((x + 2, y + 2), name, fill=INK, font=_font(18))
+        if tiny:
+            for step, pixels in enumerate((32, 16)):
+                sheet.paste(on_paper(tiny.get(name, svg), pixels, pixels, margin=0),
+                            (x + width - 44 - step * 26, y + height - 18))
+    return sheet

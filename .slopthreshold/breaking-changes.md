@@ -1,5 +1,14 @@
 # Breaking changes
 
+## 0.1.14 / logo-studio 0.1.0 (2026-12-29, new)
+
+- New separate skill `logo-studio`; nothing in `brand-naming` or
+  `logo-maker` changed, so there is no break.
+- The plugin now registers a second hook. It exits at once unless
+  the folder, or a parent, holds `.logo-studio/record.json`.
+- The upload zip from `scripts/package_skill.py` leaves
+  `logo-studio/` out for now.
+
 ## logo-maker 0.34.0 (2026-12-28, Dev only, not promoted)
 
 - Sketch `submit --approved` needs a plain yes or the tapped
