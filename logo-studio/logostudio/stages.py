@@ -175,7 +175,7 @@ def _look_problems(record: Record, name: str) -> list[str]:
     if len({entry["seal"] for entry in looks}) < 2:
         return [f"{name}: look at it, improve it, and look again (`look {name}`)"]
     if looks[-1]["seal"] != seal:
-        return [f"{name}: changed since the last look; run `look {name}`"]
+        return [f"{name}: changed since the last look; look {name} again"]
     return [f"{name}: {fault}" for fault in looks[-1]["faults"]]
 
 
@@ -215,7 +215,7 @@ def _too_few(record: Record, rivals: list[papers.Rival], limits: str) -> list[st
     last = search.depth(record) == search.LAST_DEPTH
     if last and rivals and len(limits.split()) >= 8:
         return []
-    more = f"Nothing more to find at the last depth? Say so under `## {LIMITS}`, in 8 words or more" if last \
+    more = f"Nothing more to find at the last depth? Say so in 8 words or more, under the heading ## {LIMITS}" if last \
         else "Not enough data at this depth? Run deeper and say why"
     names = ", ".join(others) or "the others"
     return [f"research.md: only {own} link to the competitor's own site: {names} do not. "
