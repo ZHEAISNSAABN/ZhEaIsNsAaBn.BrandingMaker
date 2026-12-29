@@ -7,6 +7,7 @@ import unittest
 import support
 import test_job
 from logostudio import Art, circle, rect, ring, stroke, text
+from logostudio.stages import main_colour
 from logostudio.structure import check_structure, guides, is_stroke, letter_lines, sort_out, thickness
 from logostudio.workshop import ScriptError, mark
 
@@ -51,6 +52,21 @@ class Rules(unittest.TestCase):
 
     def test_a_symbol_that_misses_every_line(self) -> None:
         self.assertEqual(codes(beside(down=HIGH * 0.32)), ["no-shared-line"])
+
+    def test_a_symbol_may_meet_any_line_of_the_words(self) -> None:
+        low = WORD.at(0, HIGH + UNIT)
+        x = -(WORD.width + HIGH) / 2 - 2 * UNIT
+        r, top = HIGH * 0.27, HIGH / 2 + UNIT  # smaller than a line, so only one line can match
+        for name, y in (("middle of line two", HIGH + UNIT), ("foot on the top of line two", top - r)):
+            with self.subTest(name):
+                art = Art().add(ring(0, 0, r, r - 40).at(x, y))
+                art.add(WORD, "#111111", lettering=True).add(low, "#111111", lettering=True)
+                self.assertNotIn("no-shared-line", codes(art))
+
+    def test_a_middle_on_an_edge_is_not_a_shared_line(self) -> None:
+        """Comparing every kind with every kind let the first loose logo pass."""
+        art = beside(down=letter_lines(WORD)[1])  # its middle sits on the foot of the letters
+        self.assertEqual(codes(art), ["no-shared-line"])
 
     def test_a_random_gap_says_how_far_to_move(self) -> None:
         fault = check_structure(beside(gap=UNIT * 2.25), UNIT)[0]
@@ -116,6 +132,10 @@ class Job(test_job.Job):
         self.write("directions.py", test_job.SKETCHES.replace('"Tower": rect', '"Other": rect'))
         self.passes("look", "directions")
         self.blocked("sketch exactly these", "ask")
+        self.write("directions.py", test_job.SKETCHES)
+        self.passes("look", "directions")
+        self.write("directions.md", test_job.DIRECTIONS.replace("word word", "new idea", 1))
+        self.blocked("changed since the sketches", "ask")
         arabic = test_job.SKETCHES.replace('"Tower"', '"\u0628\u0631\u062c"')
         self.write("directions.py", arabic)
         self.write("directions.md", test_job.DIRECTIONS.replace("## Tower", "## \u0628\u0631\u062c"))
@@ -134,6 +154,16 @@ class Job(test_job.Job):
         self.assertIn("FIX   primary: no-shared-line", said)
         self.passes("report")
         self.assertIn("on purpose: the solid moon", (self.root / "logo/report.md").read_text("utf-8"))
+
+
+class InUse(unittest.TestCase):
+    def test_the_main_colour_is_never_empty_or_too_light(self) -> None:
+        spot, dark = circle(0, 0, 50), circle(0, 0, 20)
+        self.assertEqual(main_colour(Art()), "#181818")
+        self.assertEqual(main_colour(Art().add(spot, "#ffffff")), "#181818")
+        self.assertEqual(main_colour(Art().add(spot, "#ffe9a8")), "#181818")
+        self.assertEqual(main_colour(Art().add(spot, "#ffe9a8").add(dark, "#0f4c4a")), "#0f4c4a")
+        self.assertEqual(main_colour(Art().add(spot, "#d96a21")), "#d96a21")
 
 
 if __name__ == "__main__":
