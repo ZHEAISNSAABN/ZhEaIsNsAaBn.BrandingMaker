@@ -8,7 +8,7 @@ fingerprints:
   rule_id: BH1
   file: hooks/hooks.json
   reason: 'BH1 accepted: all hooks start only the two bundled run_hook.sh files (logo-maker, logo-studio). logo-maker: it records that the skill was loaded, witnesses user prompts and picker taps hash-only during a run, and can deny a tool call or ask the user, never approve one. logo-studio: exits unless a job lives in the folder, writes the question, options and tapped labels to that job, and can deny writes to the job record, never approve one'
-- hash: sha256:d991820aff0c028a40b7d5e1adea2427239b96c0e45122e109291a3a520640b0
+- hash: sha256:ead34a1f07c0e247cd9eca440329fbb11e977d328c50905cb3b45ab2ee8000e5
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: network for search and availability, file_read/file_write for run records and artifacts'

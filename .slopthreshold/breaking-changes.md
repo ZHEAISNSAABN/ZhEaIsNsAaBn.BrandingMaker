@@ -1,5 +1,23 @@
 # Breaking changes
 
+## 0.1.15 / logo-studio 0.3.1 (2026-12-29, Dev only, not promoted)
+
+- Carries logo-studio 0.3.0 below; 0.1.14 on Prod holds 0.2.0.
+- Changing `directions.md` after `look directions` asks for a new look.
+- A symbol may share a line with any line of words, edge to edge or
+  middle to middle. A middle on an edge still does not count.
+- Pull request text with an attribution footer fails CI.
+
+## logo-studio 0.3.0 (2026-12-29, Dev only, not promoted)
+
+- Every logo script must set `UNIT`. Jobs in the draw stage or
+  later need that one line added.
+- Each direction needs a `Type:` and a `Layout:` line with a reason.
+- New faults: weight, no-shared-line, lines-apart, almost-line, gap.
+  Fix them, or explain them in the script with `MEANT`.
+- The directions stage needs `logo/directions.py` with a rough sketch
+  of each direction, seen with `look directions`.
+
 ## logo-studio 0.2.0 (2026-12-29, Dev only, not promoted)
 
 - SearchUnsearchable 2.5.4 or newer is required. Without it

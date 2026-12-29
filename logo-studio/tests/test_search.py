@@ -99,7 +99,7 @@ class Proof(Job):
         self.search(signed_queries=0)
         self.passes("next")
         self.passes("report")
-        self.assertIn("typed by Claude; no recorder hook", (self.root / "logo/report.md").read_text("utf-8"))
+        self.assertIn("typed by the assistant; no recorder hook", (self.root / "logo/report.md").read_text("utf-8"))
 
     def test_a_job_from_before_this_rule_goes_back(self) -> None:
         self.search()
