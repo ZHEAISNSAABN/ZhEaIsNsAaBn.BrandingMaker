@@ -69,7 +69,7 @@ def answer(record: Record, said: str = "") -> tuple[list[str], list[str]]:
         if record.hook_seen():
             return [], ["this host has the hook, so only the user's own tap counts; use the picker"]
         chosen = _typed(pending, said)
-        source = "reported by Claude; no hook on this host"
+        source = "reported by the assistant; no hook on this host"
         if not chosen:
             return [], [f"the reply must be one of: {'; '.join(pending['options'])}"]
     if not chosen:
