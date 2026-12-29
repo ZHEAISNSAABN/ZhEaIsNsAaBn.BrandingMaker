@@ -6,6 +6,7 @@
   ask                     the exact question for the user (--keep "03,07")
   next                    check the stage and move on (--said "..." without a hook)
   back STAGE --why "..."  go back and redo
+  deeper --why "..."      4 more layers of search, when data or ideas are not good enough
   font "Cairo"            fetch an open-licence font into logo/fonts
   check FILE.svg          measure any SVG (--small for the 16 px tests)
   report                  write logo/report.md, sendable at any time
@@ -22,8 +23,8 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
-    from logostudio import answers, compare, fonts, measure, report, stages
-    from logostudio.record import Record
+    from logostudio import answers, compare, fonts, measure, report, search, stages
+    from logostudio.record import Record, digest
     from logostudio.workshop import ScriptError
 except ImportError as missing:
     print(f"BLOCKED: {missing}. Install the libraries first: "
@@ -63,6 +64,11 @@ def _card(record: Record) -> None:
     print(f"STAGE {stage.name} ({stages.NAMES.index(stage.name) + 1} of {len(stages.NAMES)})")
     print(f"READ  {HERE / 'lessons' / stage.lesson}")
     print(f"MAKE  {stage.make}")
+    if stage.name == "research":
+        print(f"SEARCH with the search-unsearchable skill, to depth {search.depth(record)}. "
+              f"From this folder, before the first search:")
+        for line in search.commands(record):
+            print(f"      {line}")
     if stage.name == "draw":
         for letter, idea in zip(stages.LETTERS, record.data["shortlist"]):
             print(f"      {letter} = {idea}")
@@ -77,11 +83,14 @@ def start(options: argparse.Namespace, root: pathlib.Path) -> int:
         return _blocked(["a job already lives in this folder; use `status`, or start in a new folder"])
     if not options.name.strip():
         return _blocked(["name the brand"])
+    skill = search.find()
     (root / "logo" / "marks").mkdir(parents=True, exist_ok=True)
     brief = root / "logo" / "brief.md"
     if not brief.exists():
         brief.write_text(BRIEF_TEMPLATE.format(name=options.name.strip()), encoding="utf-8")
-    _card(Record.create(root, options.name.strip(), "brief"))
+    record = Record.create(root, options.name.strip(), "brief")
+    record.note("search skill", f"SearchUnsearchable {skill.label}")
+    _card(record)
     return 0
 
 
@@ -122,11 +131,48 @@ def ask(options: argparse.Namespace, record: Record) -> int:
     return 0
 
 
-def step(options: argparse.Namespace, record: Record) -> int:
+def _new_ideas(record: Record) -> int:
+    """No good idea: search 4 layers deeper once, then draw new ones."""
+    record.data["refused_ideas"] = digest(record.work / "ideas.py")
+    record.save()
+    if search.depth(record) >= search.LAST_DEPTH:
+        return _blocked([f"the user refused the ideas and depth {search.LAST_DEPTH} is already "
+                         "searched. Say so plainly, ask what is missing, then draw new ideas"])
+    search.deepen(record, "the user found no good idea")
+    print("DEEPER the user found no good idea, so the search goes 4 layers deeper")
+    _card(record)
+    return 0
+
+
+def deeper(options: argparse.Namespace, record: Record) -> int:
+    if stages.NAMES.index(record.stage) < stages.NAMES.index("research"):
+        return _blocked(["finish the brief first"])
+    if len(options.why.split()) < 3:
+        return _blocked(['say what is missing: deeper --why "..."'])
+    search.deepen(record, options.why)
+    _card(record)
+    return 0
+
+
+def _not_ready(record: Record) -> list[str]:
     stage = stages.current(record)
     if stage.name == "done":
-        return _blocked(["this job is finished"])
-    problems = stage.need(record)
+        return ["this job is finished"]
+    if stages.NAMES.index(stage.name) > stages.NAMES.index("research") \
+            and not record.data.get("research"):
+        return ['the research was never proven: `back research --why "..."`']
+    return stage.need(record)
+
+
+def _refused(record: Record, answer: str) -> int:
+    if record.stage == "ideas":
+        return _new_ideas(record)
+    return _blocked([f"the user said '{answer}': change the work, or `back`, then `ask`"])
+
+
+def step(options: argparse.Namespace, record: Record) -> int:
+    stage = stages.current(record)
+    problems = _not_ready(record)
     if problems:
         return _blocked(problems)
     if stage.ask:
@@ -135,7 +181,7 @@ def step(options: argparse.Namespace, record: Record) -> int:
             return _blocked(problems)
         refused = [label for label in chosen if label in answers.NO]
         if refused:
-            return _blocked([f"the user said '{refused[0]}': change the work, or `back`, then `ask`"])
+            return _refused(record, refused[0])
         stages.accept(record, chosen)
     if stage.name == "deliver":
         problems = stages.deliver(record)
@@ -212,6 +258,7 @@ def _parser() -> argparse.ArgumentParser:
     going = commands.add_parser("back")
     going.add_argument("stage")
     going.add_argument("--why", default="")
+    commands.add_parser("deeper").add_argument("--why", default="")
     commands.add_parser("font").add_argument("family")
     checking = commands.add_parser("check")
     checking.add_argument("file")
@@ -226,7 +273,9 @@ def _parser() -> argparse.ArgumentParser:
 
 
 FREE = {"start": start, "font": font, "check": check, "compare": versus}
-JOB = {"status": status, "look": look, "ask": ask, "next": step, "back": back, "report": tell}
+JOB = {"status": status, "look": look, "ask": ask, "next": step, "back": back,
+       "deeper": deeper, "report": tell}
+NEED_SEARCH = ("look", "ask", "next", "deeper")  # reading and going back always work
 
 
 def main(arguments: list[str] | None = None) -> int:
@@ -241,6 +290,8 @@ def main(arguments: list[str] | None = None) -> int:
         record = Record.load(root)
         if record is None:
             return _blocked(['no job in this folder; run `start "Name"`'])
+        if options.command in NEED_SEARCH:
+            search.find()
         return JOB[options.command](options, record)
     except (ScriptError, ValueError) as error:
         return _blocked([str(error)])

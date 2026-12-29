@@ -27,7 +27,7 @@ import re
 import subprocess
 import sys
 
-VALIDATOR_VERSION = "0.33.0"
+VALIDATOR_VERSION = "0.34.0"
 VALIDATOR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
                          "gate_validator.py")
 

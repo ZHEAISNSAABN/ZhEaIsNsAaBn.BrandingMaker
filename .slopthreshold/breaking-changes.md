@@ -1,5 +1,32 @@
 # Breaking changes
 
+## logo-studio 0.2.0 (2026-12-29, Dev only, not promoted)
+
+- SearchUnsearchable 2.5.4 or newer is required. Without it
+  `start`, `look`, `ask`, `next` and `deeper` refuse to run.
+- `no web access` in research.md is no longer accepted.
+  Research needs a finished depth 4 round in `round-log.jsonl`,
+  and competitor links must be pages that round opened.
+- New `deeper --why`: 4 more layers, once, to depth 8. A user
+  who refuses every idea triggers it.
+- Jobs started on 0.1.0 and already past research must go
+  `back research`.
+- fonttools 4.69.1; numpy 2.6.0 (2.4.6 on Python 3.11).
+
+## logo-maker 0.35.0 (2026-12-29, Dev only, not promoted)
+
+- SearchUnsearchable 2.5.4 adoption (Prod bf106085):
+  Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+- Expected version 2.5.4: 2.4.0 round logs read stale.
+  Depth is recomputed from the category tree (parents set
+  the layer, own search + opened page per category,
+  saturation/out_of_scope close, covered_elsewhere owed,
+  target depth on the mode event, depth_override above 4);
+  flat number-claimed depth blocks. Typed queries beside
+  signed recorder queries are excluded and block.
+- Validator version is 0.34.0: receipts written by 0.33.0
+  must be re-made with present.py.
+
 ## 0.1.14 / logo-studio 0.1.0 (2026-12-29, new)
 
 - New separate skill `logo-studio`; nothing in `brand-naming` or

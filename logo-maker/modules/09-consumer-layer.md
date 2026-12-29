@@ -611,3 +611,25 @@ Every run keeps its own record: a sketch brief needs the user's own yes, a resta
   and "Change it", then `run.py submit --approved "Approve brief"`.
 - Rooms/judges: one sub-agent per file; the file name is claimed by
   whoever writes it first.
+
+## v0.35 SearchUnsearchable 2.5.4 shapes
+
+Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+
+- Fetch Prod 2.5.4 (bf106085). Declare mode full with target
+  depth first: `round_log.py event mode full --target-depth N`
+  (above 4: warning, explicit go-ahead, `--override`, and a
+  recorded depth_override event; lowering target depth needs
+  `--reason`).
+- Declare the tree before searching: `event category "<name>"`
+  at layer 1, `event category "<sub>" --parent "<name>"` below
+  it, then declare the category again before its search so the
+  recorder stamps it. Each category needs its own search and
+  its own opened page.
+- Close a branch only by splitting it, `event saturation
+  "..." --category X`, or `event out_of_scope "<reason>"
+  --category X`. `event covered_elsewhere "<where>" --category
+  X` stays owed in depth_open_branches.
+- In hook mode never type a query the recorder already wrote:
+  typed duplicates are excluded from counts and block as
+  no_typed_duplicate_queries.

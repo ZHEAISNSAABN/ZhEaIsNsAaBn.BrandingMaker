@@ -321,7 +321,7 @@ def start(directory, capabilities, ledger="", mode="auto",
         return None, problems
     previous = _archive_previous(root)
     state = {
-        "version": "0.34.0",
+        "version": "0.35.0",
         "previous_runs": previous,
         "run_id": uuid.uuid4().hex,
         "stage": "brief",
