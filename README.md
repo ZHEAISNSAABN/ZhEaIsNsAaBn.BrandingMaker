@@ -25,7 +25,8 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 - Its own skill (`branding-maker:logo-studio`), run folder (`.logo-studio/`), hook, tests and version. The `branding-maker` skill, its gates and its files are unchanged.
 - It needs Python 3.11+ and the libraries in `logo-studio/requirements.txt` (the old path needs none).
-- **It does not run without SearchUnsearchable 2.5.4 or newer.** Research goes to depth 4. If the data is thin or the user refuses every idea, it goes 4 layers deeper, once, to depth 8. SearchUnsearchable checks its own log; no rule of it is copied here. The check proves the search ran, not that the log is about this brand.
+- **It does not run without SearchUnsearchable 2.5.4 or newer.** Research goes to depth 4. If the data is thin or the user refuses every direction or every idea, it goes 4 layers deeper, once, to depth 8. SearchUnsearchable checks its own log; no rule of it is copied here. The check proves the search ran, not that the log is about this brand.
+- It holds the job to the brief: every script the brief names is drawn, and each direction answers each thing to avoid. Code checks that the answer is written; the user's eye checks that it is true. The same goes for notes: the link must be opened, but code does not read whether the page says it.
 - It teaches and checks structure: type, layout and one base unit. A structure rule can be broken on purpose with a written reason. Its limits are starting values chosen here, not a standard.
 - Code writes the record and measures the real SVG, PNG and PDF files. The model draws, looks at a rendered sheet, and fixes.
 - Its hook witnesses the user's taps and protects the record. It reads the tool call, so a script that hides the folder name can get past it. Without a hook, answers are marked "reported by the assistant".

@@ -14,7 +14,7 @@ def symbol(heavy=0):
 
 word = text("Naseem", "logo/fonts/Cairo-slnt-wght.ttf", 430, 600)
 primary = Art().put(symbol()).add(word.move(1000, 300), "#0f4c4a", lettering=True)
-LOGO = {"primary": primary, "symbol": symbol(), "small": symbol(heavy=40)}   # "stacked" is optional
+LOGO = {"primary": primary, "symbol": symbol(), "small": symbol(heavy=40)}   # "stacked" is optional; "second" is needed when the brief has two scripts
 ```
 
 ## Shape

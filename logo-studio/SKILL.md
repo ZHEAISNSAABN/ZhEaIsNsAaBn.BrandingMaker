@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Draws a logo with real curves, looks at it, fixes it and delivers a full kit. The new path, separate from logo-maker.
-version: 0.3.1
+version: 0.4.0
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
@@ -39,7 +39,8 @@ A logo has three structures. Choose the first two in `directions.md`, build the 
 - **No hook on this host?** `next --said "<their reply>"` records the answer as reported by you. Only use words the user really wrote.
 - **Never write in `.logo-studio/`.** Only `studio.py` does.
 - **A refusal is information.** Read the `BLOCKED` line, fix the work, run it again. Do not work around it.
-- **Weak data or no good idea?** `deeper --why "..."` adds 4 layers of search, once, to depth 8. The user refusing every idea does it by itself.
+- **Weak data or no good idea?** `deeper --why "..."` adds 4 layers of search, once, to depth 8. The user refusing every direction or every idea does it by itself.
+- **Claim only what the log shows.** Every fact in the notes has a link the search opened. Never say you saw a logo when you read about it.
 - **Going back is normal.** `back ideas --why "..."` when nothing is strong enough.
 - **Letters come from font files** you may use, or you draw them. An image model may help you think; nothing it makes goes in a logo.
 - **Be honest at the end.** Say what was not checked: trademarks are never cleared here.

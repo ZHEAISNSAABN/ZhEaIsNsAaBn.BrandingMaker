@@ -1,5 +1,20 @@
 # Breaking changes
 
+## 0.1.16 / logo-studio 0.4.0 (2026-12-29, Dev only, not promoted)
+
+- A brief needs `## Letters` (`Latin: ...`, `Arabic: ...`) and one
+  `- ` line for each thing under `## Must avoid`.
+- Two scripts in the brief: every sketch and every logo script must
+  also draw `second`.
+- Each direction needs an `Avoid N:` line for each thing to avoid.
+- Competitor links must be the brand's own site or own social page,
+  and each line ends with `[text]` or `[picture: ...]`. Facts under
+  other headings need a link the search opened.
+- Refusing all directions now searches 4 layers deeper, once, and
+  the same directions are not accepted again.
+- Jobs past the brief go on; the new `## Letters` rule starts for
+  them after `back brief`.
+
 ## 0.1.15 / logo-studio 0.3.1 (2026-12-29, Dev only, not promoted)
 
 - Carries logo-studio 0.3.0 below; 0.1.14 on Prod holds 0.2.0.
