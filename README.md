@@ -28,7 +28,7 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 - **It does not run without SearchUnsearchable 2.5.4 or newer.** Research goes to depth 4. If the data is thin or the user refuses every idea, it goes 4 layers deeper, once, to depth 8. SearchUnsearchable checks its own log; no rule of it is copied here. The check proves the search ran, not that the log is about this brand.
 - It teaches and checks structure: type, layout and one base unit. A structure rule can be broken on purpose with a written reason. Its limits are starting values chosen here, not a standard.
 - Code writes the record and measures the real SVG, PNG and PDF files. The model draws, looks at a rendered sheet, and fixes.
-- Its hook witnesses the user's taps and protects the record. It reads the tool call, so a script that hides the folder name can get past it. Without a hook, answers are marked "reported by Claude".
+- Its hook witnesses the user's taps and protects the record. It reads the tool call, so a script that hides the folder name can get past it. Without a hook, answers are marked "reported by the assistant".
 - It does not check trademarks, print colours or whether Arabic reads well to a native reader, and it says so.
 - Use a separate chat for each path: loading `branding-maker` arms a hook that would block Logo Studio's questions and drawings.
 

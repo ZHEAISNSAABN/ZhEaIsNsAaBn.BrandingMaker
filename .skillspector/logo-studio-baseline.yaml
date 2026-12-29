@@ -4,23 +4,23 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:2bd5872f9d5e9e383cf117a915b7e0ae4746c7201aaac69bc5983447f91b6378
+- hash: sha256:1f0e4df92cac8a72c17c8f92570c6ff115bb87dc3a787599c254d41421d0f6b0
   rule_id: AST4
   file: logostudio/search.py
   reason: 'AST4 accepted: runs only SearchUnsearchable''s own round_log.py `check` on the job''s log, with an explicit argument list, shell=False and a time limit'
 - hash: sha256:08a39ff778b70e817967b37a982645e0ed2cf87ca89f5fd2da9edfc8c4520d56
   rule_id: AST3
   file: logostudio/workshop.py
-  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in stages.py (logo/ideas.py, logo/marks/*.py, logo/final.py); running that script is the purpose of the tool'
-- hash: sha256:4e8174a5ef922928eb848beee4ce63ea14b7c2f037092bfb85acaf2fa7f89dcf
+  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in stages.py (logo/directions.py, logo/ideas.py, logo/marks/*.py, logo/final.py); running that script is the purpose of the tool'
+- hash: sha256:50ba95eec40005144dfb1740807fbbcaa2fb7810c75e44452a0b7ed4df13645b
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:7b4c4f5ea697c07c7bf97866e554f87a522e69cef115b301ba6d6d8a7f4d5a93
+- hash: sha256:5a2bd3741253f47abe62ac1b10d6e987572e2e2db3aa087e2afaf1c700004ea6
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:7b4a8daa0840a9463faacaf279ce0803347689418e3d9c895becc421686c58ba
+- hash: sha256:79fcb8b8dadcb5eb341081253475983f2932f53686ff7aa8a93f253ee503c06f
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
@@ -28,23 +28,23 @@ fingerprints:
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
-- hash: sha256:ec72280d63f542a11e02728945e0f6547f95ecc360efb87156f7cf7fa65c45d2
+- hash: sha256:cf0df116b8cef74d49d44c1e9564dec28f21ae577949a98ec24fdf3548bfc0f0
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:82c79ce63cbe89a1f3406852ccb60ca44d8e1e6e3f55e6b0d7828f2350d8ef75
+- hash: sha256:d26897750cf08c3f1648178bedfa1924e8e209f12951315d41cdf08ea8cf1b3f
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:4aa490791fc53784a49fb1e9029b21768c941c6cac4626cb8b2159a7be4780d0
+- hash: sha256:c8a0f8ffd856a98c8ca689a270c4deda19a90e70fbeeddafb6c2b703865c89ce
   rule_id: TT2
   file: logostudio/search.py
   reason: 'TT2 accepted: the environment only names the SearchUnsearchable folder and its log file; the value is used as a path for SearchUnsearchable''s own round_log.py, never as shell text'
-- hash: sha256:26e48ac33e2a2988302db63912d1be8c75cd6ab18eaedbc58bc2669565fb0f66
+- hash: sha256:cde261e9a1c499e42f61a76da726c29891fd99b347bda7a01dfd02e849a140c9
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'
-- hash: sha256:291d5094d7bbe1a5940a9ffa2ee35f634178ce8c500a42b86a43b268777104a5
+- hash: sha256:5390c345a616be26954989c61e44a2b54e24f4f225e425f5c2593cf9c1abb279
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'

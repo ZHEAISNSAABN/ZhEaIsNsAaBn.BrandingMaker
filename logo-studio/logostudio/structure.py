@@ -108,11 +108,17 @@ def _weight(symbol: Shape, words: list[Shape], main: Art) -> list[Fault]:
 
 
 def _shared_line(symbol: Box, words: list[Shape]) -> list[Fault]:
-    """Beside each other: top, middle or foot of the symbol meets one of the words."""
+    """Beside each other: an edge of the symbol meets any edge of the words, or middles meet.
+
+    A middle on an edge is chance, not a line: counting those too would
+    pass most random placements.
+    """
     whole = _joined([line.bounds for line in words])
-    lines = [*_three(whole[1], whole[3]), *_three(*letter_lines(words[0]))]
+    spans = [(whole[1], whole[3]), *((line.bounds[1], line.bounds[3]) for line in words),
+             *(letter_lines(line) for line in words)]
     height = max(symbol[3] - symbol[1], whole[3] - whole[1])
-    offsets = [target - mine for mine, target in zip(_three(symbol[1], symbol[3]) * 2, lines)]
+    offsets = [edge - mine for span in spans for edge in span for mine in (symbol[1], symbol[3])]
+    offsets += [(top + foot - symbol[1] - symbol[3]) / 2 for top, foot in spans]
     nearest = min(offsets, key=abs)
     if abs(nearest) <= height * SAME:
         return []

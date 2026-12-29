@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from . import kit, search
-from .art import HEX, Art, channels
+from .art import HEX, Art, channels, contrast
 from .measure import check_art, twins
 from .record import Record, digest
 from .sheets import contact, in_use, look
@@ -103,12 +103,25 @@ def look_mark(record: Record, name: str, fixed: str) -> tuple[pathlib.Path, list
     return sheet, fix, notes
 
 
+PLAIN_DARK = "#181818"
+
+
+def main_colour(art: Art) -> str:
+    """First colour that still shows a white logo on it; else a plain dark."""
+    return next((colour for colour in art.colours if contrast(colour, "#ffffff") >= 3), PLAIN_DARK)
+
+
 def _in_use(path: pathlib.Path, logos: dict[str, tuple[Art, Art]], title: str) -> pathlib.Path:
     """The same logos on a phone, a shop and a bag."""
     path.parent.mkdir(parents=True, exist_ok=True)
     in_use({name: {"logo": logo.svg(), "symbol": symbol.svg()} for name, (logo, symbol) in logos.items()},
-           {name: channels(symbol.colours[0]) for name, (_, symbol) in logos.items()}, title).save(path)
+           {name: channels(main_colour(symbol)) for name, (_, symbol) in logos.items()}, title).save(path)
     return path
+
+
+def _directions_seal(record: Record) -> str:
+    """The words and the sketches together: a change in either makes the look old."""
+    return digest(record.work / "directions.py") + digest(record.work / "directions.md")
 
 
 def look_directions(record: Record) -> tuple[pathlib.Path, list[str], list[str]]:
@@ -120,7 +133,7 @@ def look_directions(record: Record) -> tuple[pathlib.Path, list[str], list[str]]
     sheet = _in_use(record.work / "sheets" / "directions.png",
                     {name: (pair["logo"], pair["symbol"]) for name, pair in drawn.items()},
                     "Rough sketches: choose the idea, not the finish")
-    record.add_look("directions", {"seal": digest(record.work / "directions.py"), "names": list(drawn),
+    record.add_look("directions", {"seal": _directions_seal(record), "names": list(drawn),
                                    "faults": broken + same, "notes": []})
     return sheet, broken + same, []
 
@@ -201,7 +214,10 @@ def need_directions(record: Record) -> list[str]:
 
 def _sketch_problems(record: Record, names: list[str]) -> list[str]:
     looks = record.looks("directions")
-    if not looks or looks[-1]["seal"] != digest(record.work / "directions.py"):
+    if looks and looks[-1]["seal"] != _directions_seal(record):
+        return ["directions.md or directions.py changed since the sketches were seen; "
+                "make them agree, then run `look directions`"]
+    if not looks:
         return ["the user cannot choose from words: sketch the 3 directions in logo/directions.py, "
                 "then run `look directions`"]
     if sorted(looks[-1]["names"]) != sorted(names):

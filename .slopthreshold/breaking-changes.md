@@ -1,5 +1,13 @@
 # Breaking changes
 
+## 0.1.15 / logo-studio 0.3.1 (2026-12-29, Dev only, not promoted)
+
+- Carries logo-studio 0.3.0 below; 0.1.14 on Prod holds 0.2.0.
+- Changing `directions.md` after `look directions` asks for a new look.
+- A symbol may share a line with any line of words, edge to edge or
+  middle to middle. A middle on an edge still does not count.
+- Pull request text with an attribution footer fails CI.
+
 ## logo-studio 0.3.0 (2026-12-29, Dev only, not promoted)
 
 - Every logo script must set `UNIT`. Jobs in the draw stage or

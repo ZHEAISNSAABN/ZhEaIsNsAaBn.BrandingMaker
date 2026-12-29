@@ -104,6 +104,7 @@ class Job(support.InFolder):
         self.write("research.md", RESEARCH)
         self.passes("next")
         self.write("directions.md", DIRECTIONS)
+        self.blocked("cannot choose from words", "ask")
         self.write("directions.py", SKETCHES)
         self.passes("look", "directions")
         self.tap("Letter")
@@ -196,7 +197,7 @@ class Refusals(Job):
         self.blocked("must be one of", "next", "--said", "yes but change the name")
         self.passes("next", "--said", "yes, start")
         self.passes("report")
-        self.assertIn("reported by Claude; no hook", (self.root / "logo/report.md").read_text("utf-8"))
+        self.assertIn("reported by the assistant; no hook", (self.root / "logo/report.md").read_text("utf-8"))
 
     def test_too_few_or_repeated_ideas(self) -> None:
         self.to_ideas()

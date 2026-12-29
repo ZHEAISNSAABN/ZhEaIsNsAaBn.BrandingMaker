@@ -128,7 +128,7 @@ class Job(test_job.Job):
         self.to_ideas()
         self.passes("back", "directions", "--why", "show me other sketches")
         self.write("directions.py", test_job.SKETCHES + "# changed\n")
-        self.blocked("cannot choose from words", "ask")
+        self.blocked("changed since the sketches", "ask")
         self.write("directions.py", test_job.SKETCHES.replace('"Tower": rect', '"Other": rect'))
         self.passes("look", "directions")
         self.blocked("sketch exactly these", "ask")

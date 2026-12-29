@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Draws a logo with real curves, looks at it, fixes it and delivers a full kit. The new path, separate from logo-maker.
-version: 0.3.0
+version: 0.3.1
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
