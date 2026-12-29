@@ -28,7 +28,7 @@ fingerprints:
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'
-- hash: sha256:fe373e24b2537f601ae7c09b6466ade1aad7af33251adc04221e7cf5652bd124
+- hash: sha256:176878a535bf59d475a4c08a87e3a9d114af1ca3e0f5bfdd70a1fc807f6fa29a
   rule_id: SC4
   file: requirements.txt
-  reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-29. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Remove when Pillow publishes a fix'
+  reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-29. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Remove when Pillow 13.1.0 with the fix is out'
