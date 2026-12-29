@@ -20,7 +20,7 @@ fingerprints:
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:efe8615ad1c22660db2a21b46a02735ab1fa77d8a0b5fced3cbbd49fde293eea
+- hash: sha256:8d28c2b3ce9ac48a6d23fcb6f11b1b288773e21a48970555f141e67ef39f1176
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
@@ -28,3 +28,7 @@ fingerprints:
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'
+- hash: sha256:fe373e24b2537f601ae7c09b6466ade1aad7af33251adc04221e7cf5652bd124
+  rule_id: SC4
+  file: requirements.txt
+  reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-29. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Remove when Pillow publishes a fix'

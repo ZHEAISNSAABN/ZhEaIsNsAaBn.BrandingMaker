@@ -115,5 +115,20 @@ class ArtworkTests(unittest.TestCase):
         self.assertGreater(contact({"1": svg, "2": svg}).width, 600)
 
 
+class LibraryTests(unittest.TestCase):
+    def test_pillow_is_only_used_on_our_own_pictures(self) -> None:
+        """CVE-2026-137940 (no fix yet) needs ImageMath and a crafted image.
+
+        The accepted scan finding rests on this: no ImageMath, and only
+        two places open pictures, both on files this code just made.
+        """
+        opened = []
+        for path in sorted((support.HERE.parent / "logostudio").glob("*.py")):
+            source = path.read_text(encoding="utf-8")
+            self.assertNotIn("ImageMath", source)
+            opened += [path.name] * source.count("Image.open(")
+        self.assertEqual(opened, ["art.py", "kit.py"])
+
+
 if __name__ == "__main__":
     unittest.main()
