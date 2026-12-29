@@ -51,7 +51,8 @@ DIAGNOSTIC = write_artifact("search-diagnostic.json", {
 ZERO_DIAGNOSTIC = write_artifact("search-diagnostic-zero.json", {
     "searches": 0, "pages_opened": 0,
     "stuffed_queries_rejected": 0, "provisional_claims": 0})
-# Real SearchUnsearchable 2.4.0 round_log format: mode full
+# Real SearchUnsearchable 2.5.4 round_log format: mode full
+# with target_depth, category tree declared before searching,
 # declared first (arms hooks), then attestation;: type query/page/
 # event, kind is a subfield, every event seq/at/depth and the one
 # generated invocation_id for the whole log, queries carry
@@ -81,11 +82,14 @@ def round_log_entries():
         return entry
 
     add({"type": "event", "kind": "mode", "mode": "full",
-         "message": "full"})
+         "target_depth": 1, "message": "full"})
     add({"type": "event", "kind": "attestation",
-         "skill_version": "2.4.0", "expected_version": "2.4.0",
+         "skill_version": "2.5.4", "expected_version": "2.5.4",
          "audience": "ai_consumer", "enforcement": "hook",
-         "message": "loaded 2.4.0"})
+         "message": "loaded 2.5.4"})
+    for name in ("letterform", "emblem"):
+        add({"type": "event", "kind": "category",
+             "category": name, "message": name})
     add({"type": "event", "kind": "sections_read",
          "sections": ["trigger_modes", "presentation_contract",
                       "phase_0", "phase_1", "phase_2", "phase_3",
@@ -106,7 +110,8 @@ def round_log_entries():
              "source": "hook_recorder", "sig": "sig-fixture"})
     for i in range(9):
         add({"type": "page", "url": f"https://example.invalid/{i}",
-             "status": "opened", "method": "extract_page"})
+             "status": "opened", "method": "extract_page",
+             "category": "letterform" if i % 2 else "emblem"})
     add({"type": "page", "url": "https://example.invalid/x",
          "status": "blocked"})
     for i in range(3):
@@ -155,7 +160,7 @@ JUDGE_VERDICT_FILE = write_artifact("judge-verdict.json", {
     "candidate_sha256": {"A": SVG_A["sha256"],
                          "B": SVG_B["sha256"]}})
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.33.0",
+    "decision": "select-finalist", "validator_version": "0.34.0",
     "generated_by": "present.py",
     "sheet": {"path": "visual-pick-sheet.md",
               "sha256": "PLACEHOLDER"},
@@ -171,7 +176,7 @@ VISUAL_SHEET = write_artifact(
 
 
 PRESENT_RECEIPT = write_artifact("present-receipt.json", {
-    "decision": "select-finalist", "validator_version": "0.33.0",
+    "decision": "select-finalist", "validator_version": "0.34.0",
     "generated_by": "present.py",
     "sheet": {"path": VISUAL_SHEET["path"],
               "sha256": VISUAL_SHEET["sha256"]},
@@ -1092,7 +1097,7 @@ class GateValidatorTest(unittest.TestCase):
         events = full_events()
         find(events, "search_diagnostic")["round_log"] = \
             round_log_artifact(name, entries)
-        return validate(events)
+        return validate(rechain(events))
 
     def test_query_without_execution_evidence_blocks(self):
         entries = round_log_entries()
@@ -1684,7 +1689,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-flag.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.33.0",
+                "validator_version": "0.34.0",
                 "generated_by": "present.py",
                 "sheet": {"path": VISUAL_SHEET["path"],
                           "sha256": VISUAL_SHEET["sha256"]},
@@ -1734,7 +1739,7 @@ class GateValidatorTest(unittest.TestCase):
         find(events, "present_receipt")["artifact"] = \
             write_artifact("present-receipt-stale.json", {
                 "decision": "select-finalist",
-                "validator_version": "0.33.0",
+                "validator_version": "0.34.0",
                 "sheet": {"sha256": VISUAL_SHEET["sha256"]},
                 "candidates": {"A": SHA, "B": SVG_B["sha256"]},
                 "evidence_log_sha256": SHA, "open_flags": []})
@@ -1967,14 +1972,14 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("hook_evidence_source" in p
                             for p in problems), problems)
 
-    def test_stale_236_below_239_floor_blocks(self):
+    def test_stale_236_below_254_floor_blocks(self):
         def mutate(entries):
             for e in entries:
                 if e.get("kind") == "attestation":
                     e["skill_version"] = "2.3.6"
                     e["expected_version"] = "2.3.6"
         problems = self._round_log_variant(mutate, "rl-stale239.jsonl")
-        self.assertTrue(any("stale below" in p and "2.4.0" in p
+        self.assertTrue(any("stale below" in p and "2.5.4" in p
                             for p in problems), problems)
 
     def test_browser_load_supported_ceiling_no_extract_script(self):
@@ -2168,7 +2173,7 @@ class GateValidatorTest(unittest.TestCase):
         entries = self._depth8_entries()
         for e in entries:
             if e["type"] == "query":
-                e["depth"] = 1
+                e["depth"] = 8
         entries[0]["parent_log"] = "does-not-exist.jsonl"
         problems = self._with_round_log(
             "rl-depth8-fake-parent.jsonl", entries)
@@ -2178,34 +2183,203 @@ class GateValidatorTest(unittest.TestCase):
         self.assertTrue(any("computed depth" in p
                             for p in problems), problems)
 
-    def test_real_parent_layers_union_with_branch(self):
-        parent = [dict(e) for e in round_log_entries()
-                  if e["type"] == "query"][:2]
-        for i, e in enumerate(parent):
-            e["depth"] = i + 1
-            e["seq"] = i + 1
+    def test_real_parent_tree_union_with_branch(self):
+        # Branch log: parent declares the tree and evidences
+        # layer 1; branch evidences its layer-2 categories.
+        parent = round_log_entries()
+        for e in parent:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
+        insert_at = next(i for i, e in enumerate(parent)
+                         if e["type"] == "query")
+        subs = []
+        for name, par in (("monogram", "letterform"),
+                          ("seal", "emblem")):
+            subs.append({"type": "event", "kind": "category",
+                         "category": name, "parent": par,
+                         "message": name, "depth": 2,
+                         "invocation_id": "inv-rl-round-1",
+                         "at": parent[insert_at]["at"]})
+        parent[insert_at:insert_at] = subs
+        for index, entry in enumerate(parent, start=1):
+            entry["seq"] = index
         round_log_artifact("parent-real.jsonl", parent)
         entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
         queries = [e for e in entries if e["type"] == "query"]
-        for i, query in enumerate(queries[:4]):
-            query["category"] = f"category {i}"
-            query["depth"] = 3 + i // 2
-        last_at = entries[-1]["at"]
-        for i in range(2):
-            entries.append({
-                "type": "event", "kind": "relation",
-                "message": f"relation {i}",
-                "invocation_id": "inv-rl-round-1",
-                "at": last_at, "depth": 4})
+        for i, query in enumerate(queries):
+            query["category"] = "monogram" if i % 2 else "seal"
+            query["depth"] = 2
+        pages = [e for e in entries if e["type"] == "page"
+                 and e.get("status") == "opened"]
+        for i, page in enumerate(pages):
+            page["category"] = "monogram" if i % 2 else "seal"
+            page["url"] = f"https://branch.invalid/{i}"
         entries[0]["parent_log"] = "parent-real.jsonl"
         for index, entry in enumerate(entries, start=1):
             entry["seq"] = index
         problems = self._with_round_log(
             "rl-branch-real-parent.jsonl", entries)
         self.assertFalse(any("computed depth" in p
-                             or "depth layers" in p
+                             or "depth_open_branches" in p
+                             or "depth_problems" in p
                              or "parent_log_problems" in p
                              for p in problems), problems)
+
+    # --- v0.35 SearchUnsearchable 2.5.4 tree adoption ---
+    def _tree2_entries(self, seal_page=True, seal_query=True,
+                       close_emblem=None):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
+        insert_at = next(i for i, e in enumerate(entries)
+                         if e["type"] == "query")
+        subs = [{"type": "event", "kind": "category",
+                 "category": "monogram", "parent": "letterform",
+                 "message": "monogram", "depth": 2,
+                 "invocation_id": "inv-rl-round-1",
+                 "at": entries[insert_at]["at"]}]
+        if close_emblem:
+            subs.append({"type": "event", "kind": close_emblem,
+                         "category": "emblem",
+                         "message": "emblem closed", "depth": 1,
+                         "invocation_id": "inv-rl-round-1",
+                         "at": entries[insert_at]["at"]})
+        else:
+            subs.append({"type": "event", "kind": "category",
+                         "category": "seal", "parent": "emblem",
+                         "message": "seal", "depth": 2,
+                         "invocation_id": "inv-rl-round-1",
+                         "at": entries[insert_at]["at"]})
+        entries[insert_at:insert_at] = subs
+        queries = [e for e in entries if e["type"] == "query"]
+        for i, query in enumerate(queries[:4]):
+            query["category"] = ("letterform", "emblem",
+                                 "monogram",
+                                 "seal" if seal_query
+                                 and not close_emblem
+                                 else "emblem")[i]
+            query["depth"] = 1 if i < 2 or (
+                i == 3 and close_emblem) else 2
+        pages = [e for e in entries if e["type"] == "page"
+                 and e.get("status") == "opened"]
+        for i, page in enumerate(pages[:4]):
+            page["category"] = ("letterform", "emblem",
+                                "monogram",
+                                "seal" if seal_page
+                                and not close_emblem
+                                else "emblem")[i]
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        return entries
+
+    def test_genuine_tree_depth2_passes(self):
+        problems = self._with_round_log(
+            "rl-tree2.jsonl", self._tree2_entries())
+        self.assertEqual(problems, [])
+
+    def test_open_branch_owed_blocks_target(self):
+        problems = self._with_round_log(
+            "rl-tree2-open.jsonl",
+            self._tree2_entries(seal_page=False))
+        self.assertTrue(any("depth_open_branches" in p
+                            and "seal: no page opened" in p
+                            for p in problems), problems)
+
+    def test_covered_elsewhere_stays_owed(self):
+        entries = self._tree2_entries(seal_page=False,
+                                      seal_query=False)
+        entries.append({
+            "type": "event", "kind": "covered_elsewhere",
+            "category": "seal", "message": "searched last round",
+            "invocation_id": "inv-rl-round-1",
+            "at": entries[-1]["at"], "depth": 2})
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log(
+            "rl-tree2-covered.jsonl", entries)
+        self.assertTrue(any("seal: covered elsewhere" in p
+                            for p in problems), problems)
+
+    def test_saturation_and_out_of_scope_close_branch(self):
+        for kind in ("saturation", "out_of_scope"):
+            problems = self._with_round_log(
+                f"rl-tree2-{kind}.jsonl",
+                self._tree2_entries(close_emblem=kind))
+            self.assertFalse(any("computed depth" in p
+                                 or "depth_open_branches" in p
+                                 or "depth_problems" in p
+                                 for p in problems),
+                             (kind, problems))
+
+    def test_flat_fake_depth_blocks(self):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 4
+            if e["type"] == "query":
+                e["depth"] = 4
+        problems = self._with_round_log("rl-flat4.jsonl", entries)
+        self.assertTrue(any("computed depth" in p
+                            for p in problems), problems)
+
+    def test_stale_240_below_254_floor_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "attestation":
+                    e["skill_version"] = "2.4.0"
+                    e["expected_version"] = "2.4.0"
+        problems = self._round_log_variant(mutate, "rl-stale240.jsonl")
+        self.assertTrue(any("stale below" in p and "2.5.4" in p
+                            for p in problems), problems)
+
+    def test_typed_duplicate_excluded_and_blocks(self):
+        entries = round_log_entries()
+        typed = dict(next(e for e in entries
+                          if e["type"] == "query"))
+        typed.pop("source", None)
+        typed.pop("sig", None)
+        typed["at"] = entries[-1]["at"]
+        entries.append(typed)
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log("rl-typed-dup.jsonl",
+                                        entries)
+        self.assertTrue(any("no_typed_duplicate_queries" in p
+                            and "duplicate typed query" in p
+                            for p in problems), problems)
+        self.assertFalse(any("searches=" in p
+                             for p in problems), problems)
+
+    def test_target_depth_above_four_without_override_blocks(self):
+        def mutate(entries):
+            for e in entries:
+                if e.get("kind") == "mode":
+                    e["target_depth"] = 5
+        problems = self._round_log_variant(
+            mutate, "rl-target5.jsonl")
+        self.assertTrue(any("depth_override" in p
+                            for p in problems), problems)
+
+    def test_target_depth_lowered_without_reason_blocks(self):
+        entries = round_log_entries()
+        for e in entries:
+            if e.get("kind") == "mode":
+                e["target_depth"] = 2
+        entries.append({
+            "type": "event", "kind": "mode", "mode": "full",
+            "target_depth": 1, "message": "full",
+            "invocation_id": "inv-rl-round-1",
+            "at": entries[-1]["at"], "depth": 1})
+        for index, entry in enumerate(entries, start=1):
+            entry["seq"] = index
+        problems = self._with_round_log("rl-target-lowered.jsonl",
+                                        entries)
+        self.assertTrue(any("target depth lowered" in p
+                            for p in problems), problems)
 
     def test_receipt_from_validator_024_blocks_as_stale(self):
         events = full_events()
@@ -2216,7 +2390,7 @@ class GateValidatorTest(unittest.TestCase):
             "present-receipt-024.json", body)
         problems = validate(rechain(events))
         self.assertTrue(any("validator_version" in p
-                            or "validator 0.33.0" in p
+                            or "validator 0.34.0" in p
                             for p in problems), problems)
 
 

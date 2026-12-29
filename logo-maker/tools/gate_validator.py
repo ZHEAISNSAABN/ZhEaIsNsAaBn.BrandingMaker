@@ -1,5 +1,25 @@
 """Gate validator: block kit packaging when a logo run ledger is incomplete.
 
+v0.35: SearchUnsearchable 2.5.4 adoption (Prod bf106085).
+Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+Expected version is 2.5.4 or newer; a 2.4.0 attestation reads
+stale and the log may raise the floor, never lower it. Depth is
+recomputed from the category tree, mirroring upstream
+category_tree: a category event names its parent (no parent =
+layer 1, whatever depth number is typed), every category in a
+layer needs its own executed search and its own opened page
+(one page URL evidences one category), and every category above
+the goal layer must be split, saturated, or out_of_scope.
+covered_elsewhere is named and still owed, never a close.
+depth_open_branches names what is owed; target_depth is declared
+on the mode event, lowering it needs a reason, and asserted or
+target depth above 4 needs a recorded depth_override. A typed
+query beside signed recorder queries is a duplicate: excluded
+from searches, executed, categories, and depth, named in
+duplicate_query_problems, and blocks as
+no_typed_duplicate_queries. Validator version is 0.34.0:
+receipts written by 0.33.0 must be re-made with present.py.
+
 v0.28: validator boundaries. Validator boundaries hold: only a validator-bound pass counts, sketches never become candidates, and every finalist is contrast- and CVD-checked.
 A gate pass binds validator_version plus evidence_sha256 over
 the exact ledger prefix before the gate; validator_run binds
@@ -306,7 +326,7 @@ CHECKER_THRESHOLDS = {"contrast": 3.0, "cvd": 3.0}
 KIT_BLOCKING_MISSING = ["subagents", "ai_hero", "search", "human_approver"]
 REQUIRED_SIZE_PROOFS = [16, 32]
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
-VALIDATOR_VERSION = "0.33.0"
+VALIDATOR_VERSION = "0.34.0"
 INVOCATION_ALIASES = ("invocation_id", "tool_call_id", "toolCallId",
                       "call_id", "invocationId")
 FINALIST_DECISIONS = {"finalist", "finalist-selection",
@@ -1610,7 +1630,10 @@ ROUND_LOG_EVENT_KINDS = {"phase", "gap", "provisional", "blocked",
                          "saturation", "depth_override", "note",
                          "category", "relation", "script",
                          "decision", "presentation", "attestation",
-                         "sections_read", "depth_offer"}
+                         "sections_read", "depth_offer", "mode",
+                         "out_of_scope", "covered_elsewhere",
+                         "human_summary", "human_summary_opt_out",
+                         "vocabulary_orbit"}
 STUFFED_REJECTED_KINDS = {"stuffed_query_rejected",
                           "stuffed_rejected", "intake_rejected"}
 
@@ -1660,11 +1683,33 @@ def _round_log_entries(data, problems):
     return entries
 
 
+def _duplicate_query_ids(entries):
+    """Ids of typed queries beside signed recorder queries.
+
+    Upstream 2.5.4: in hook enforcement the recorder already wrote
+    every host search it saw, so an unsigned typed query is a
+    duplicate copy, excluded from counts and named, never counted
+    toward searches, categories, or depth.
+    """
+    typed = _rl_typed(entries)
+    enforcement = ""
+    for entry, entry_type, kind in typed:
+        if entry_type == "event" and kind == "attestation":
+            enforcement = str(entry.get("enforcement")
+                              or "").strip().lower()
+    queries = [e for e, t, _k in typed if t == "query"]
+    signed = [q for q in queries if _signed(q)]
+    if enforcement != "hook" or not signed:
+        return set()
+    return {id(q) for q in queries if not _signed(q)}
+
+
 def _computed_counts(entries):
     computed = {field: 0 for field in DIAGNOSTIC_COUNTS}
+    duplicates = _duplicate_query_ids(entries)
     for entry in entries:
         entry_type, kind = _round_log_type(entry)
-        if entry_type == "query":
+        if entry_type == "query" and id(entry) not in duplicates:
             computed["searches"] += 1
         elif entry_type == "page":
             if str(entry.get("status") or "opened").strip().lower() \
@@ -1877,28 +1922,6 @@ def _query_executed(entry):
             and _parse_ts(entry.get("executed_at") or "") is not None)
 
 
-def _rl_computed_depth(executed, categories, pages_opened, relations,
-                       layers=None):
-    """Scaled depth (2.3.8): depth N needs N categories, N pages,
-    and N-2 relations (depth 8: 8/8/6), each layer holding an
-    executed query. Counts are distinct evidence (see _rl_depth)."""
-    if not executed and not pages_opened:
-        return 0
-    depth = 1
-    while (categories >= depth + 1 and pages_opened >= depth + 1
-           and relations >= max(0, depth - 1)
-           and (layers is None or depth + 1 in layers)):
-        depth += 1
-    return depth
-
-
-def _executed_layers(typed):
-    return {e["depth"] for e, t, _k in typed if t == "query"
-            and _query_executed(e)
-            and isinstance(e.get("depth"), int)
-            and not isinstance(e.get("depth"), bool)}
-
-
 def _parent_log_refs(typed):
     return sorted({str(e["parent_log"]) for e, _t, _k in typed
                    if str(e.get("parent_log") or "").strip()})
@@ -1916,15 +1939,14 @@ def _resolve_parent_log(ref, log_dir, base_dir):
     return None
 
 
-def _parent_layers(typed, log_dir=".", base_dir="."):
-    """Executed layers inherited from opened parent logs.
+def _parent_entries(typed, log_dir=".", base_dir="."):
+    """Opened parent log entries, or named problems.
 
     A parent_log reference alone inherits nothing: the file must be
-    opened and its executed query layers unioned with the branch's
-    own (upstream depth_evidence). Missing/unreadable parents give
-    branch layers only plus a parent_log_problems issue.
+    opened. Missing/unreadable parents give branch evidence only
+    plus a parent_log_problems issue.
     """
-    layers, issues = set(), []
+    entries, issues = [], []
     for ref in _parent_log_refs(typed):
         path = _resolve_parent_log(ref, log_dir, base_dir)
         if path is None:
@@ -1939,78 +1961,326 @@ def _parent_layers(typed, log_dir=".", base_dir="."):
             issues.append(f"parent log {ref} cannot be opened")
             continue
         sink = []
-        entries = _round_log_entries(data, sink)
-        if sink or not entries:
+        found = _round_log_entries(data, sink)
+        if sink or not found:
             issues.append(f"parent log {ref} has no readable entries")
             continue
-        layers |= _executed_layers(_rl_typed(entries))
-    return layers, issues
+        entries.extend(found)
+    return entries, issues
 
 
-def _depth_problems(typed, asserted, computed, problems, layers):
-    if asserted > computed:
-        problems.append(
-            f"round_log asserted search depth {asserted} above "
-            f"computed depth {computed} (computed depth evidence: "
-            "depth N needs N distinct categories, N distinct opened "
-            "page URLs, N-2 distinct relations, and an executed "
-            "query at every layer; asserted above computed is "
-            "provisional and blocks)")
-    # Branch log: opened parent executed layers count as reached
-    # (union in _rl_depth); an unopened/missing parent adds none.
-    missing_layers = [n for n in range(1, asserted + 1)
-                      if n not in layers]
-    if asserted > 1 and missing_layers:
-        problems.append(
-            "round_log depth layers without an executed query: "
-            + ", ".join(str(n) for n in missing_layers)
-            + " (every layer 1..asserted needs its own query)")
-    if asserted > 4 and not any(
-            k == "depth_override" for _e, t, k in typed
-            if t == "event"):
-        problems.append(
-            f"round_log asserted depth {asserted} above soft cap "
-            "4 without a recorded depth_override event (warning "
-            "plus explicit go-ahead, or provisional)")
+# Category tree depth (SearchUnsearchable 2.5.4, category_tree):
+# parents set the layer, never a typed number.
+CLOSING_KINDS = ("saturation", "out_of_scope", "covered_elsewhere")
 
 
-def _distinct_depth_counts(typed, layers):
-    """Distinct evidence only (upstream depth_evidence): repeated
-    page URLs, relation messages, or categories never inflate
-    depth. Raw pages_opened stays for the diagnostic count check."""
-    executed_queries = [e for e, t, _k in typed
-                        if t == "query" and _query_executed(e)]
-    categories = {str(e.get("category")).strip().lower()
-                  for e in executed_queries
-                  if str(e.get("category") or "").strip()}
-    distinct_pages = len({str(e.get("url")) for e, t, _k in typed
-                          if t == "page" and _page_opened(e)})
-    relations = len({str(e.get("message")) for e, t, k in typed
-                     if t == "event" and k == "relation"})
-    return len(categories), distinct_pages, relations, layers
+def _cat_key(value):
+    return " ".join(str(value or "").split()).casefold()
 
 
-def _asserted_depth(typed, counts):
-    depths = [e["depth"] for e, _t, _k in typed
-              if isinstance(e.get("depth"), int)
+def _cat_name(entry):
+    return str(entry.get("category")
+               or entry.get("message") or "").strip()
+
+
+def _tree_declare(nodes, entry):
+    """Add one category event to the tree; return a problem or ''."""
+    name = _cat_name(entry)
+    parent = _cat_key(entry.get("parent"))
+    known = nodes.get(_cat_key(name))
+    if known:
+        if parent and parent != known["parent"]:
+            return (f"category {name!r} already sits under "
+                    f"{known['parent'] or 'the main topic'!r}; "
+                    "use a distinct name")
+        return ""
+    if parent:
+        if parent not in nodes:
+            nodes[_cat_key(name)] = _tree_node(name, "", 1)
+            return (f"category {name!r} names unknown parent "
+                    f"{entry.get('parent')!r}")
+        nodes[_cat_key(name)] = _tree_node(
+            name, parent, nodes[parent]["layer"] + 1)
+        return ""
+    nodes[_cat_key(name)] = _tree_node(name, "", 1)
+    label = entry.get("depth", 1)
+    if isinstance(label, int) and label > 1:
+        return (f"category {name!r} is labelled layer {label} "
+                "but names no parent, so it is a main category")
+    return ""
+
+
+def _tree_node(name, parent, layer):
+    return {"name": name, "parent": parent, "layer": layer,
+            "searched": False, "opened": False, "saturated": False,
+            "out_of_scope": False, "covered_elsewhere": False}
+
+
+def _node_evidenced(node):
+    return node["searched"] and node["opened"]
+
+
+def _node_status(node):
+    if node["out_of_scope"]:
+        return "out_of_scope"
+    if not _node_evidenced(node) and node["covered_elsewhere"]:
+        return "covered_elsewhere"
+    if not _node_evidenced(node):
+        return ("not_searched" if not node["searched"]
+                else "no_page_opened")
+    return "saturated" if node["saturated"] else "searched"
+
+
+def _tree_declarations(every, executed):
+    nodes, problems = {}, []
+    for entry, _t, kind in every:
+        if kind == "category" and _cat_name(entry):
+            problem = _tree_declare(nodes, entry)
+            if problem:
+                problems.append(problem)
+    for query in executed:
+        if _cat_key(query.get("category")):
+            problem = _tree_declare(nodes, {
+                "category": query["category"],
+                "depth": query.get("depth", 1)})
+            if problem:
+                problems.append(problem)
+    return nodes, problems
+
+
+def _tree_evidence(nodes, every, executed):
+    for query in executed:
+        if _cat_key(query.get("category")):
+            nodes[_cat_key(query["category"])]["searched"] = True
+    used = set()  # one opened page is evidence for one category
+    for entry, entry_type, _k in every:
+        if entry_type != "page" or not _page_opened(entry):
+            continue
+        node = nodes.get(_cat_key(entry.get("category")))
+        url = str(entry.get("url"))
+        if node and url not in used:
+            used.add(url)
+            node["opened"] = True
+
+
+def _tree_closings(nodes, every):
+    problems = []
+    for entry, _t, kind in every:
+        if kind not in CLOSING_KINDS or not entry.get("category"):
+            continue
+        node = nodes.get(_cat_key(entry["category"]))
+        if node is None:
+            problems.append(
+                f"{kind} names unknown category "
+                f"{entry['category']!r}")
+        elif kind == "saturation":
+            node["saturated"] = True
+        else:
+            node[kind] = True
+    return problems
+
+
+def _branch_only(nodes, typed):
+    own = {_cat_key(e.get("category") or e.get("message"))
+           for e, t, k in typed
+           if t == "query" or k == "category"}
+    keep = set()
+    for name in own:
+        while name and name in nodes and name not in keep:
+            keep.add(name)
+            name = nodes[name]["parent"]
+    return {name: node for name, node in nodes.items()
+            if name in keep}
+
+
+def _build_tree(typed, parent_typed):
+    """The category tree with its evidence, and what is wrong.
+
+    Mirrors upstream category_tree.build over parent + branch
+    events; a branch log answers for its own categories and their
+    ancestors only.
+    """
+    every = list(parent_typed) + list(typed)
+    executed = [e for e, t, _k in every
+                if t == "query" and _query_executed(e)]
+    nodes, problems = _tree_declarations(every, executed)
+    _tree_evidence(nodes, every, executed)
+    problems.extend(_tree_closings(nodes, every))
+    if parent_typed:
+        nodes = _branch_only(nodes, typed)
+    return nodes, problems
+
+
+def _open_branches(nodes, goal):
+    """Categories still owed work before the goal layer."""
+    parents = {node["parent"] for node in nodes.values()}
+    owed = []
+    for name, node in sorted(nodes.items(),
+                             key=lambda item: item[1]["layer"]):
+        if node["out_of_scope"] or node["layer"] > goal:
+            continue
+        if not _node_evidenced(node):
+            owed.append(
+                f"{node['name']}: "
+                f"{_node_status(node).replace('_', ' ')}")
+        elif node["layer"] < goal and not node["saturated"] \
+                and name not in parents:
+            owed.append(
+                f"{node['name']}: not split into subcategories")
+    return owed
+
+
+def _reached_depth(nodes):
+    depth = 0
+    while (any(n["layer"] == depth + 1 and _node_evidenced(n)
+               and not n["out_of_scope"] for n in nodes.values())
+           and not _open_branches(nodes, depth + 1)):
+        depth += 1
+    return depth
+
+
+def _deepest_chain(nodes):
+    best = 0
+    for node in nodes.values():
+        step = node
+        while step and _node_evidenced(step):
+            step = nodes.get(step["parent"])
+        if step is None:
+            best = max(best, node["layer"])
+    return best
+
+
+def _target_value(entry):
+    value = entry.get("target_depth")
+    if isinstance(value, int) and not isinstance(value, bool) \
+            and value > 0:
+        return value
+    return 0
+
+
+def _target_depth(typed):
+    """Latest target_depth declared; lowering needs a reason."""
+    target, problems = 0, []
+    for entry, entry_type, kind in typed:
+        value = _target_value(entry) if entry_type == "event" else 0
+        if not value:
+            continue
+        lowered = kind == "mode" and target and value < target
+        if lowered and not str(entry.get("reason") or "").strip():
+            problems.append(
+                f"target depth lowered from {target} to {value} "
+                "without a reason (lowering the declared depth "
+                "needs what the user said)")
+        target = value
+    return target, problems
+
+
+def _asserted_depth(typed, counts, nodes):
+    # Depth on a mode/override/offer event is permission, not a
+    # claim; only queries, pages, and category events assert.
+    depths = [e["depth"] for e, t, k in typed
+              if (t != "event" or k == "category")
+              and isinstance(e.get("depth"), int)
               and not isinstance(e.get("depth"), bool)]
     asserted = max(depths) if depths else 0
     claimed = counts.get("asserted_depth")
     if isinstance(claimed, int) and claimed > asserted:
         asserted = claimed
+    if nodes:
+        asserted = max(asserted, 1)
     return asserted
 
 
-def _rl_depth(typed, executed, pages_opened, counts, problems,
-              parent_layers=frozenset()):
-    layers = _executed_layers(typed) | set(parent_layers)
-    categories, distinct_pages, relations, layers = \
-        _distinct_depth_counts(typed, layers)
-    computed = _rl_computed_depth(
-        executed, categories, distinct_pages, relations, layers)
-    asserted = _asserted_depth(typed, counts)
-    _depth_problems(typed, asserted, computed, problems, layers)
-    return asserted, computed
+def _depth_goal_problems(typed, asserted, computed, target, owed):
+    problems = []
+    if asserted > computed:
+        problems.append(
+            f"round_log asserted search depth {asserted} above "
+            f"computed depth {computed} (category tree: every "
+            "category in a layer needs its own executed search "
+            "and opened page, every category above split, "
+            "saturated, or out_of_scope; depth_open_branches: "
+            + (", ".join(owed) or "none")
+            + "; asserted above computed is provisional and "
+            "blocks)")
+    if target > computed and owed:
+        problems.append(
+            f"round_log target depth {target} not reached: "
+            f"computed depth {computed}, depth_open_branches: "
+            + ", ".join(owed)
+            + " (open branches stay owed; covered_elsewhere is "
+            "named and still owed, never a close)")
+    goal = max(asserted, target)
+    override = any(k == "depth_override"
+                   for _e, t, k in typed if t == "event")
+    if goal > 4 and not override:
+        problems.append(
+            f"round_log depth {goal} above soft cap 4 without "
+            "a recorded depth_override event (target depth is "
+            "declared on the mode event; above 4 needs the "
+            "warning, explicit go-ahead, and a recorded "
+            "override, or provisional)")
+    return problems
+
+
+def _depth_result(computed, target, owed):
+    if not target:
+        return "no target depth declared"
+    if computed >= target:
+        return "reached"
+    return ("incomplete" if owed
+            else "stopped early: nothing left to split")
+
+
+def _empty_tree_depth(typed, counted, nodes, tree_problems):
+    """No categories: full rounds owe a tree, light rounds depth 1."""
+    if nodes:
+        return None
+    searched = any(t == "query" and _query_executed(e)
+                   for e, t, _k in counted)
+    opened = any(t == "page" and _page_opened(e)
+                 for e, t, _k in counted)
+    if not (searched or opened):
+        return None
+    full = any(k == "mode" and _mode_value(e) == "full"
+               for e, t, k in typed if t == "event")
+    if full:
+        tree_problems.append("full round logged no categories")
+        return None
+    return 1
+
+
+def _rl_depth(typed, counted, counts, problems, parent_typed=()):
+    """Category-tree depth recomputed (2.5.4). Returns info dict."""
+    nodes, tree_problems = _build_tree(counted, parent_typed)
+    computed = _reached_depth(nodes)
+    empty = _empty_tree_depth(typed, counted, nodes, tree_problems)
+    if empty is not None:
+        computed = empty
+    asserted = _asserted_depth(typed, counts, nodes)
+    target, target_problems = _target_depth(typed)
+    tree_problems.extend(target_problems)
+    owed = _open_branches(nodes, target or asserted)
+    if tree_problems:
+        problems.append(
+            "round_log depth_problems floor: "
+            + "; ".join(tree_problems)
+            + " (Search depth is a tree: category parents set "
+            "the layer, open branches stay owed, and typed "
+            "duplicates never count beside signed recorder "
+            "queries)")
+    problems.extend(_depth_goal_problems(
+        typed, asserted, computed, target, owed))
+    return {"asserted": asserted, "computed": computed,
+            "target": target, "owed": owed,
+            "depth_problems": tree_problems,
+            "result": _depth_result(computed, target, owed),
+            "deepest": _deepest_chain(nodes),
+            "tree": [{"category": n["name"], "layer": n["layer"],
+                      "status": _node_status(n),
+                      "parent": nodes[n["parent"]]["name"]
+                      if n["parent"] in nodes else ""}
+                     for n in nodes.values()]}
 
 
 def _orbit_scripts_required(blob):
@@ -2118,7 +2388,7 @@ CORE_SECTIONS = ("trigger_modes", "presentation_contract", "phase_0",
                  "phase_1", "phase_2", "phase_3", "phase_4",
                  "phase_5", "provisional_ledger",
                  "merged_intake_extraction")
-EXPECTED_SEARCH_VERSION = "2.4.0"
+EXPECTED_SEARCH_VERSION = "2.5.4"
 AUDIENCES = ("human", "ai_consumer")
 CONCLUSION_STATUSES = ("verified", "supported", "provisional")
 
@@ -2334,14 +2604,16 @@ def _evidence_provisional(typed, batch, missing, executed, logged,
                           asserted, computed, attest_bad,
                           intake_issues, sections_unread,
                           invocation_issues=(), page_issues=(),
-                          enforcement=""):
-    return bool(batch or missing or executed < logged
-                or asserted > computed or attest_bad
-                or intake_issues or sections_unread
-                or invocation_issues or page_issues
-                or enforcement == "none"
-                or any(k == "provisional" for _e, t, k in typed
-                       if t == "event"))
+                          enforcement="", depth_issues=(),
+                          duplicate_issues=()):
+    flags = (batch, missing, executed < logged,
+             asserted > computed, attest_bad, intake_issues,
+             sections_unread, invocation_issues, page_issues,
+             depth_issues, duplicate_issues,
+             enforcement == "none",
+             any(k == "provisional" for _e, t, k in typed
+                 if t == "event"))
+    return bool(any(flags))
 
 
 def _needs_signature(entry, entry_type):
@@ -2468,48 +2740,89 @@ def _rl_parent_log(typed, problems, file_issues=()):
     return issues
 
 
+def _rl_duplicates(typed, enforcement, problems):
+    """Typed duplicates beside signed queries (2.5.4 floor)."""
+    queries = [e for e, t, _k in typed if t == "query"]
+    signed = [q for q in queries if _signed(q)]
+    if enforcement != "hook" or not signed:
+        return list(typed), [], len(signed), 0
+    duplicates = [q for q in queries if not _signed(q)]
+    issues = [
+        f"duplicate typed query {i}: signed recorder evidence "
+        "is present, typed copy excluded from counts"
+        for i, q in enumerate(queries, start=1)
+        if not _signed(q)]
+    if issues:
+        problems.append(
+            "round_log no_typed_duplicate_queries floor: "
+            + "; ".join(issues)
+            + " (duplicate_query_problems: typed duplicates "
+            "never count beside signed recorder queries)")
+    drop = {id(q) for q in duplicates}
+    counted = [item for item in typed if id(item[0]) not in drop]
+    return counted, issues, len(signed), len(duplicates)
+
+
+def _depth_claimed(depth, duplicate_issues, duplicate_count,
+                   signed_queries):
+    return {
+        "target_depth": depth["target"],
+        "depth_result": depth["result"],
+        "depth_open_branches": depth["owed"],
+        "depth_problems": depth["depth_problems"],
+        "deepest_branch": depth["deepest"],
+        "category_tree": depth["tree"],
+        "duplicate_query_problems": duplicate_issues,
+        "duplicate_typed_queries": duplicate_count,
+        "signed_queries": signed_queries,
+    }
+
+
 def _check_round_log_236(entries, counts, pages_opened, problems,
                          log_dir=".", base_dir="."):
-    """SearchUnsearchable 2.4.0 floors recomputed from round_log."""
+    """SearchUnsearchable 2.5.4 floors recomputed from round_log."""
     typed = _rl_typed(entries)
-    parent_layers, parent_file_issues = _parent_layers(
+    parent_entries, parent_file_issues = _parent_entries(
         typed, log_dir, base_dir)
+    parent_typed = _rl_typed(parent_entries)  # branch tree join
     _rl_integrity(typed, problems)
-    logged, executed = _rl_execution(typed, problems)
-    batch = _rl_batch(typed, problems)
-    invocation_id, invocation_ids, invocation_issues = \
-        _rl_invocation(typed, problems)
-    host_fetch_pages, page_ceiling, page_issues = \
-        _rl_page_methods(typed, problems)
-    asserted, computed = _rl_depth(
-        typed, executed, pages_opened, counts, problems,
-        parent_layers)
-    missing = _rl_scripts(typed, problems)
     loaded, expected, stale, attest_bad, enforcement = \
         _rl_attestation(typed, problems)
+    counted, duplicate_issues, signed_queries, duplicate_count = \
+        _rl_duplicates(typed, enforcement, problems)
+    logged = sum(1 for _e, t, _k in typed if t == "query")
+    _counted_logged, executed = _rl_execution(counted, problems)
+    batch = _rl_batch(counted, problems)
+    invocation_id, invocation_ids, invocation_issues = \
+        _rl_invocation(typed, problems)
+    host_fetch_pages, page_ceiling, page_issues = _rl_page_methods(
+        typed, problems)
+    depth = _rl_depth(typed, counted, counts, problems, parent_typed)
+    asserted, computed = depth["asserted"], depth["computed"]
+    missing = _rl_scripts(counted, problems)
     mode, mode_history, mode_issues = _rl_mode(typed, problems)
     hook_issues = _rl_hook_evidence(typed, enforcement, problems)
-    parent_issues = _rl_parent_log(
-        typed, problems, parent_file_issues)
-    with_intake, intake_issues = _rl_intake(typed, problems)
+    parent_issues = _rl_parent_log(typed, problems, parent_file_issues)
+    with_intake, intake_issues = _rl_intake(counted, problems)
     sections_read, sections_unread = _rl_sections(typed, problems)
+    depth_issues = depth["depth_problems"] + (
+        depth["owed"] if depth["target"] > computed else [])
     evidence_provisional = _evidence_provisional(
-        typed, batch, missing, executed, logged, asserted,
-        computed, attest_bad, intake_issues, sections_unread,
-        invocation_issues, page_issues, enforcement)
+        typed, batch, missing, executed, _counted_logged,
+        asserted, computed, attest_bad, intake_issues,
+        sections_unread, invocation_issues, page_issues,
+        enforcement, depth_issues, duplicate_issues)
     audience, summary_present, conclusions, opt_out, \
         audience_issues = _rl_audience(
             typed, evidence_provisional, problems, page_ceiling)
-    presentation_issues = _rl_presentation(
-        typed, problems, audience)
+    presentation_issues = _rl_presentation(typed, problems, audience)
     provisional = bool(evidence_provisional or audience_issues
                        or presentation_issues or hook_issues
-                       or parent_issues or mode_issues)
+                       or parent_issues or mode_issues
+                       or duplicate_issues)
     _rl_claimed(counts, {
-        "logged_queries": logged,
-        "executed_queries": executed,
-        "asserted_depth": asserted,
-        "computed_depth": computed,
+        "logged_queries": logged, "executed_queries": executed,
+        "asserted_depth": asserted, "computed_depth": computed,
         "batch_written": batch,
         "missing_scripts": missing,
         "diagnostic_status": "provisional" if provisional
@@ -2519,15 +2832,13 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
         "skill_version_stale": stale,
         "queries_with_intake_gate": with_intake,
         "intake_problems": intake_issues,
-        "sections_read": sections_read,
-        "sections_unread": sections_unread,
+        "sections_read": sections_read, "sections_unread": sections_unread,
         "audience": audience,
         "human_summary_present": summary_present,
         "conclusions_status": conclusions,
         "audience_problems": audience_issues,
         "human_summary_opt_out": opt_out,
-        "invocation_id": invocation_id,
-        "invocation_ids": invocation_ids,
+        "invocation_id": invocation_id, "invocation_ids": invocation_ids,
         "invocation_problems": invocation_issues,
         "enforcement": enforcement,
         "host_fetch_pages": host_fetch_pages,
@@ -2536,10 +2847,11 @@ def _check_round_log_236(entries, counts, pages_opened, problems,
         "uniform_spacing_dodge": any(
             "uniform_spacing_dodge" in p for p in problems),
         "hook_evidence_problems": hook_issues,
-        "mode": mode,
-        "mode_history": mode_history,
+        "mode": mode, "mode_history": mode_history,
         "mode_problems": mode_issues,
         "parent_log_problems": parent_issues,
+        **_depth_claimed(depth, duplicate_issues,
+                         duplicate_count, signed_queries),
     }, problems)
 
 
@@ -3073,26 +3385,30 @@ def _computed_diagnostic(events, base_dir):
         return None, None
     typed = _rl_typed(entries)
     sink = []
-    logged, executed = _rl_execution(typed, sink)
-    batch = _rl_batch(typed, sink)
-    _inv, _ids, invocation_issues = _rl_invocation(typed, sink)
-    _hf, page_ceiling, page_issues = _rl_page_methods(typed, sink)
-    counts = _computed_counts(entries)
-    log_dir = _round_log_dir(round_log, base_dir)
-    parent_layers, parent_file_issues = _parent_layers(
-        typed, log_dir, base_dir)
-    asserted, computed = _rl_depth(
-        typed, executed, counts["pages_opened"], {}, sink,
-        parent_layers)
-    missing = _rl_scripts(typed, sink)
     _loaded, _expected, _stale, attest_bad, enforcement = \
         _rl_attestation(typed, sink)
-    _with, intake_issues = _rl_intake(typed, sink)
+    counted, duplicate_issues, _signed_n, _dup_n = \
+        _rl_duplicates(typed, enforcement, sink)
+    logged, executed = _rl_execution(counted, sink)
+    batch = _rl_batch(counted, sink)
+    _inv, _ids, invocation_issues = _rl_invocation(typed, sink)
+    _hf, page_ceiling, page_issues = _rl_page_methods(typed, sink)
+    log_dir = _round_log_dir(round_log, base_dir)
+    parent_entries, parent_file_issues = _parent_entries(
+        typed, log_dir, base_dir)
+    depth = _rl_depth(typed, counted, {}, sink,
+                      _rl_typed(parent_entries))
+    asserted, computed = depth["asserted"], depth["computed"]
+    missing = _rl_scripts(counted, sink)
+    _with, intake_issues = _rl_intake(counted, sink)
     _read, sections_unread = _rl_sections(typed, sink)
+    depth_issues = depth["depth_problems"] + (
+        depth["owed"] if depth["target"] > computed else [])
     evidence_provisional = _evidence_provisional(
         typed, batch, missing, executed, logged, asserted,
         computed, attest_bad, intake_issues, sections_unread,
-        invocation_issues, page_issues, enforcement)
+        invocation_issues, page_issues, enforcement,
+        depth_issues, duplicate_issues)
     _aud, _present, _status, _opt, audience_issues = \
         _rl_audience(typed, evidence_provisional, sink,
                      page_ceiling)

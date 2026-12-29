@@ -1358,3 +1358,42 @@ Every run keeps its own record: a sketch brief needs the user's own yes, a resta
   script that opens another room's file, is not seen. Image dates
   can be forged. Hosts that send no agent_id are not sealed.
 - Validator version stays 0.33.0.
+
+
+## v0.35 amendment - SearchUnsearchable 2.5.4 adoption (2026-12-29)
+
+Search depth is a tree: category parents set the layer, open branches stay owed, and typed duplicates never count beside signed recorder queries.
+
+- Expected SearchUnsearchable version 2.5.4 (Prod bf106085);
+  the root fetch pin moves with it. A 2.4.0 attestation reads
+  stale; the log may raise the floor, never lower it.
+- Depth is the category tree, mirroring upstream
+  category_tree: category events name parents, parents set the
+  layer, a typed depth number never does. Every category in a
+  layer needs its own executed search and its own opened page
+  (one page URL evidences one category); every category above
+  the goal layer is split, saturated, or out_of_scope.
+  covered_elsewhere is named in depth_open_branches and still
+  owed. The old scaled distinct-count depth rule is replaced:
+  a flat log claiming depth by numbers blocks.
+- Target depth is declared on the mode event
+  (event mode full --target-depth N); lowering it needs a
+  recorded reason; asserted or target depth above 4 needs a
+  recorded depth_override after the warning and explicit
+  go-ahead. Claimed target_depth, depth_result,
+  depth_open_branches, depth_problems, deepest_branch, and
+  category_tree are recomputed.
+- Typed duplicates: beside signed recorder queries, a typed
+  query is excluded from searches, executed, categories, and
+  depth, named in duplicate_query_problems, and blocks as
+  no_typed_duplicate_queries. Claimed duplicate fields are
+  recomputed.
+- Branch logs: the opened parent log's tree joins the branch;
+  the branch answers for its own categories and their
+  ancestors. A parent_log reference alone inherits nothing.
+- Limits: signature presence only here; HMAC verification is
+  upstream round_log.py check on the recorder machine. The
+  tree proves completeness of the declared categories, not
+  that a subcategory truly belongs to its parent.
+- Validator version is 0.34.0: receipts written by 0.33.0
+  must be re-made with present.py.

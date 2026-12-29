@@ -16,31 +16,31 @@ fingerprints:
   rule_id: AST4
   file: hooks/enforcement_hook.py
   reason: 'AST4 accepted: hook runs only the bundled gate_validator.py with an explicit argument list and shell=False to block picker/delivery until validation passes'
-- hash: sha256:bf1b76ab2358f9d2dbd36d3401371cdd858ed083adf93dfb9daff0656280d79b
+- hash: sha256:f20f2fad3d7fcfa1fb6d506dde37beff5c1246d4b5c81b5a59af550df5fb8b8f
   rule_id: AST3
   file: tools/gate_validator.py
   reason: 'AST3 accepted: loads only the bundled tools/approval.py by a path fixed next to this file; no name or path comes from input'
-- hash: sha256:2515b0a94896a72a75169117499a2078d59bf83ead618c22cf60692bae9cac77
+- hash: sha256:be6c39c656edab2ca22c75df0a160a2c17538523bbc0705e1f72749e2a7da7c1
   rule_id: AST3
   file: tools/gate_validator.py
   reason: 'AST3 accepted: loads only the bundled tools/approval.py by a path fixed next to this file; no name or path comes from input'
-- hash: sha256:5f44508e18389e600a6ee017dcc4d8b8e56497e36b97fe748859dac83d4998d9
+- hash: sha256:89b84d2e4f04c2f50478ec088f46938a958d62e95ed3d08937cd567e07c5da99
   rule_id: AST4
   file: tools/present.py
   reason: 'AST4 accepted: present.py runs only the bundled gate_validator.py with an explicit argument list and shell=False before rendering the sheet'
-- hash: sha256:160173056e08186fa195c3307d9466b9811e81a39f3c5bddc6d5291d0833cc57
+- hash: sha256:29b4b01b875d3f84a13c04755b942ddaad4905c157d255e03fe89b842363c062
   rule_id: AST3
   file: tools/run.py
   reason: 'AST3 accepted: loads only the bundled tools/approval.py and tools/judge_export.py by a path fixed next to this file; no name or path comes from input'
-- hash: sha256:d4cc8df79e6c2704b40e2cbb5083b539dee79d5ec20be31b18bae1f8f0879946
+- hash: sha256:7d4487a49f51f5891ec1da777a173276326af0765991954ca1c58d13fac85186
   rule_id: AST3
   file: tools/run.py
   reason: 'AST3 accepted: loads only the bundled tools/approval.py and tools/judge_export.py by a path fixed next to this file; no name or path comes from input'
-- hash: sha256:c37151f62cb12383828ede5bd303678dff631433b116eb517994cb3abd59b888
+- hash: sha256:d93588361e6802251515ae07cf93efe03f3cd02d1a211850eab4dd01af0a151e
   rule_id: AST4
   file: tools/run.py
   reason: 'AST4 accepted: run.py runs only the two bundled validators (gate_validator.py, run_validator.py) with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
-- hash: sha256:b3f446e9f67a379f8f806664bf732a8ce864f739dbb5b3025909a0ea0753938d
+- hash: sha256:c325fe266d40e6cd29c609fd9d8f8626e63a7403026763dbb5a4c9537f6cafbb
   rule_id: AST7
   file: tools/run.py
   reason: 'AST7 accepted: run.py runs only the bundled gate_validator.py with an explicit argument list and shell=False; state files and stage cards are local run artifacts'
@@ -64,11 +64,11 @@ fingerprints:
   rule_id: LP1
   file: hooks/enforcement_hook.py
   reason: 'LP1 accepted: shell capability is the enforcement hook running the bundled validator; no other command is executed'
-- hash: sha256:9a20ac6b4339e5fdaf05b9de1bccf33679c0d36ac8bf86905446c32803ed735d
+- hash: sha256:e9a276abde8d415c993b673f5ececfd2f1e3b52130809c8615eb89393bb7139c
   rule_id: LP4
   file: SKILL.md
   reason: 'LP4 accepted: network for SearchUnsearchable and field audit, file_read for SPEC/packs/artifacts, file_write for run ledger and artifacts only'
-- hash: sha256:9334fc426ddf6b7880ac45a289148b4c1a406ad366c0d69a139470ecf1da4c5b
+- hash: sha256:def1bdbe851dd5eaf8f8be73e68a92d7bcb2bccec2e61b449b0359084aae7954
   rule_id: EA2
   file: SPEC.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
@@ -76,7 +76,7 @@ fingerprints:
   rule_id: EA2
   file: guards/README.md
   reason: 'EA2 accepted: spec requires single human Approver selection and sign-off gates; no autonomous destructive execution'
-- hash: sha256:735412df748198ed1ebfdc8ec7e8d21b3076970d72c1007241b88823e63ba374
+- hash: sha256:44386d7eed398c5805269c94de4fafe758205bfbd320e12e2f77646c3e38b8d8
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: declared scope is network search, reading skill and run artifacts, writing run ledger and artifacts; no shell or credential access'
