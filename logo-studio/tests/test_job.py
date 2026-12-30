@@ -158,7 +158,7 @@ class Job(support.InFolder):
         self.write(f"{folder}/six.py", SIX)
         self.passes("look", name, "six")
         for x in range(looks):
-            self.mark(name, x * 12, "moved the opening a little more" if x else "",
+            self.mark(name, x * 80, "moved the opening a little more" if x else "",
                       "#111111" if x < looks - 1 else "#0f4c4a", name, x < min(looks - 1, looking.BLACK_LOOKS))
         self.write(f"{folder}/notes.md", NOTES)
 

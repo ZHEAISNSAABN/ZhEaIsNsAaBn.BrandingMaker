@@ -18,7 +18,7 @@ A single image may win if it is clearly stronger. Say why in the notes.
 ## In your room, in this order
 
 1. **Read `two-in-one.md`.** It shows eight ways to make two things meet.
-2. **Fever.** About 40 rough drawings in `ideas.py`, black, fast, ugly allowed, very different from each other. The first ten are the ones everybody has. `look A ideas`, open the sheet.
+2. **Fever.** About 40 rough drawings in `ideas.py`, black, fast, ugly allowed, very different from each other. Open the sheet: does each picture show what its name says? Blobs, near-repeats and things from the never-draw list are not counted. The first ten are the ones everybody has. `look A ideas`, open the sheet.
 
    ```python
    from logostudio import *
@@ -26,9 +26,9 @@ A single image may win if it is clearly stronger. Say why in the notes.
    ```
 3. **Rest, then choose.** Put the best six in `six.py` as `SIX = {...}`, a little cleaner. `look A six`. Compare two at a time, large and tiny. Keep two.
 4. **Clean up the two** in `six.py`, look again, and choose one. Write in the notes why the other lost.
-5. **Redraw that one** in `mark.py` (lesson 5), again and again, one change at a time. The sheet shows the new version beside the last one: keep the better, not the newer. Six different versions are the least; the first four are black only.
+5. **Redraw that one** in `mark.py` (lesson 5), again and again, one change at a time. The sheet shows the new version beside the last one: keep the better, not the newer. Five really different shapes are the least. **The first four are the shape alone**, `LOGO = {"symbol": ...}`, in black. Moving, scaling or colouring is not a new shape.
 6. **Turn it.** Look at it mirrored and upside down. A rude, sad or silly second picture ends the idea.
-7. **Now colour** (`colour.md`), with a reason, then the name in a plain bold face, the small version, and a version for dark ground.
+7. **Now colour** (`colour.md`), with a reason, then the name in a plain bold face, the small version, and a version for dark ground. `beside` and `above` place the name for you. What is joined in the idea stays joined in the small version.
 8. **Would the owner wear it on a cap?** Clever is not enough; it must also be good to look at.
 9. **Neat but no feeling? Go back to 2.** Drawing it better does not save a weak idea.
 

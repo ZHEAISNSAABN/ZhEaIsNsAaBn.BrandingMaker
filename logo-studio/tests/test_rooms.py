@@ -54,7 +54,7 @@ class Rooms(test_job.Job):
     def test_quantity_first_and_only_in_black(self) -> None:
         self.write("rooms/A/ideas.py", test_job.IDEAS.replace("range(1, 41)", "range(1, 21)"))
         self.passes("look", "A", "ideas")
-        self.assertIn("A: 20 different ideas; at least 30", self.passes("status"))
+        self.assertIn("A: 19 different ideas; at least 30", self.passes("status"))
         self.write("rooms/A/ideas.py", test_job.IDEAS.replace("cells(n))", "cells(n), '#c02020')"))
         self.assertIn("FIX   colour comes last", self.passes("look", "A", "ideas"))
         self.write("rooms/A/six.py", test_job.SIX.replace("range(1, 7)", "range(1, 4)"))
@@ -215,7 +215,7 @@ class Pick(test_job.Job):
 
     def test_two_rooms_with_one_drawing_are_not_two_logos(self) -> None:
         self.to_pick()
-        self.mark("B", 12, "used the shape of A", "#0f4c4a", "A")
+        self.mark("B", 80, "used the shape of A", "#0f4c4a", "A")
         self.blocked("A and B look the same", "ask")
 
     def test_refusing_all_goes_deeper_once_and_nothing_comes_back(self) -> None:

@@ -66,6 +66,7 @@ class Mark:
     logo: dict[str, Art]
     unit: float
     meant: dict[str, str]
+    finished: bool = True  # False: the shape alone, before the name and the small version
 
 
 def _unit(found: Any, primary: Art, script: str) -> float:
@@ -101,12 +102,17 @@ def _roles(logo: dict[str, Art], script: str, second: bool) -> None:
 
 
 def mark(script: pathlib.Path, root: pathlib.Path, second: bool = False) -> Mark:
-    """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}"""
+    """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}
+
+    The first versions hold only `symbol`: the shape alone.
+    """
     found = _run(script, root)
     logo = _artworks(found.get("LOGO"), "LOGO", script.name)
-    _roles(logo, script.name, second)
+    finished = set(logo) != {"symbol"}
+    if finished:
+        _roles(logo, script.name, second)
     idea = str(found.get("IDEA") or "").strip()
     if len(idea.split()) < 4:
         raise ScriptError(f'{script.name}: set IDEA = "..." to one sentence that says the idea')
-    return Mark(idea, logo, _unit(found.get("UNIT"), logo["primary"], script.name),
-                _meant(found.get("MEANT"), script.name))
+    unit = _unit(found.get("UNIT"), logo["primary"], script.name) if finished else 0.0
+    return Mark(idea, logo, unit, _meant(found.get("MEANT"), script.name), finished)

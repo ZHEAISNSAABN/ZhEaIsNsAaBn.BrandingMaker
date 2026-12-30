@@ -1,7 +1,7 @@
 # Room {letter}
 
 Your start: **{start}**
-{taken}
+{taken}{things}
 Work only in `logo/rooms/{letter}/`. Do not open another room, `words.md`, other sheets or the web.
 
 Read `{lessons}/4-rooms.md` and work in its order. It sends you to `two-in-one.md`, `5-draw.md` and `colour.md` in the same folder.{arabic}

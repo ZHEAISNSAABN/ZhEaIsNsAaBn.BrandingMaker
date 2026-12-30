@@ -88,6 +88,11 @@ def _regions(mask: np.ndarray, smallest: int, steps: tuple[tuple[int, int], ...]
     return found
 
 
+def pieces(svg: str) -> int:
+    """Separate parts of a drawing, seen large."""
+    return _structure(silhouette(svg, 192), 40)[0]
+
+
 def _structure(ink: np.ndarray, smallest: int) -> tuple[int, int]:
     """Separate pieces, and holes inside them."""
     solid = np.pad(ink > 0.5, 1)
@@ -348,6 +353,32 @@ def smallest_height(art: Art) -> int:
                 and thin_share(svg, longest) < 0.35:
             return pixels
     return 128
+
+
+PLAIN = 0.94  # share of its own outer line a shape fills; a square is 1
+
+
+def is_plain(svg: str) -> bool:
+    """A blob, bar or leaf: one filled outline with nothing in it to find."""
+    rows, columns = np.nonzero(silhouette(svg, 128) > 0.5)
+    outer = _outer_line(sorted(zip(columns.tolist(), rows.tolist())))
+    steps = list(zip(outer, outer[1:] + outer[:1]))
+    area = abs(sum(a[0] * b[1] - b[0] * a[1] for a, b in steps)) / 2
+    whole = area + sum(math.dist(a, b) for a, b in steps) / 2 + 1  # points are middles of pixels
+    return len(rows) / whole > PLAIN
+
+
+def _outer_line(points: list[tuple[int, int]]) -> list[tuple[int, int]]:
+    """Convex hull."""
+    def side(row: list[tuple[int, int]]) -> list[tuple[int, int]]:
+        kept: list[tuple[int, int]] = []
+        for point in row:
+            while len(kept) > 1 and (kept[-1][0] - kept[-2][0]) * (point[1] - kept[-2][1]) <= \
+                    (kept[-1][1] - kept[-2][1]) * (point[0] - kept[-2][0]):
+                kept.pop()
+            kept.append(point)
+        return kept[:-1]
+    return side(points) + side(points[::-1])
 
 
 # --- comparing marks ---------------------------------------------------
