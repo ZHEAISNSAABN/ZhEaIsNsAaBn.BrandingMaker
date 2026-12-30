@@ -52,3 +52,7 @@ fingerprints:
   rule_id: SC4
   file: requirements.txt
   reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-29. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Remove when Pillow 13.1.0 with the fix is out'
+- hash: sha256:975b5d51e4acd763f7dfed2d680d0cdb0680750f28fe864f9a80ff9d13a13879
+  rule_id: SC4
+  file: requirements.txt
+  reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-30. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Same finding as the entry above, fingerprinted from an OSV-reachable scan (CI); the entry above covers OSV-unreachable scans. Remove both when Pillow 13.1.0 with the fix is out'
