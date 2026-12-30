@@ -18,7 +18,7 @@ class ReleaseTest(unittest.TestCase):
         plugin = str(json.loads(read(".claude-plugin/plugin.json"))["version"])
         skill = re.search(r"^version: (.+)$", read("SKILL.md"), re.MULTILINE)
         self.assertEqual(skill[1] if skill else "", plugin)
-        self.assertGreater(tuple(map(int, plugin.split("."))), (0, 1, 17))  # the release before
+        self.assertGreater(tuple(map(int, plugin.split("."))), (0, 1, 20))  # the release before
         self.assertIn(f"## {plugin}", read(".slopthreshold/breaking-changes.md"))
 
     def test_the_accepted_reason_names_every_script_that_is_run(self) -> None:
@@ -29,6 +29,16 @@ class ReleaseTest(unittest.TestCase):
         reason = next(line for line in read(".skillspector/logo-studio-baseline.yaml").splitlines()
                       if "runs only the drawing script" in line)
         self.assertEqual([name for name in sorted(run) if f"logo/{name}" not in reason], [])
+
+    def test_naming_stop_names_the_install_path(self) -> None:
+        naming = read("brand-naming/SKILL.md")
+        for text in ("/plugin install search-unsearchable@zheaisnsaabn",
+                     "/plugin update search-unsearchable@zheaisnsaabn",
+                     "skills/search-unsearchable",
+                     "cannot install skills or run Python"):
+            self.assertIn(text, naming)
+        self.assertIn("A missing dependency names its install path", naming)
+        self.assertIn("A missing dependency names its install path", read("SKILL.md"))
 
 
 class PullRequestTextTest(unittest.TestCase):

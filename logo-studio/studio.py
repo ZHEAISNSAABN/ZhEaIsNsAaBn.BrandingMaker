@@ -115,6 +115,8 @@ def status(options: argparse.Namespace, record: Record) -> int:
             todo = [line for letter in looking.ROOM_LETTERS for line in rooms.room_problems(record, letter)]
     for problem in todo:
         print(f"TODO  {problem}")
+    if options.room and not todo:
+        print(f"DONE  room {options.room} is finished")
     return 0
 
 

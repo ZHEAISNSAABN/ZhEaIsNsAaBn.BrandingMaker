@@ -10,4 +10,4 @@ Only after the black shape is good.
 - **A colour changes with its neighbour.** Judge it on white, on dark and on its own ground, never alone.
 - **Warm comes forward, cool steps back.** Put the warm one where the eye should go.
 - **Meanings belong to a place and a time.** Black is mourning, luxury or authority, depending on who looks. Ask what a colour says in this market; do not take it from a list.
-- **It must live without colour.** If the idea dies in one ink, go back to black.
+- **It must live without colour.** If the idea dies in one ink, go back to black. A coloured piece inside a hole closes that hole in one ink; leave a clear ring around it.

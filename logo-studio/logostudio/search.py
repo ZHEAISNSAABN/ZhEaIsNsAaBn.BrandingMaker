@@ -71,19 +71,33 @@ def _read(folder: pathlib.Path) -> Skill | None:
     return Skill(folder, tuple(map(int, version[1].split(".")))) if version else None
 
 
+INSTALL = (
+    "Claude Code: /plugin marketplace add ZHEAISNSAABN/ZhEaIsNsAaBn.Skills, then "
+    "/plugin install search-unsearchable@zheaisnsaabn. Any host with a skills folder: "
+    "download the release zip from github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable"
+    "/releases (or clone that repo) and put its skills/search-unsearchable folder in the "
+    "host's skills folder, or upload it where the host takes skill uploads. Installed "
+    f"somewhere unusual: set {PLACE_ENV} to its skill folder. If this host cannot install "
+    "skills or run Python, Logo Studio cannot run here: keep the brief and move to a host "
+    "that can; do not research another way")
+
+
 def find() -> Skill:
-    """The newest installed copy, or a refusal: there is no job without it."""
+    """The newest installed copy, or a refusal naming the install path."""
     found = [skill for skill in map(_read, _places()) if skill]
     needed = ".".join(map(str, LEAST_VERSION))
     if not found:
         raise ScriptError(
             f"Logo Studio needs the SearchUnsearchable plugin, {needed} or newer, and it is not "
-            "installed. Ask the user to install it, then start again. If it is installed "
-            f"somewhere unusual, set {PLACE_ENV} to its skill folder")
+            f"installed. Ask the user to install it, then start again. {INSTALL}")
     best = max(found, key=lambda skill: skill.version)
     if best.version < LEAST_VERSION:
-        raise ScriptError(f"SearchUnsearchable {best.label} is too old; Logo Studio needs {needed} "
-                          "or newer. Ask the user to update it")
+        raise ScriptError(
+            f"SearchUnsearchable {best.label} is too old; Logo Studio needs {needed} or newer. "
+            "Ask the user to update it, then start again. Claude Code: "
+            "/plugin marketplace update zheaisnsaabn, then "
+            "/plugin update search-unsearchable@zheaisnsaabn. A manual copy: replace its "
+            f"skills/search-unsearchable folder with the {needed} release. {INSTALL}")
     return best
 
 

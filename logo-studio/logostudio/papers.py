@@ -12,6 +12,7 @@ LINK = re.compile(r"https?://[^\s)>\]]+")
 SOCIAL = ("facebook.com", "instagram.com", "linkedin.com", "tiktok.com", "x.com", "youtube.com")
 SEEN = re.compile(r"\[(text|picture:\s*([^\]]+))\]\s*$", re.IGNORECASE)
 SCENES = ("shop", "developer", "channel", "general")
+LEAST_PICTURES = 3
 PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"RIFF", b"GIF8")
 
 
@@ -130,6 +131,28 @@ def _picture(path: pathlib.Path) -> bool:
         return False
     with path.open("rb") as file:
         return file.read(12).startswith(PICTURES)
+
+
+def never_draw(work: pathlib.Path) -> list[str]:
+    """`Never draw: hexagons, twin arcs` -> ["hexagon", "twin arc"]"""
+    found = re.search(r"^Never draw:[ \t]*(\S.*)$", read(work / "research.md"), re.MULTILINE)
+    things = (found[1] if found else "").casefold().split(",")
+    return [" ".join(word.rstrip("s.") for word in thing.split()) for thing in things if thing.strip()]
+
+
+def no_pictures(text: str) -> str:
+    """The written reason why no logo of a competitor could be opened."""
+    found = re.search(r"^Pictures:[ \t]*(\S.*)$", sections(text).get("Limits", ""), re.MULTILINE)
+    return found[1].strip() if found else ""
+
+
+def picture_problems(found: list[Rival], text: str) -> list[str]:
+    seen = known_by(found)["pictures"]
+    if seen >= LEAST_PICTURES or len(no_pictures(text).split()) >= 8:
+        return []
+    return [f"research.md: only {seen} seen as a picture. A description is not a logo: open {LEAST_PICTURES} logos of "
+            "competitors as pictures (save them in logo/seen, or ask the user for screenshots). Not possible on this "
+            "host? Write why under ## Limits in a line `Pictures: ...` of 8 words or more; the user will hear it"]
 
 
 def loose_claims(text: str, known: tuple[str, ...]) -> list[str]:

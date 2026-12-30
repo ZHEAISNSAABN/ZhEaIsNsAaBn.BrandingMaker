@@ -8,7 +8,7 @@ from unittest import mock
 
 import support
 import test_job
-from logostudio import Art, circle, looking, record, rect, scenes
+from logostudio import Art, circle, looking, record, rect, rooms, scenes, workshop
 from PIL import Image
 
 
@@ -24,6 +24,8 @@ class Words(test_job.Job):
         self.refuse("39 different words; map at least 40", "part7,", "part8,")
         self.refuse("mark at least 10 words you can see", "moment3*", "moment3")
         self.refuse("four rooms, A to D", "C: a character that rests\n", "")
+        self.refuse("`Things A: ...` with at least 6 starred", "Things A: moon*, window*,", "Things A: moon, window,")
+        self.refuse("`Things B: ...`", "Things B: pillow", "Other B: pillow")
         self.refuse("room D must start with the word open", "D: open, the", "D: the")
         self.refuse("two rooms have the same start", "B: wind meets sleep", "B: Moon meets window")
         self.write("words.md", test_job.WORDS)
@@ -35,6 +37,9 @@ class Words(test_job.Job):
         self.assertIn("moon meets window", first)
         self.assertIn("snowflakes and swooshes", first)
         self.assertIn('studio.py" look A ideas', first)
+        self.assertIn("moon, window, curtain", first)
+        self.assertIn("Never draw: snowflake, sun, swoosh", first)
+        self.assertNotIn("pillow", first)
         self.assertIn("`status A`", first)
         self.assertNotIn("arabic.md", first)
         self.assertNotIn("wind meets sleep", first)
@@ -49,33 +54,76 @@ class Rooms(test_job.Job):
     def test_quantity_first_and_only_in_black(self) -> None:
         self.write("rooms/A/ideas.py", test_job.IDEAS.replace("range(1, 41)", "range(1, 21)"))
         self.passes("look", "A", "ideas")
-        self.assertIn("A: 20 different ideas; at least 30", self.passes("status"))
+        self.assertIn("A: 19 different ideas; at least 30", self.passes("status"))
         self.write("rooms/A/ideas.py", test_job.IDEAS.replace("cells(n))", "cells(n), '#c02020')"))
         self.assertIn("FIX   colour comes last", self.passes("look", "A", "ideas"))
         self.write("rooms/A/six.py", test_job.SIX.replace("range(1, 7)", "range(1, 4)"))
         self.assertIn("FIX   put exactly 6 side by side", self.passes("look", "A", "six"))
 
-    def test_one_logo_is_redrawn_six_times_and_black_first(self) -> None:
+    def test_blobs_banned_things_and_repeats_do_not_count(self) -> None:
+        extra = """
+IDEAS["41 rotational hooks"] = Art().add(rect(0, 0, 100, 100))
+IDEAS["42 sun door"] = IDEAS["43 gate"] = Art().add(ring(0, 0, 100, 70) | rect(-10, 0, 20, 200))
+"""
+        self.write("rooms/A/ideas.py", test_job.IDEAS.replace("range(1, 41)", "range(1, 11)") + extra)
+        said = self.passes("look", "A", "ideas")
+        self.assertIn("NOTE  41 rotational hooks is a plain shape", said)
+        self.assertIn("NOTE  42 sun door is on the never-draw list (sun)", said)
+        self.assertIn("A: 11 different ideas", self.passes("status", "A"))
+
+    def test_only_a_changed_shape_is_a_new_version(self) -> None:
         self.room("A", 5)
-        self.assertIn("A: 5 different versions; draw at least 6", self.passes("status"))
-        self.mark("A", 20, "one more careful change here", "#0f4c4a")
-        self.assertNotIn("A: ", self.passes("status"))
+        for unit in (81, 82, 83):  # only the layout changes
+            body = (self.root / "logo/rooms/A/mark.py").read_text("utf-8")
+            self.write("rooms/A/mark.py", body + f"UNIT = {unit}\n")
+            self.passes("look", "A", "--fixed", "moved the name a little")
+        with mock.patch.object(rooms, "LEAST_SHAPES", 6):
+            self.assertIn("A: 5 different shapes; draw at least 6", self.passes("status", "A"))
+        self.assertNotIn("TODO", self.passes("status", "A"))
+        self.passes("report")
+        self.assertIn("**A**: 8 looks, 5 different shapes", (self.root / "logo/report.md").read_text("utf-8"))
+
+    def test_the_first_versions_are_the_shape_alone(self) -> None:
         self.write("rooms/B/mark.py", test_job.MARK.format(
-            shape=test_job.SHAPES["B"], x=0, ink="#0f4c4a", font=support.FONT))
+            shape=test_job.SHAPES["B"], x=0, ink="#111111", font=support.FONT))
+        self.blocked("the first 4 versions are the shape alone", "look", "B")
+        self.mark("B", 0, "", "#111111", "B", True)
+        self.assertIn("is still the shape alone", " ".join(looking.look_problems(self.job(), "B", 1)))
+
+    def job(self) -> record.Record:
+        found = record.Record.load(self.root)
+        assert found is not None
+        return found
+
+    def test_the_small_version_may_not_fall_apart(self) -> None:
+        body = test_job.MARK.format(shape=test_job.SHAPES["A"], x=0, ink="#111111", font=support.FONT)
+        self.write("rooms/A/mark.py", body + "LOGO['small'] = Art().add(circle(0, 0, 90) | rect(200, 0, 90, 90))\n")
+        with mock.patch.object(looking, "BLACK_LOOKS", 0):
+            self.assertIn("FIX   small: falls-apart: 1 piece at full size, 2 in the small version", self.passes("look", "A"))
+
+    def test_colour_comes_after_the_shape(self) -> None:
+        self.write("rooms/B/mark.py", test_job.MARK.format(
+            shape=test_job.SHAPES["B"], x=0, ink="#0f4c4a", font=support.FONT) + test_job.ALONE)
         self.blocked("the first 4 versions are drawn in one black", "look", "B")
 
     def test_the_new_version_stands_beside_the_one_before(self) -> None:
-        self.mark("A", 0)
-        self.mark("A", 40, "made the foot a lot wider")
+        self.mark("A", 0, alone=True)
+        self.mark("A", 40, "made the foot a lot wider", alone=True)
         with Image.open(self.root / "logo/rooms/A/sheets/look-2.png") as sheet:
-            self.assertGreater(sheet.height, 2700)
+            self.assertGreater(sheet.height, 1200)
         self.write("rooms/A/mark.py", test_job.MARK.format(
-            shape=test_job.SHAPES["A"], x=80, ink="#111111", font=support.FONT))
+            shape=test_job.SHAPES["A"], x=80, ink="#111111", font=support.FONT) + test_job.ALONE)
         self.blocked("say what you saw", "look", "A")
 
     def test_broken_script_says_where(self) -> None:
         self.write("rooms/A/mark.py", "from logostudio import *\ncircle(1, 2)\n")
         self.blocked("mark.py (line 2): TypeError", "look", "A")
+
+    def test_a_drawing_that_takes_too_long_is_stopped(self) -> None:
+        self.write("rooms/A/ideas.py", "from logostudio import *\n\n\nwhile True:\n    circle(0, 0, 9)\n")
+        with mock.patch.object(workshop, "LONGEST", 1):
+            self.blocked("ideas.py (line ", "look", "A", "ideas")
+            self.blocked("move a point a little", "look", "A", "ideas")
 
     def test_notes_are_honest(self) -> None:
         self.quick()
@@ -94,6 +142,7 @@ class Rooms(test_job.Job):
                 self.assertIn(reason, self.passes("status"))
         self.write("rooms/A/notes.md", test_job.NOTES.replace("an open window", "none, the moon alone is stronger"))
         self.assertNotIn("A: ", self.passes("status"))
+        self.assertIn("DONE  room A is finished", self.passes("status", "A"))
 
     def test_three_good_rooms_are_enough(self) -> None:
         self.quick()
@@ -106,6 +155,7 @@ class Rooms(test_job.Job):
 
     def test_a_room_asks_only_about_itself(self) -> None:
         said = self.passes("status", "B")
+        self.assertNotIn("DONE", said)
         self.assertIn("TODO  B: draw", said)
         for other in ("A: ", "C: ", "D: ", "ROOM"):
             self.assertNotIn(other, said)
@@ -161,9 +211,19 @@ class Pick(test_job.Job):
         for name in ("pick.png", "concept-A.png", "concept-B.png", "concept-C.png"):
             self.assertIn(name, said)
 
+    def test_only_one_of_the_shown_logos_may_be_letters(self) -> None:
+        self.to_pick()
+        for name, first in (("A", "First: the letters Na"), ("B", "First: a bold N")):
+            self.write(f"rooms/{name}/notes.md", test_job.NOTES.replace("First: a moon", first))
+        self.blocked("A and B both start from letters; show one of them at most", "ask")
+
+    def test_the_user_hears_when_no_rival_was_seen(self) -> None:
+        self.to_pick()
+        self.assertIn("SAY   pictures: no logo of a competitor was seen, because this test has no web", self.passes("ask"))
+
     def test_two_rooms_with_one_drawing_are_not_two_logos(self) -> None:
         self.to_pick()
-        self.mark("B", 2, "used the shape of A", "#0f4c4a", "A")
+        self.mark("B", 80, "used the shape of A", "#0f4c4a", "A")
         self.blocked("A and B look the same", "ask")
 
     def test_refusing_all_goes_deeper_once_and_nothing_comes_back(self) -> None:

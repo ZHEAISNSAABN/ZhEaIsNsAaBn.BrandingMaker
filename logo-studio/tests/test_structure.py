@@ -6,7 +6,7 @@ import unittest
 
 import support
 import test_job
-from logostudio import Art, circle, rect, ring, stroke, text
+from logostudio import Art, circle, polygon, rect, ring, stroke, text
 from logostudio.looking import main_colour
 from logostudio.structure import check_structure, guides, is_stroke, letter_lines, sort_out, thickness
 from logostudio.workshop import ScriptError, mark
@@ -34,6 +34,9 @@ class Measuring(unittest.TestCase):
     def test_a_spot_has_no_line_weight(self) -> None:
         self.assertFalse(is_stroke(circle(0, 0, 50)) or is_stroke(rect(0, 0, 50, 60)))
         self.assertTrue(is_stroke(ring(0, 0, 50, 40)))
+        sails = [polygon([(x, 0), (x + 90, 200), (x - 60, 200)]) for x in (0, 200, 400)]
+        self.assertFalse(is_stroke(sails[0] | sails[1] | sails[2]), "three solid spots are not a line")
+        self.assertTrue(is_stroke(ring(0, 0, 50, 40) | ring(200, 0, 50, 40)))
 
     def test_letter_lines_ignore_arabic_dots_and_tails(self) -> None:
         word = text("نسيم", support.FONT, 400, 700)
@@ -122,7 +125,9 @@ class Job(test_job.Job):
 
     def test_a_loose_layout_is_stopped_and_a_reason_is_reported(self) -> None:
         self.to_rooms()
-        self.assertIn("weight: on purpose: the solid moon", self.mark("A", 0))
+        self.quick()
+        self.mark("A", 24, alone=True)
+        self.assertIn("weight: on purpose: the solid moon", self.mark("A", 0, "added the name beside it"))
         loose = test_job.MARK.replace(".at(place, 400)", ".at(place, 250)")
         self.write("rooms/A/mark.py", loose.format(shape=test_job.SHAPES["A"], x=4, ink="#111111", font=support.FONT))
         said = self.passes("look", "A", "--fixed", "moved the words up a lot")

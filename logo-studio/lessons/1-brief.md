@@ -9,4 +9,6 @@ A logo can only be judged against a goal. Get the goal first.
 - **Scene**: one line there, `Scene: shop`, `developer`, `channel` or `general`. It decides where the user will see every logo: on a sign and a bag, on a repository and a browser tab, or on a video channel.
 - **Letters**: the name in every script it needs, the leading one first: `Latin: Naseem`, `Arabic: نسيم`. Two lines mean every logo is drawn in both.
 
+- **Say what it is, not what to draw.** "Two letters in one line" is a drawing, and every room will draw only that. Write the wish behind it: "two that belong together". If the user insists on a form, write it as their wish and tell them it narrows the ideas.
+
 Good brief: a stranger could reject a wrong logo with it.
