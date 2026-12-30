@@ -17,7 +17,7 @@ primary = Art().put(symbol(), 0, 0).add(word.move(1000, 300), "#0f4c4a", letteri
 LOGO = {"primary": primary, "symbol": symbol(), "small": symbol(heavy=40)}   # "stacked" and "dark" are optional; "second" is needed when the brief has two scripts
 ```
 
-The first four versions are in `#111111` only. The colours above come later.
+The first four versions are in `#111111` only. The colours above come later (`colour.md`).
 
 ## Drawing words
 
@@ -88,16 +88,11 @@ Trust the picture over the numbers. These are starting values; experts disagree 
 - **A rich symbol wants plain letters.** One thing to remember, not two. Match the weight and the kind of corner.
 - `studio.py font "Cairo"` fetches an open-licence family. Draw the name in three of them and look before you choose.
 - **Space by eye**: straight beside straight needs most room, round beside round least. Use `kern={0: -20}`.
+- **The white is half of the word.** The space between letters should look a little smaller than the space inside them, and even from left to right.
+- **Heavy letters close up.** In a bold name check a, e and s: their holes must stay open at small size. Where two slanted strokes meet, thin them a little, or a dark spot appears.
+- **Small needs more air, large needs less.** Open the spacing in the small version and close it a little on a sign.
+- A short name may be unusual. Keep the part that makes each letter itself.
 - No symbol? Then change one letter with purpose; do not decorate all of them.
-
-## Arabic and Latin together
-
-- Never add spacing to Arabic; the letters join. To widen a word use `kashida={position: 1}` after a letter that connects.
-- `heights(font, size)` gives real heights. Set them so both scripts look equally big; Arabic usually needs to be larger.
-- Give both the same darkness. Look at the blurred view: one grey, not two.
-- Watch the tails below the line (م ع ح ي). They hit whatever stands under them.
-- Never turn or flip Latin letters into Arabic ones.
-- Ask a native reader to read the finished word. You are not a substitute.
 
 ## Look
 

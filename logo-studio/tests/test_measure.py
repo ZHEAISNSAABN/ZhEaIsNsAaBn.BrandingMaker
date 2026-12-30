@@ -37,6 +37,14 @@ class FileTests(unittest.TestCase):
         for tag in ('<text y="50" font-size="40">Hi</text>', '<image href="a.png"/>'):
             self.assertIn("not-outlines", codes(HEAD + '<circle cx="50" cy="50" r="30"/>' + tag + "</svg>"))
 
+    def test_two_colours_of_one_darkness_are_named(self) -> None:
+        def codes_of(one: str, two: str, gap: float = 0) -> list[str]:
+            art = Art().add(rect(0, 0, 100, 100), one).add(rect(100 + gap, 0, 100, 100), two)
+            return [f.code for f in check_art(art).findings]
+        self.assertIn("same-darkness", codes_of("#c8102e", "#0a7a3c"))
+        self.assertNotIn("same-darkness", codes_of("#c8102e", "#f4c430"))
+        self.assertNotIn("same-darkness", codes_of("#c8102e", "#0a7a3c", 300))  # far apart, no shared edge
+
     def test_a_dent_says_where_it_is(self) -> None:
         dent = HEAD + '<path d="M20 80L20 50C22 30 40 20 60 20L80 20L80 80Z"/></svg>'
         said = [f.text for f in check(dent).findings if f.code == "bump"]

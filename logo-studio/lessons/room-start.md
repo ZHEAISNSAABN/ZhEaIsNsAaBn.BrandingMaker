@@ -4,7 +4,7 @@ Your start: **{start}**
 {taken}
 Work only in `logo/rooms/{letter}/`. Do not open another room, `words.md`, other sheets or the web.
 
-Read `{lessons}/4-rooms.md` and `{lessons}/5-draw.md`, then work in that order.
+Read `{lessons}/4-rooms.md` and work in its order. It sends you to `two-in-one.md`, `5-draw.md` and `colour.md` in the same folder.{arabic}
 
 Run every command from the job's own folder, not from inside the room:
 

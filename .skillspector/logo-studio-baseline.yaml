@@ -24,7 +24,7 @@ fingerprints:
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:e5e216631377e0b8f6959b42f4c5dc82fb07c443803819c86755b574e3193aa5
+- hash: sha256:1affdb3cd210e0362e619489548e2f177e92a0f401ca697bb68fd8501f38d108
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
@@ -44,7 +44,7 @@ fingerprints:
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'
-- hash: sha256:d45f5cf918c4135fe16fdd01c832438666cd43e40e4c4d9f59ade91232f43357
+- hash: sha256:c2250441542a80b630bda6e1347bd9243265d3718f44692a7eb79156b2c63401
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'

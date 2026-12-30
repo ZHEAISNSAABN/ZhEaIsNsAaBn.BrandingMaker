@@ -288,21 +288,31 @@ def _crowded(art: Art, over: Layer, under: Layer) -> bool:
     return bool((masks[0] & masks[1]).any())
 
 
-def _check_pair(report: Report, over: Layer, under: Layer) -> None:
+SAME_DARKNESS = 1.4  # contrast below which two touching colours read as one in grey
+
+
+def _colours_meet(report: Report, art: Art, over: Layer, under: Layer, shared: float) -> None:
+    """Two different colours that overlap or touch."""
+    if shared > 0.9:
+        report.add("fix", "needs-colour", f"{over.colour} sits on {under.colour} and vanishes "
+                                          "in one colour; cut it out with `-`")
+    elif contrast(over.colour, under.colour) < SAME_DARKNESS and _crowded(art, over, under):
+        report.add("note", "same-darkness", f"{over.colour} and {under.colour} are equally dark; where they "
+                                            "meet, the edge disappears in grey")
+    elif shared > 0.03:
+        report.add("note", "overlap", f"{over.colour} overlaps {under.colour}; "
+                                      "check the black version still reads")
+
+
+def _check_pair(report: Report, art: Art, over: Layer, under: Layer) -> None:
     """Two layers that share space can crash or lose their edge."""
-    if not _near(over, under) or lightness(over.colour) > 0.9:
+    if not _near(over, under, art.bounds) or lightness(over.colour) > 0.9:
         return
     shared = (over.shape & under.shape).area / (min(over.shape.area, under.shape.area) or 1)
     if over.kind == under.kind == "type" and shared > 0:
         report.add("fix", "words-touch", "two lines of lettering run into each other; move them apart")
-    elif over.colour == under.colour:
-        return
-    elif shared > 0.9:
-        report.add("fix", "needs-colour", f"{over.colour} sits on {under.colour} and vanishes "
-                                          "in one colour; cut it out with `-`")
-    elif shared > 0.03:
-        report.add("note", "overlap", f"{over.colour} overlaps {under.colour}; "
-                                      "check the black version still reads")
+    elif over.colour != under.colour:
+        _colours_meet(report, art, over, under, shared)
 
 
 def check_art(art: Art, small: bool = False) -> Report:
@@ -312,7 +322,7 @@ def check_art(art: Art, small: bool = False) -> Report:
         return report
     for index, over in enumerate(art.layers):
         for under in art.layers[:index]:
-            _check_pair(report, over, under)
+            _check_pair(report, art, over, under)
             if "type" in (over.kind, under.kind) and _near(over, under, art.bounds) \
                     and _crowded(art, over, under):
                 report.add("fix", "crowded", "lettering is almost touching its neighbour; "

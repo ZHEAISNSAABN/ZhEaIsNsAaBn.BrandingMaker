@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Finds logo ideas in words and separate rooms, draws them with real curves, shows three finished ones in use and delivers a full kit. The new path, separate from logo-maker.
-version: 0.5.0
+version: 0.5.1
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio

@@ -18,7 +18,7 @@ C: a character with dignity
 D: open, the idea nobody expects
 ```
 
-- **Map 40 words or more**, mostly things: what it is made of, the tools, the moments, the place, what people hold. Use the brief and the research. Few feelings; nobody can draw "quality".
+- **Map 40 words or more**, mostly things: what it is made of, the tools, the moments, the place, what people hold. Use the brief and the research. Nobody can draw a feeling: for "trust" write the thing that carries it here, a key or a handshake.
 - **Put a star on ten you can see** with your eyes closed.
 - **Look for pairs that share an outline.** A handle that is also a smile. A roof that is also a book. That is where the logo will come from.
 - **Four rooms, four different starts.** Each start is a pair of worlds, not a shape and not a style. "Circle" and "modern" are not starts.

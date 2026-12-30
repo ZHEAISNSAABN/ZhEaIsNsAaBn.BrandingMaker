@@ -1,5 +1,10 @@
 # Breaking changes
 
+## 0.1.18 / logo-studio 0.5.1 (2026-12-30, Dev only, not promoted)
+
+- Nothing breaks. New lessons: `two-in-one.md`, `colour.md`, `arabic.md`.
+- `look` notes two touching colours that are equally dark.
+
 ## 0.1.17 / logo-studio 0.5.0 (2026-12-30, Dev only, not promoted)
 
 - New steps: words, rooms, pick. They replace directions, ideas and

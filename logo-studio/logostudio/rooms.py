@@ -84,6 +84,7 @@ def _start_page(record: Record, letter: str, found: dict[str, str]) -> str:
     filled = {
         "letter": letter, "start": found[letter], "taken": taken, "lessons": str(LESSONS), "root": str(record.root),
         "studio": f'"{sys.executable}" "{LESSONS.parent / "studio.py"}"', "avoid": avoid,
+        "arabic": " The name is also Arabic: read `arabic.md` too." if "Arabic" in papers.names(record.work) else "",
         "brief": "\n\n".join(f"**{head}**\n{body}" for head, body in brief.items() if head != "Must avoid"),
         "repeated": notes.get("Repeated ideas to avoid", ""), "learned": notes.get("What we learned", "")}
     return re.sub(r"\{(\w+)\}", lambda name: filled[name[1]], read(LESSONS / "room-start.md"))
