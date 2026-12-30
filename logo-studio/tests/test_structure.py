@@ -122,7 +122,9 @@ class Job(test_job.Job):
 
     def test_a_loose_layout_is_stopped_and_a_reason_is_reported(self) -> None:
         self.to_rooms()
-        self.assertIn("weight: on purpose: the solid moon", self.mark("A", 0))
+        self.quick()
+        self.mark("A", 24, alone=True)
+        self.assertIn("weight: on purpose: the solid moon", self.mark("A", 0, "added the name beside it"))
         loose = test_job.MARK.replace(".at(place, 400)", ".at(place, 250)")
         self.write("rooms/A/mark.py", loose.format(shape=test_job.SHAPES["A"], x=4, ink="#111111", font=support.FONT))
         said = self.passes("look", "A", "--fixed", "moved the words up a lot")
