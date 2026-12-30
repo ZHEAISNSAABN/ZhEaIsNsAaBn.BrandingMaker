@@ -1,7 +1,7 @@
 ---
 name: branding-maker
 description: Combined brand naming then logo consumer entrypoint. Routes brand-naming then logo-maker with handoff gate.
-version: 0.1.18
+version: 0.1.19
 permissions: [network, file_read, file_write]
 ---
 # Branding Maker root entry
@@ -29,6 +29,8 @@ SearchUnsearchable 2.3.3 evidence: a logged query is intention until results and
 Visual picks show the marks first: sheet/images before the picker, options reference the seen A/B/C marks, and a text wizard alone never decides a visual choice.
 
 Dependency update: stale SearchUnsearchable dependency must be announced loudly and user asked approve update before continuing; refusal means named provisional or stop, never silent old version.
+
+A missing dependency names its install path: the stop message gives the exact install commands per host, and a host that cannot install it says so plainly instead of dead-ending.
 
 Enforcement is code, not prose: picker and delivery are blocked until the validator passes, presentation carries a receipt, and a host without hooks is enforcement none and provisional.
 Enforcement limits: the hook arms when this skill is loaded (Skill tool or slash command) and covers the session until run.py start, then the run, on hosts with hooks. Drawing is recognised from SVG text, image file names and image tools, so a script that draws can be missed. The naming validator runs when run.py start gets --naming <run.json>, or by hand: `python3 brand-naming/checkers/run_validator.py <run.json>`. The ledger is written by the model: the validator checks that it is consistent and opens the artifacts it binds, it cannot prove who wrote an entry.

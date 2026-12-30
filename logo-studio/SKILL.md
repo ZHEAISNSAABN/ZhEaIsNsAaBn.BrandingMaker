@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Finds logo ideas in words and separate rooms, draws them with real curves, shows three finished ones in use and delivers a full kit. The new path, separate from logo-maker.
-version: 0.5.1
+version: 0.5.2
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
@@ -10,7 +10,9 @@ You are the designer. Code keeps the record, measures the files and builds the k
 
 ## Start
 
-Logo Studio **does not run without the SearchUnsearchable plugin** (2.5.4 or newer). If `start` says it is missing, tell the user and stop. Do not research another way.
+Logo Studio **does not run without the SearchUnsearchable plugin** (2.5.4 or newer). If `start` says it is missing or too old, relay its install path to the user exactly and stop; the brief stays for the restart. A missing dependency names its install path: the stop message gives the exact install commands per host, and a host that cannot install it says so plainly instead of dead-ending. Do not research another way.
+
+Install paths, if the user asks before `start` runs: Claude Code — `/plugin marketplace add ZHEAISNSAABN/ZhEaIsNsAaBn.Skills`, then `/plugin install search-unsearchable@zheaisnsaabn` (update: `/plugin marketplace update zheaisnsaabn`, then `/plugin update search-unsearchable@zheaisnsaabn`). Any host with a skills folder — download the release zip from github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable/releases (or clone that repo) and put its `skills/search-unsearchable` folder in the host's skills folder, or upload it where the host takes skill uploads. Installed somewhere unusual: set `SEARCH_UNSEARCHABLE_SKILL` to its skill folder. A host that cannot install skills or run Python cannot run Logo Studio: say so plainly, keep the brief, and move to a host that can.
 
 1. Install once: `python3 -m pip install -r requirements.txt` (`python` on Windows; Python 3.11 or newer). In a managed Python add `--break-system-packages`, or use a virtual environment.
 2. In the user's working folder: `python3 <this folder>/studio.py start "Brand name"`.
