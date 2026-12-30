@@ -1,5 +1,12 @@
 # Breaking changes
 
+## 0.1.21 / brand-naming 0.1.13 (2026-12-30, Dev only, not promoted)
+
+- Nothing breaks. The naming path now names the exact
+  SearchUnsearchable install/update path per host in its
+  missing-dependency stop, matching the root rule, and says plainly
+  when the host cannot install it instead of dead-ending.
+
 ## 0.1.20 / logo-studio 0.6.0 (2026-12-30, Dev only, not promoted)
 
 - `words.md` needs `Things A: ...`, `Things B: ...` and `Things C: ...`
