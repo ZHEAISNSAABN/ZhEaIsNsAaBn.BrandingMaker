@@ -92,7 +92,8 @@ class Proof(Job):
 
     def test_links_must_be_pages_the_search_opened(self) -> None:
         self.search()
-        self.write("research.md", test_job.RESEARCH.replace("http://three.example/", "https://closed.example"))
+        self.write("research.md", test_job.RESEARCH.replace(
+            "Three: http://three.example/", "Closed: https://closed.example"))
         self.blocked("closed.example was never opened", "next")
 
     def test_typed_searches_are_named_in_the_report(self) -> None:

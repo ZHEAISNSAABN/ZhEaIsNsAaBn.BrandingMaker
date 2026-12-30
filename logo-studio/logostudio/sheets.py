@@ -57,23 +57,38 @@ def _tiny(svg: str, size: int, zoom: int) -> Image.Image:
     return picture.resize((size * zoom, size * zoom), Image.Resampling.NEAREST)
 
 
-def look(svg: str, small: str | None = None, title: str = "", symbol: str | None = None,
-         stacked: str | None = None, structure: tuple[str, list[str]] | None = None) -> Image.Image:
-    """One sheet with everything a designer checks by eye."""
-    parse(svg)
-    tiles = [
+def _structure(sheet: Image.Image, guides: str, measures: list[str]) -> None:
+    pen = ImageDraw.Draw(sheet)
+    pen.text((12, 2026), "structure: symbol edges green, word edges red, one square is one unit",
+             fill=GREY, font=_font(15))
+    sheet.paste(on_paper(guides, 976, 430, margin=0.02), (12, 2048))
+    for row, part in enumerate((measures[:4], measures[4:])):
+        pen.text((12, 2484 + row * 20), "   ".join(part), fill=INK, font=_font(15))
+
+
+def _tiles(svg: str, small: str, symbol: str, stacked: str | None) -> list[tuple[str, Image.Image]]:
+    return [
         ("full size", on_paper(svg, 480, 360)),
         ("points and handles", on_paper(_points_svg(read(svg)), 480, 360, margin=0.04)),
-        ("symbol alone", on_paper(symbol or svg, 480, 360, margin=0.16)),
+        ("symbol alone", on_paper(symbol, 480, 360, margin=0.16)),
         ("stacked" if stacked else "no stacked version", on_paper(stacked or svg, 480, 360)),
         ("black", on_paper(svg, 480, 360, ink=(0, 0, 0))),
         ("on dark", on_paper(svg, 480, 360, (20, 24, 32), ink=(255, 255, 255))),
         ("blurred: what stays?", on_paper(svg, 480, 360).filter(ImageFilter.GaussianBlur(9))),
         ("upside down: balance and gaps", on_paper(svg, 480, 360, ink=(0, 0, 0)).rotate(180)),
-        ("small version, 32 px x9", _tiny(small or svg, 32, 9)),
-        ("small version, 16 px x18", _tiny(small or svg, 16, 18)),
+        ("small version, 32 px x9", _tiny(small, 32, 9)),
+        ("small version, 16 px x18", _tiny(small, 16, 18)),
     ]
-    sheet = Image.new("RGB", (1000, 2526 if structure else 2036), (238, 238, 238))
+
+
+def look(svg: str, small: str | None = None, title: str = "", symbol: str | None = None,
+         stacked: str | None = None, structure: tuple[str, list[str]] | None = None,
+         second: str | None = None) -> Image.Image:
+    """One sheet with everything a designer checks by eye."""
+    parse(svg)
+    tiles = _tiles(svg, small or svg, symbol or svg, stacked)
+    height = 2526 if structure else 2036
+    sheet = Image.new("RGB", (1000, height + (400 if second else 0)), (238, 238, 238))
     pen = ImageDraw.Draw(sheet)
     pen.text((16, 10), title, fill=INK, font=_font(22))
     for index, (name, tile) in enumerate(tiles):
@@ -81,12 +96,10 @@ def look(svg: str, small: str | None = None, title: str = "", symbol: str | None
         sheet.paste(tile, (x + (480 - tile.width) // 2, y + 22))
         pen.text((x, y), name, fill=GREY, font=_font(15))
     if structure:
-        guides, measures = structure
-        pen.text((12, 2026), "structure: symbol edges green, word edges red, one square is one unit",
-                 fill=GREY, font=_font(15))
-        sheet.paste(on_paper(guides, 976, 430, margin=0.02), (12, 2048))
-        for row, part in enumerate((measures[:4], measures[4:])):
-            pen.text((12, 2484 + row * 20), "   ".join(part), fill=INK, font=_font(15))
+        _structure(sheet, *structure)
+    if second:
+        pen.text((12, height), "second script", fill=GREY, font=_font(15))
+        sheet.paste(on_paper(second, 976, 366), (12, height + 22))
     return sheet
 
 
@@ -162,15 +175,19 @@ def _bag(logo: str, main: RGB) -> Image.Image:
 
 
 def in_use(logos: dict[str, dict[str, str]], main: dict[str, RGB], title: str) -> Image.Image:
-    """One column for each logo: on paper, then phone, shop and bag."""
-    sheet = Image.new("RGB", (12 + len(logos) * 442, 1160), (238, 238, 238))
+    """One column for each logo: on paper, then phone, shop, bag and the second script."""
+    height = 1160 + (264 if any("second" in art for art in logos.values()) else 0)
+    sheet = Image.new("RGB", (12 + len(logos) * 442, height), (238, 238, 238))
     pen = ImageDraw.Draw(sheet)
     pen.text((14, 10), title, fill=INK, font=_font(22))
     for index, (name, art) in enumerate(logos.items()):
         x, colour = 12 + index * 442, main[name]
         label = name if name.isascii() else f"{index + 1}"  # the sheet font has Latin letters only
         pen.text((x + 2, 46), label, fill=INK, font=_font(30))
-        for row, tile in enumerate((on_paper(art["logo"], 430, 250), _icon(art["symbol"], colour),
-                                    _shop(art["logo"], colour), _bag(art["logo"], colour))):
+        tiles = [on_paper(art["logo"], 430, 250), _icon(art["symbol"], colour),
+                 _shop(art["logo"], colour), _bag(art["logo"], colour)]
+        if "second" in art:
+            tiles.append(on_paper(art["second"], 430, 250))
+        for row, tile in enumerate(tiles):
             sheet.paste(tile, (x, 90 + row * 264))
     return sheet

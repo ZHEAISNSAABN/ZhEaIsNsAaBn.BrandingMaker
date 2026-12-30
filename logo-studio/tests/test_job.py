@@ -19,21 +19,24 @@ Families in first flats
 ## Should feel
 calm local exact
 ## Must avoid
-snowflakes and swooshes
+- snowflakes and swooshes
+## Letters
+Latin: Naseem
 ## Where it appears
 app icon and vans
 """
 RESEARCH = """## Competitors
-- One https://one.example, a leaf
-- Two (https://two.example/ac), a drop
-- Three http://three.example/ a flake
+- One: https://one.example a leaf [text]
+- Two (https://two.example/ac) a drop [text]
+- Three: http://three.example/ a flake [text]
 ## Repeated ideas to avoid
 snowflakes, sun pairs, three air lines
 ## What we learned
 They all sell cold. Nobody sells calm air, so this one should show rest.
 """
 DIRECTIONS = "".join(f"## {name}\nType: name + symbol, because nobody knows it yet\n"
-                     "Layout: side by side, because it lives on vans\n" + "word " * 26 + "\n"
+                     "Layout: side by side, because it lives on vans\n"
+                     "Avoid 1: no flake and no swoosh here\n" + "word " * 26 + "\n"
                      for name in ("Tower", "Letter", "Edge"))
 SKETCHES = """from logostudio import *
 marks = {"Tower": rect(0, 0, 60, 160), "Letter": ring(80, 80, 80, 50), "Edge": polygon([(0, 160), (80, 0), (160, 160)])}

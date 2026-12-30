@@ -9,6 +9,6 @@ from .lettering import heights, letters, text
 from .shapes import (Shape, circle, corner, curve, ellipse, join, polygon, rect, repeat, ring,
                      stroke, toward)
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"
 __all__ = ["Art", "Shape", "circle", "contrast", "corner", "curve", "ellipse", "heights", "join",
            "letters", "lightness", "polygon", "rect", "repeat", "ring", "stroke", "text", "toward"]

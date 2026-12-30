@@ -1,8 +1,8 @@
 """One file that tells how a job really went, for the user or a judge."""
 from __future__ import annotations
 
+from .papers import sections
 from .record import Record, digest, now
-from .stages import sections
 
 
 def _looks(record: Record) -> list[str]:
@@ -20,10 +20,26 @@ def _research(record: Record) -> list[str]:
     proof = record.data.get("research")
     if not proof:
         return ["- not proven yet"]
+    rivals = proof.get("rivals") or {}
     return [f"- SearchUnsearchable {proof['skill']}: {proof['searches']} searches, "
             f"{proof['pages']} pages opened",
             f"- Goal depth {proof['depth']}, reached {proof['reached']} ({proof['result']})",
-            f"- Log {proof['log'][:16]}, {proof['seen_by']}"]
+            f"- Log {proof['log'][:16]}, {proof['seen_by']}",
+            *([f"- Competitors: own sites opened: {rivals['own']}, seen as a picture: {rivals['pictures']}, "
+               f"known from page text only: {rivals['text']}"] if rivals else [])]
+
+
+def _shown(record: Record) -> list[str]:
+    """Every set the user was asked about, the refused ones too."""
+    rows = []
+    for entry in record.data.get("shown", []):
+        name = f"{entry['stage']}-{entry['number']}"
+        folder = record.work / "shown" / name
+        changed = [file for file, seal in entry["files"].items() if digest(folder / file) != seal]
+        rows.append(f"- {entry['stage']} {entry['number']}: {', '.join(entry['options'])} -> "
+                    f"{entry['answer'] or 'not answered'} (`logo/shown/{name}`)"
+                    + (f"; changed since: {', '.join(changed)}" if changed else ""))
+    return rows or ["- nothing yet"]
 
 
 def write(record: Record) -> str:
@@ -43,7 +59,7 @@ def write(record: Record) -> str:
         f"# Logo job: {data['name']}", "",
         f"Written by code from the record on {now()}. Stage: **{data['stage']}**.", "",
         "Real taps witnessed by the hook: " + ("yes" if record.hook_seen() else "no hook on this host"),
-        "", "## Answers from the user", "", *answers, "", "## Research", "", *_research(record), "", "## Looks and fixes", "", *_looks(record), "",
+        "", "## Answers from the user", "", *answers, "", "## Shown to the user", "", *_shown(record), "", "## Research", "", *_research(record), "", "## Looks and fixes", "", *_looks(record), "",
         "## Papers", "", *papers, "## History", "",
         *(f"- {h['at']} [{h['stage']}] {h['event']}: {h['detail']}" for h in data["history"]), "",
         "## Files", "", *files, ""])

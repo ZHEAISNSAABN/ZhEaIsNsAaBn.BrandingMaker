@@ -25,7 +25,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
     from logostudio import answers, compare, fonts, measure, report, search, stages
-    from logostudio.record import Record, digest
+    from logostudio.record import Record
     from logostudio.workshop import ScriptError
 except ImportError as missing:
     print(f"BLOCKED: {missing}. Install the libraries first: "
@@ -47,10 +47,15 @@ BRIEF_TEMPLATE = """# Logo brief
 <!-- 3 words, each with why -->
 
 ## Must avoid
-<!-- shapes, colours or meanings that would hurt -->
+<!-- one `- ` line for each shape, colour or meaning that would hurt -->
+
+## Letters
+<!-- the name in every script it needs, the leading one first:
+Latin: Naseem
+Arabic: نسيم -->
 
 ## Where it appears
-<!-- app icon, shop sign, truck, stamp ... and which scripts: Latin, Arabic -->
+<!-- app icon, shop sign, truck, stamp ... -->
 """
 
 
@@ -126,22 +131,24 @@ def ask(options: argparse.Namespace, record: Record) -> int:
     if problems:
         return _blocked(problems)
     question = stage.ask(record, [k.strip() for k in options.keep.split(",") if k.strip()])
-    ready = answers.ask(record, question.text, question.options, question.shown, question.several)
+    ready = answers.ask(record, question.text, question.options, question.shown,
+                        question.several, question.made_by)
     print("SHOW  send these to the user as pictures, before the question: " + ", ".join(str(path) for path in question.shown))
     print("ASK   exactly this, with the host's picker:")
     print(json.dumps({"questions": [ready]}, ensure_ascii=False))
     return 0
 
 
-def _new_ideas(record: Record) -> int:
-    """No good idea: search 4 layers deeper once, then draw new ones."""
-    record.data["refused_ideas"] = digest(record.work / "ideas.py")
-    record.save()
+def _none_fits(record: Record) -> int:
+    """All directions or all ideas refused: search 4 layers deeper once, then make new ones."""
+    what = record.stage
+    stages.refuse(record)
+    print("TELL  the user: in one line, what did not fit? Use the reply in the next round")
     if search.depth(record) >= search.LAST_DEPTH:
-        return _blocked([f"the user refused the ideas and depth {search.LAST_DEPTH} is already "
-                         "searched. Say so plainly, ask what is missing, then draw new ideas"])
-    search.deepen(record, "the user found no good idea")
-    print("DEEPER the user found no good idea, so the search goes 4 layers deeper")
+        return _blocked([f"the user refused the {what} and depth {search.LAST_DEPTH} is already "
+                         f"searched. Say so plainly, ask what is missing, then draw new {what}"])
+    search.deepen(record, f"the user refused all the {what}")
+    print(f"DEEPER the user refused all the {what}, so the search goes 4 layers deeper")
     _card(record)
     return 0
 
@@ -167,8 +174,8 @@ def _not_ready(record: Record) -> list[str]:
 
 
 def _refused(record: Record, answer: str) -> int:
-    if record.stage == "ideas":
-        return _new_ideas(record)
+    if record.stage in ("directions", "ideas"):
+        return _none_fits(record)
     return _blocked([f"the user said '{answer}': change the work, or `back`, then `ask`"])
 
 
