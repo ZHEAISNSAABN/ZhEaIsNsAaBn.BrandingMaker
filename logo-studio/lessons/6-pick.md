@@ -2,6 +2,8 @@
 
 Look at the finished rooms with a rested eye. If the host has helpers, give one only the brief and the concept sheets, and ask for the weakest point of each.
 
+Give each logo 1 to 5 for these, before you have a favourite: it speaks to the people in the brief, it says what makes this brand special, it stands apart from the competitors, it has the three feelings. Your favourite has the lowest score? Then it is only your favourite.
+
 Drop a logo when:
 - the second image needs your words
 - a stranger's five words belong to another trade
@@ -20,7 +22,8 @@ Lookalike D: searched, nothing close at https://...
 ```
 
 - **Three at most.** More choice does not mean a better choice.
-- **Search for lookalikes** when you can: the idea in plain words with "logo". Give the link you opened. This is a look around, never a trademark check. Say so.
+- **Search for lookalikes** when you can: the idea in plain words with "logo", then the first thing alone, then its shape. Some shapes are very crowded: globes, swooshes, leaves, flames, birds, hearts, shields, crowns, houses. There the second thing must do all the work. Give the link you opened. This is a look around, never a trademark check. Say so.
+- **Five strangers beat one expert.** Offer the user this small test: show the black picture for five seconds and ask only "what did you see?" and "what do they sell?". Do not help them. Write the real answers as `People: ...`; never invent them.
 
 Then `ask`. When you show them:
 - send the pictures first: all together, then one sheet for each. They show black, then colour, then the logo in use.

@@ -36,6 +36,7 @@ class Words(test_job.Job):
         self.assertIn("snowflakes and swooshes", first)
         self.assertIn('studio.py" look A ideas', first)
         self.assertIn("`status A`", first)
+        self.assertNotIn("arabic.md", first)
         self.assertNotIn("wind meets sleep", first)
         self.assertIn("Not these, they are taken: moon meets window; wind meets sleep; a character that rests", last)
 

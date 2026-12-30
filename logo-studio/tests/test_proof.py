@@ -97,6 +97,7 @@ class Brief(test_job.Job):
         self.to_words(TWO_SCRIPTS)
         self.write("words.md", test_job.WORDS)
         self.passes("next")
+        self.assertIn("read `arabic.md` too", (self.root / "logo/rooms/A/START.md").read_text("utf-8"))
         body = test_job.MARK.format(shape=test_job.SHAPES["A"], x=0, ink="#111111", font=support.FONT)
         self.write("rooms/A/mark.py", body)
         self.blocked("LOGO needs `second`", "look", "A")
