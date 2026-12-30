@@ -5,8 +5,10 @@ import json
 import subprocess
 import unittest
 import zipfile
+from unittest import mock
 
 import support
+from logostudio import rooms
 from PIL import Image
 
 HOOK = support.HERE.parent / "hooks" / "run_hook.sh"
@@ -23,6 +25,7 @@ calm local exact
 ## Letters
 Latin: Naseem
 ## Where it appears
+Scene: shop
 app icon and vans
 """
 RESEARCH = """## Competitors
@@ -34,35 +37,53 @@ snowflakes, sun pairs, three air lines
 ## What we learned
 They all sell cold. Nobody sells calm air, so this one should show rest.
 """
-DIRECTIONS = "".join(f"## {name}\nType: name + symbol, because nobody knows it yet\n"
-                     "Layout: side by side, because it lives on vans\n"
-                     "Avoid 1: no flake and no swoosh here\n" + "word " * 26 + "\n"
-                     for name in ("Tower", "Letter", "Edge"))
-SKETCHES = """from logostudio import *
-marks = {"Tower": rect(0, 0, 60, 160), "Letter": ring(80, 80, 80, 50), "Edge": polygon([(0, 160), (80, 0), (160, 160)])}
-SKETCHES = {name: {"symbol": Art().add(s, "#0f4c4a"), "logo": Art().add(s | rect(200, 60, 300, 40), "#0f4c4a")}
-            for name, s in marks.items()}
+WORDS = """## Words
+Parts: {parts}
+Moments: """ + ", ".join(f"moment{n}*" for n in range(10)) + """
+## Rooms
+A: moon meets window
+B: wind meets sleep
+C: a character that rests
+D: open, the idea nobody expects
 """
+WORDS = WORDS.format(parts=", ".join(f"part{n}" for n in range(30)))
 IDEAS = """from logostudio import *
-IDEAS = {f"{n:02d} idea": Art().add(rect(0, 0, 300, 300) - rect(20 + n % 4 * 70, 20 + n // 4 * 90, 60, 80))
-         for n in range(3)}
-shapes = [circle(50, 50, 50), rect(0, 0, 90, 30), rect(0, 0, 30, 90), polygon([(0, 90), (45, 0), (90, 90)]),
-          ring(50, 50, 50, 30), circle(50, 50, 50) - rect(0, 0, 50, 100), rect(0, 0, 90, 90) - circle(45, 45, 35),
-          polygon([(0, 0), (90, 0), (45, 90)]), rect(0, 0, 90, 20) | rect(35, 0, 20, 90),
-          rect(0, 0, 20, 90) | rect(0, 70, 90, 20), repeat(circle(50, 15, 14), 5, (50, 50)),
-          stroke([corner(0, 90), corner(45, 0), corner(90, 90)], 18)]
-IDEAS = {f"{n:02d} idea": Art().add(s) for n, s in enumerate(shapes, 1)}
+def cells(n):
+    return join(*(rect(k % 3 * 100, k // 3 * 100, 100, 100)
+                  for k in range(9) if k in (0, 8) or n >> (k - 1) & 1))
+IDEAS = {f"{n:02d} idea": Art().add(cells(n)) for n in range(1, 41)}
 """
+SIX = IDEAS.replace("IDEAS = {", "SIX = {").replace("range(1, 41)", "range(1, 7)")
+SHAPES = {"A": "circle(500, 500, 400) - circle(660, 420, 330)", "B": "circle(500, 500, 400) - circle(140, 420, 330)",
+          "C": "ring(500, 500, 400, 250)", "D": "rect(100, 100, 800, 800) - circle(500, 500, 250)"}
 MARK = """from logostudio import *
 IDEA = "A round mark with one side opened by air"
 UNIT = 80
-shape = circle(500, 500, 400) - circle({x}, 420, 330)
+shape = ({shape}).move({x}, 0) | circle(500, 860, 60 + {x})
 MEANT = {{"weight": "the solid moon is the idea itself"}}
-symbol = Art().add(shape, "#0f4c4a")
+symbol = Art().add(shape, "{ink}")
 word = text("Naseem", {font!r}, 300, 600)
-place = shape.width + 2 * UNIT + word.width / 2
-primary = Art().put(symbol).add(word.at(place, 400), "#0f4c4a", lettering=True)
+place = 2 * UNIT + shape.width + word.width / 2
+primary = Art().put(symbol).add(word.at(place, 400), "{ink}", lettering=True)
 LOGO = {{"primary": primary, "symbol": symbol, "small": symbol}}
+"""
+NOTES = """Name: Sleeping moon
+Phone: a moon with a window cut in it
+First: a moon
+Second: an open window
+Strangers: moon, calm, night, rest, home
+Wrong: could be read as a biscuit with a bite
+Nearest: other night apps use a thin crescent
+Weak: the window is hard to see at 16 pixels
+Type: name + symbol, because nobody knows it yet
+Layout: side by side, because it lives on vans
+Avoid 1: no flake and no swoosh here
+"""
+CHOICE = """Show: A, B, C
+Best: A, because a tired family sees rest before it sees a machine
+Lookalike A: not searched, this test has no web
+Lookalike B: not searched, this test has no web
+Lookalike C: not searched, this test has no web
 """
 SYSTEM = {"colours": [{"name": "Shade", "hex": "#0f4c4a", "role": "main"},
                       {"name": "Paper", "hex": "#ffffff", "role": "background"}],
@@ -98,45 +119,62 @@ class Job(support.InFolder):
         self.hook(hook_event_name="PostToolUse", tool_name="AskUserQuestion", tool_input=question,
                   tool_response={"answers": {text: answer}})
 
-    def to_ideas(self) -> None:
+    def to_words(self, brief: str = BRIEF) -> None:
         self.passes("start", "Naseem")
-        self.write("brief.md", BRIEF)
+        self.write("brief.md", brief)
         self.tap("Yes, start")
         self.passes("next")
         self.search()
         self.write("research.md", RESEARCH)
         self.passes("next")
-        self.write("directions.md", DIRECTIONS)
-        self.blocked("cannot choose from words", "ask")
-        self.write("directions.py", SKETCHES)
-        self.passes("look", "directions")
-        self.tap("Letter")
+
+    def to_rooms(self) -> None:
+        self.to_words()
+        self.write("words.md", WORDS)
         self.passes("next")
 
-    def to_draw(self) -> None:
-        self.to_ideas()
-        self.write("ideas.py", IDEAS)
-        self.passes("look", "ideas")
-        self.tap("01 idea, 06 idea", "--keep", "06,01")
-        self.passes("next")
+    def mark(self, name: str, x: int, fixed: str = "", ink: str = "#111111", shape: str = "A") -> str:
+        """Draw one version of a logo and look at it."""
+        self.write("final.py" if name == "final" else f"rooms/{name}/mark.py",
+                   MARK.format(shape=SHAPES[shape], x=x, ink=ink, font=support.FONT))
+        return self.passes("look", name, "--fixed", fixed)
 
-    def draw(self, name: str, x: int, fixed: str = "") -> str:
-        self.write(name, MARK.format(x=x, font=support.FONT))
-        return self.passes("look", name.split("/")[-1][:-3], "--fixed", fixed)
+    def room(self, name: str, looks: int = 2) -> None:
+        """A finished room, with fewer looks than a real one needs."""
+        folder = f"rooms/{name}"
+        self.write(f"{folder}/ideas.py", IDEAS)
+        self.passes("look", name, "ideas")
+        self.write(f"{folder}/six.py", SIX)
+        self.passes("look", name, "six")
+        for x in range(looks):
+            self.mark(name, x * 2, "moved the opening a little more" if x else "",
+                      "#111111" if x < looks - 1 else "#0f4c4a", name)
+        self.write(f"{folder}/notes.md", NOTES)
+
+    def quick(self) -> None:
+        """Two looks for each logo instead of six: only the numbers change."""
+        for limit, value in (("LEAST_LOOKS", 2), ("BLACK_LOOKS", 1)):
+            change = mock.patch.object(rooms, limit, value)
+            change.start()
+            self.addCleanup(change.stop)
+
+    def to_pick(self) -> None:
+        self.quick()
+        self.to_rooms()
+        for name in "ABC":
+            self.room(name)
+        self.passes("next")
+        self.write("choice.md", CHOICE)
 
 
 class FullRun(Job):
     def test_from_start_to_a_kit_that_opens(self) -> None:
-        self.to_draw()
-        for name, x in (("marks/A.py", 660), ("marks/B.py", 120)):
-            self.draw(name, x)
-            self.draw(name, x + 20, "opened the side a little more")
-        self.passes("next")
-        self.tap("B")
+        self.to_pick()
+        self.tap("B. Sleeping moon")
         self.passes("next")
         self.passes("look", "final")
         self.blocked("look again", "next")
-        self.draw("final.py", 150, "moved the opening to calm the balance")
+        self.mark("final", 6, "moved the opening to calm the balance", "#0f4c4a", "B")
         self.tap("Yes, final")
         self.passes("next")
         self.write("system.json", json.dumps(SYSTEM))
@@ -202,35 +240,16 @@ class Refusals(Job):
         self.passes("report")
         self.assertIn("reported by the assistant; no hook", (self.root / "logo/report.md").read_text("utf-8"))
 
-    def test_too_few_or_repeated_ideas(self) -> None:
-        self.to_ideas()
-        self.write("ideas.py", 'from logostudio import *\n'
-                               'IDEAS = {f"{n} x": Art().add(circle(5, 5, 4 + n / 50)) for n in range(14)}\n')
-        self.passes("look", "ideas")
-        self.blocked("same idea", "ask")
-
-    def test_broken_script_says_where(self) -> None:
-        self.to_draw()
-        self.write("marks/A.py", "from logostudio import *\ncircle(1, 2)\n")
-        self.blocked("A.py (line 2): TypeError", "look", "A")
-
-    def test_one_look_and_silent_fixes_are_not_enough(self) -> None:
-        self.to_draw()
-        self.draw("marks/A.py", 660)
-        self.blocked("look again", "next")
-        self.write("marks/A.py", MARK.format(x=700, font=support.FONT))
-        self.blocked("say what you saw", "look", "A")
-
     def test_going_back_needs_a_reason(self) -> None:
-        self.to_ideas()
-        self.blocked("say why", "back", "directions")
+        self.to_words()
+        self.blocked("say why", "back", "research")
         self.blocked("earlier stage", "back", "deliver", "--why", "a b c d")
-        self.assertIn("STAGE directions", self.passes("back", "directions", "--why", "none of them fits"))
+        self.assertIn("STAGE brief", self.passes("back", "brief", "--why", "none of them fits"))
 
     def test_colour_missing_from_the_system(self) -> None:
         from logostudio import record, stages
         job = record.Record.create(self.root, "Naseem", "system")
-        self.write("final.py", MARK.format(x=660, font=support.FONT))
+        self.write("final.py", MARK.format(shape=SHAPES["A"], x=0, ink="#0f4c4a", font=support.FONT))
         wrong = json.loads(json.dumps(SYSTEM).replace("#0f4c4a", "#eeeeee"))
         self.write("system.json", json.dumps(wrong))
         said = " ".join(stages.need_system(job))

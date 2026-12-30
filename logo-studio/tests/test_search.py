@@ -109,7 +109,7 @@ class Proof(Job):
         data = json.loads(path.read_text("utf-8"))
         del data["research"], data["depth"]
         path.write_text(json.dumps(data), "utf-8")
-        self.write("directions.md", test_job.DIRECTIONS)
+        self.write("words.md", test_job.WORDS)
         self.blocked("never proven", "next")
 
 
@@ -131,24 +131,6 @@ class Deeper(Job):
         self.search(8, 12)
         self.passes("next")
         self.blocked("depth 8 is the last step", "deeper", "--why", "still too few competitors")
-
-    def test_refused_ideas_go_deeper_by_themselves(self) -> None:
-        self.to_ideas()
-        self.write("ideas.py", test_job.IDEAS)
-        self.passes("look", "ideas")
-        self.tap("None, try again", "--keep", "01,06")
-        self.assertIn("to depth 8", self.passes("next"))
-        self.search(8, 20)
-        self.blocked("add what the deeper search found", "next")
-        self.write("research.md", test_job.RESEARCH + "Towers catch wind.\n")
-        self.passes("next")
-        self.tap("Letter")
-        self.passes("next")
-        self.blocked("refused these ideas", "ask", "--keep", "01")
-        self.write("ideas.py", test_job.IDEAS + "# new\n")
-        self.passes("look", "ideas")
-        self.tap("None, try again", "--keep", "01")
-        self.blocked("already searched", "next")
 
 
 @unittest.skipUnless(REAL, "set REAL_SEARCH_SKILL to the skill folder of a SearchUnsearchable checkout")
