@@ -8,7 +8,7 @@ from unittest import mock
 
 import support
 import test_job
-from logostudio import Art, circle, looking, record, rect, rooms, scenes
+from logostudio import Art, circle, looking, record, rect, rooms, scenes, workshop
 from PIL import Image
 
 
@@ -119,6 +119,12 @@ IDEAS["42 sun door"] = IDEAS["43 gate"] = Art().add(ring(0, 0, 100, 70) | rect(-
         self.write("rooms/A/mark.py", "from logostudio import *\ncircle(1, 2)\n")
         self.blocked("mark.py (line 2): TypeError", "look", "A")
 
+    def test_a_drawing_that_never_ends_is_stopped(self) -> None:
+        self.write("rooms/A/ideas.py", "from logostudio import *\n\n\nwhile True:\n    circle(0, 0, 9)\n")
+        with mock.patch.object(workshop, "LONGEST", 1):
+            self.blocked("ideas.py (line ", "look", "A", "ideas")
+            self.blocked("move a point a little", "look", "A", "ideas")
+
     def test_notes_are_honest(self) -> None:
         self.quick()
         self.room("A")
@@ -136,6 +142,7 @@ IDEAS["42 sun door"] = IDEAS["43 gate"] = Art().add(ring(0, 0, 100, 70) | rect(-
                 self.assertIn(reason, self.passes("status"))
         self.write("rooms/A/notes.md", test_job.NOTES.replace("an open window", "none, the moon alone is stronger"))
         self.assertNotIn("A: ", self.passes("status"))
+        self.assertIn("DONE  room A is finished", self.passes("status", "A"))
 
     def test_three_good_rooms_are_enough(self) -> None:
         self.quick()
@@ -148,6 +155,7 @@ IDEAS["42 sun door"] = IDEAS["43 gate"] = Art().add(ring(0, 0, 100, 70) | rect(-
 
     def test_a_room_asks_only_about_itself(self) -> None:
         said = self.passes("status", "B")
+        self.assertNotIn("DONE", said)
         self.assertIn("TODO  B: draw", said)
         for other in ("A: ", "C: ", "D: ", "ROOM"):
             self.assertNotIn(other, said)

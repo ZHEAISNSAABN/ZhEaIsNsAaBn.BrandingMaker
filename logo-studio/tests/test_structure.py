@@ -6,7 +6,7 @@ import unittest
 
 import support
 import test_job
-from logostudio import Art, circle, rect, ring, stroke, text
+from logostudio import Art, circle, polygon, rect, ring, stroke, text
 from logostudio.looking import main_colour
 from logostudio.structure import check_structure, guides, is_stroke, letter_lines, sort_out, thickness
 from logostudio.workshop import ScriptError, mark
@@ -34,6 +34,9 @@ class Measuring(unittest.TestCase):
     def test_a_spot_has_no_line_weight(self) -> None:
         self.assertFalse(is_stroke(circle(0, 0, 50)) or is_stroke(rect(0, 0, 50, 60)))
         self.assertTrue(is_stroke(ring(0, 0, 50, 40)))
+        sails = [polygon([(x, 0), (x + 90, 200), (x - 60, 200)]) for x in (0, 200, 400)]
+        self.assertFalse(is_stroke(sails[0] | sails[1] | sails[2]), "three solid spots are not a line")
+        self.assertTrue(is_stroke(ring(0, 0, 50, 40) | ring(200, 0, 50, 40)))
 
     def test_letter_lines_ignore_arabic_dots_and_tails(self) -> None:
         word = text("نسيم", support.FONT, 400, 700)
