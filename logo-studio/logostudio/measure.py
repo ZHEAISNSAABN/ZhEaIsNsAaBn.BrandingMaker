@@ -15,7 +15,7 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 from .art import HEX, Art, Box, Drawing, Layer, Part, contrast, lightness, proportion, read, render
-from .bezier import Segment, direction_at, length, missing_extremes
+from .bezier import Point, Segment, direction_at, length, missing_extremes
 from .shapes import Contour
 
 FAKE_RUN = 6  # this many short straight pieces in a row is a fake curve
@@ -127,11 +127,11 @@ def _fake_curves(contour: Contour) -> int:
     return found
 
 
-def _bumps(contour: Contour) -> int:
+def _bumps(contour: Contour) -> list[Point]:
     """Joins that are almost smooth, so the edge shows a dent."""
-    return sum(1 for index, segment in enumerate(contour)
-               if 1.5 < abs(_bend(contour[index - 1], segment)) < 9
-               and 4 in (len(segment), len(contour[index - 1])))
+    return [segment[0] for index, segment in enumerate(contour)
+            if 1.5 < abs(_bend(contour[index - 1], segment)) < 9
+            and 4 in (len(segment), len(contour[index - 1]))]
 
 
 def _almost_straight(contour: Contour) -> int:
@@ -144,7 +144,7 @@ def _almost_straight(contour: Contour) -> int:
     return found
 
 
-def _check_outline(report: Report, part: Part, scale: float) -> dict[str, int]:
+def _check_outline(part: Part, scale: float, where: dict[str, list[Point]]) -> dict[str, int]:
     count = {"points": part.shape.points, "curves": 0, "extremes": 0, "fake": 0,
              "bumps": 0, "specks": 0, "leaning": 0}
     if part.kind == "type":
@@ -153,8 +153,10 @@ def _check_outline(report: Report, part: Part, scale: float) -> dict[str, int]:
         count["curves"] += sum(len(s) == 4 for s in contour)
         count["extremes"] += sum(bool(missing_extremes(s, scale * 0.002)) for s in contour)
         count["fake"] += _fake_curves(contour)
-        count["bumps"] += _bumps(contour)
-        count["specks"] += sum(length(s, 4) < scale * 0.0008 for s in contour)
+        for key, places in (("bumps", _bumps(contour)),
+                            ("specks", [s[0] for s in contour if length(s, 4) < scale * 0.0008])):
+            count[key] += len(places)
+            where.setdefault(key, []).extend(places)
         count["leaning"] += _almost_straight(contour)
     return count
 
@@ -170,12 +172,14 @@ OUTLINE_RULES = (
 
 def _outlines(report: Report, drawing: Drawing, scale: float) -> None:
     total: dict[str, int] = {}
+    where: dict[str, list[Point]] = {}
     for part in drawing.parts:
-        for key, value in _check_outline(report, part, scale).items():
+        for key, value in _check_outline(part, scale, where).items():
             total[key] = total.get(key, 0) + value
     for key, level, code, words in OUTLINE_RULES:
         if total.get(key):
-            report.add(level, code, words.format(total[key]))
+            spots = ", ".join(f"({x:.0f}, {y:.0f})" for x, y in where.get(key, [])[:3])
+            report.add(level, code, words.format(total[key]) + (f"; near {spots}" if spots else ""))
     report.facts.update(points=total.get("points", 0), curves=total.get("curves", 0))
 
 
@@ -284,21 +288,31 @@ def _crowded(art: Art, over: Layer, under: Layer) -> bool:
     return bool((masks[0] & masks[1]).any())
 
 
-def _check_pair(report: Report, over: Layer, under: Layer) -> None:
+SAME_DARKNESS = 1.4  # contrast below which two touching colours read as one in grey
+
+
+def _colours_meet(report: Report, art: Art, over: Layer, under: Layer, shared: float) -> None:
+    """Two different colours that overlap or touch."""
+    if shared > 0.9:
+        report.add("fix", "needs-colour", f"{over.colour} sits on {under.colour} and vanishes "
+                                          "in one colour; cut it out with `-`")
+    elif contrast(over.colour, under.colour) < SAME_DARKNESS and _crowded(art, over, under):
+        report.add("note", "same-darkness", f"{over.colour} and {under.colour} are equally dark; where they "
+                                            "meet, the edge disappears in grey")
+    elif shared > 0.03:
+        report.add("note", "overlap", f"{over.colour} overlaps {under.colour}; "
+                                      "check the black version still reads")
+
+
+def _check_pair(report: Report, art: Art, over: Layer, under: Layer) -> None:
     """Two layers that share space can crash or lose their edge."""
-    if not _near(over, under) or lightness(over.colour) > 0.9:
+    if not _near(over, under, art.bounds) or lightness(over.colour) > 0.9:
         return
     shared = (over.shape & under.shape).area / (min(over.shape.area, under.shape.area) or 1)
     if over.kind == under.kind == "type" and shared > 0:
         report.add("fix", "words-touch", "two lines of lettering run into each other; move them apart")
-    elif over.colour == under.colour:
-        return
-    elif shared > 0.9:
-        report.add("fix", "needs-colour", f"{over.colour} sits on {under.colour} and vanishes "
-                                          "in one colour; cut it out with `-`")
-    elif shared > 0.03:
-        report.add("note", "overlap", f"{over.colour} overlaps {under.colour}; "
-                                      "check the black version still reads")
+    elif over.colour != under.colour:
+        _colours_meet(report, art, over, under, shared)
 
 
 def check_art(art: Art, small: bool = False) -> Report:
@@ -308,7 +322,7 @@ def check_art(art: Art, small: bool = False) -> Report:
         return report
     for index, over in enumerate(art.layers):
         for under in art.layers[:index]:
-            _check_pair(report, over, under)
+            _check_pair(report, art, over, under)
             if "type" in (over.kind, under.kind) and _near(over, under, art.bounds) \
                     and _crowded(art, over, under):
                 report.add("fix", "crowded", "lettering is almost touching its neighbour; "

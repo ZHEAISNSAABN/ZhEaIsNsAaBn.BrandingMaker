@@ -4,47 +4,47 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:1f0e4df92cac8a72c17c8f92570c6ff115bb87dc3a787599c254d41421d0f6b0
+- hash: sha256:751bcbec81ae723d3dbeb75e87eeadcf5ab2d536dbef79e5262eeb4e02058b60
   rule_id: AST4
   file: logostudio/search.py
   reason: 'AST4 accepted: runs only SearchUnsearchable''s own round_log.py `check` on the job''s log, with an explicit argument list, shell=False and a time limit'
-- hash: sha256:08a39ff778b70e817967b37a982645e0ed2cf87ca89f5fd2da9edfc8c4520d56
+- hash: sha256:c4d7c306b6b1c88716230302bcd1612f96fa53dce0a3d48c1bbac2d109bad23a
   rule_id: AST3
   file: logostudio/workshop.py
-  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in stages.py (logo/directions.py, logo/ideas.py, logo/marks/*.py, logo/final.py); running that script is the purpose of the tool'
-- hash: sha256:50ba95eec40005144dfb1740807fbbcaa2fb7810c75e44452a0b7ed4df13645b
+  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in looking.py (logo/rooms/*/ideas.py, logo/rooms/*/six.py, logo/rooms/*/mark.py, logo/final.py); running that script is the purpose of the tool'
+- hash: sha256:94428f1a55eb55f09d44fc8b72a1bc6992894976a89438426c1631572e6d8d20
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:5a2bd3741253f47abe62ac1b10d6e987572e2e2db3aa087e2afaf1c700004ea6
+- hash: sha256:1f742a5d1968468f9aa0bb7df03ea7c9ab8caf263dc74ad0713bed890344e8a0
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:79fcb8b8dadcb5eb341081253475983f2932f53686ff7aa8a93f253ee503c06f
+- hash: sha256:77bcd45832893bcc5e8b54ca01569fae560dfa41ffaa7647d6de6965d797300c
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:8d28c2b3ce9ac48a6d23fcb6f11b1b288773e21a48970555f141e67ef39f1176
+- hash: sha256:1affdb3cd210e0362e619489548e2f177e92a0f401ca697bb68fd8501f38d108
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
-- hash: sha256:cf0df116b8cef74d49d44c1e9564dec28f21ae577949a98ec24fdf3548bfc0f0
+- hash: sha256:646373ad4132cf7f114d4d074931e59f2c6872a133b7a4ee1bee73b033f5619a
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:d26897750cf08c3f1648178bedfa1924e8e209f12951315d41cdf08ea8cf1b3f
+- hash: sha256:3127ac647bed87861e9ac22fd2a53496fc1837a34302987930a6241daf169c91
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:c8a0f8ffd856a98c8ca689a270c4deda19a90e70fbeeddafb6c2b703865c89ce
+- hash: sha256:1c9030a82c044f92a6142e2b1f6381f7c25a4d54682285708166f2923816e0a7
   rule_id: TT2
   file: logostudio/search.py
   reason: 'TT2 accepted: the environment only names the SearchUnsearchable folder and its log file; the value is used as a path for SearchUnsearchable''s own round_log.py, never as shell text'
-- hash: sha256:cde261e9a1c499e42f61a76da726c29891fd99b347bda7a01dfd02e849a140c9
+- hash: sha256:12ff478566068f07563dfec192366e76eaf3a2c9add73b37f103d024034e3a4b
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'
-- hash: sha256:5390c345a616be26954989c61e44a2b54e24f4f225e425f5c2593cf9c1abb279
+- hash: sha256:c2250441542a80b630bda6e1347bd9243265d3718f44692a7eb79156b2c63401
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'

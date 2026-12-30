@@ -6,7 +6,7 @@ Packages (each has its own version; no tagged releases yet):
 - `shared/` — guard contracts, versioned handoff schema, glossary (entity brief schema and evidence/status discipline: planned for v1).
 - `brand-naming/` — generate → eliminate → prove naming skill (spec accepted 2026-12-22).
 - `logo-maker/` — logo/identity maker skill (spec accepted 2026-12-22).
-- `logo-studio/` - a second, separate way to make a logo: draw real curves, look, fix, deliver. It replaces nothing yet; `logo-studio/COMPARE.md` says how to run both side by side.
+- `logo-studio/` - a second, separate way to make a logo: ideas from words and four separate rooms, drawn with real curves, three finished logos shown in use. It replaces nothing yet; `logo-studio/COMPARE.md` says how to run both side by side.
 - `website-maker/` — later, not started.
 
 Data rule: hold the frame, search the world. Framework/border data lives in the skills as dated packs; per-case data is fetched live via SearchUnsearchable and never auto-promoted.
@@ -25,7 +25,10 @@ Data rule: hold the frame, search the world. Framework/border data lives in the 
 
 - Its own skill (`branding-maker:logo-studio`), run folder (`.logo-studio/`), hook, tests and version. The `branding-maker` skill, its gates and its files are unchanged.
 - It needs Python 3.11+ and the libraries in `logo-studio/requirements.txt` (the old path needs none).
-- **It does not run without SearchUnsearchable 2.5.4 or newer.** Research goes to depth 4. If the data is thin or the user refuses every idea, it goes 4 layers deeper, once, to depth 8. SearchUnsearchable checks its own log; no rule of it is copied here. The check proves the search ran, not that the log is about this brand.
+- **It does not run without SearchUnsearchable 2.5.4 or newer.** Research goes to depth 4. If the data is thin or the user refuses every logo, it goes 4 layers deeper, once, to depth 8. SearchUnsearchable checks its own log; no rule of it is copied here. The check proves the search ran, not that the log is about this brand.
+- It holds the job to the brief: every script the brief names is drawn, and each logo answers each thing to avoid. Code checks that the answer is written; the user's eye checks that it is true. The same goes for notes: the link must be opened, but code does not read whether the page says it.
+- Ideas start from words, not letters: 40 words, then four rooms with different starts that do not see each other. Each makes about 40 rough black drawings, a best six, and one logo redrawn at least six times. The user sees two or three finished logos in a real place (shop, developer, channel or general), with one recommended.
+- Code counts the words, drawings and versions and checks that the notes are filled in. It cannot tell whether an idea is good, whether a helper looked into another room, or whether six versions got better. `Lookalike` lines are written by the model and are not a trademark search.
 - It teaches and checks structure: type, layout and one base unit. A structure rule can be broken on purpose with a written reason. Its limits are starting values chosen here, not a standard.
 - Code writes the record and measures the real SVG, PNG and PDF files. The model draws, looks at a rendered sheet, and fixes.
 - Its hook witnesses the user's taps and protects the record. It reads the tool call, so a script that hides the folder name can get past it. Without a hook, answers are marked "reported by the assistant".

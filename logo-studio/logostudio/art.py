@@ -105,6 +105,12 @@ class Art:
                 else everything | layer.shape
         return Art().add(everything, colour)
 
+    def painted(self, colour: str) -> Art:
+        """The same layers, each in one colour; letters stay letters."""
+        art = Art()
+        art.layers = [Layer(layer.shape, colour, layer.kind) for layer in self.layers]
+        return art
+
     def svg(self, margin: float = 0.0, title: str = "") -> str:
         """margin: empty space on each side, as a share of the height."""
         left, top, right, bottom = self.bounds
