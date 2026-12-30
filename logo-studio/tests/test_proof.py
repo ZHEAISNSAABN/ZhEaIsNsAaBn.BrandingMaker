@@ -34,7 +34,7 @@ class Research(test_job.Job):
         thin = test_job.RESEARCH.replace("- One:", "- Eataly:")
         self.write("research.md", thin)
         self.blocked("## Limits", "next")
-        self.write("research.md", thin + "## Limits\nOnly two sites opened; the third brand is known from an article.\n")
+        self.write("research.md", thin + "Only two sites opened; the third brand is known from an article.\n")
         self.passes("next")
         self.passes("report")
         self.assertIn("own sites opened: 2", (self.root / "logo/report.md").read_text("utf-8"))
@@ -47,6 +47,7 @@ class Research(test_job.Job):
 
     def test_how_a_logo_was_seen_must_be_true(self) -> None:
         self.refuse("say how its look is known", "a leaf [text]", "a leaf")
+        self.refuse("open 3 logos of competitors as pictures", "## Limits\nPictures: this test has no web", "## Limits\nNo web here")
         self.refuse("logo/seen/one.png is not a picture", "a leaf [text]", "a leaf [picture: logo/seen/one.png]")
         (self.root / "logo/seen").mkdir()
         Image.new("RGB", (300, 200), "white").save(self.root / "logo/seen/one.png")
@@ -99,11 +100,13 @@ class Brief(test_job.Job):
         self.passes("next")
         self.assertIn("read `arabic.md` too", (self.root / "logo/rooms/A/START.md").read_text("utf-8"))
         body = test_job.MARK.format(shape=test_job.SHAPES["A"], x=0, ink="#111111", font=support.FONT)
+        self.quick()
+        self.mark("A", 24, alone=True)
         self.write("rooms/A/mark.py", body)
-        self.blocked("LOGO needs `second`", "look", "A")
+        self.blocked("LOGO needs `second`", "look", "A", "--fixed", "added the name in Latin")
         self.write("rooms/A/mark.py", body + "LOGO['second'] = Art().add(text('\u0646\u0633\u064a\u0645', "
                                              f"{support.FONT!r}, 300, 600), '#111111', lettering=True)\n")
-        self.passes("look", "A")
+        self.passes("look", "A", "--fixed", "added the name in both scripts")
         self.assertTrue((self.root / "logo/build/A/second.svg").is_file())
 
 

@@ -34,23 +34,30 @@ RESEARCH = """## Competitors
 - Three: http://three.example/ a flake [text]
 ## Repeated ideas to avoid
 snowflakes, sun pairs, three air lines
+Never draw: snowflake, sun, swoosh
 ## What we learned
 They all sell cold. Nobody sells calm air, so this one should show rest.
+## Limits
+Pictures: this test has no web, so no logo of a competitor could be opened.
 """
 WORDS = """## Words
 Parts: {parts}
 Moments: """ + ", ".join(f"moment{n}*" for n in range(10)) + """
 ## Rooms
 A: moon meets window
+Things A: moon*, window*, curtain*, star*, bed*, lamp*
 B: wind meets sleep
+Things B: pillow*, cloud*, flag*, kite*, blanket*, feather*
 C: a character that rests
+Things C: cat*, owl*, camel*, hammock*, tent*, palm tree*
 D: open, the idea nobody expects
 """
 WORDS = WORDS.format(parts=", ".join(f"part{n}" for n in range(30)))
 IDEAS = """from logostudio import *
 def cells(n):
-    return join(*(rect(k % 3 * 100, k // 3 * 100, 100, 100)
-                  for k in range(9) if k in (0, 8) or n >> (k - 1) & 1))
+    bits = n * 40503 >> 3 & 0xFFFF  # far apart, but the same every time
+    return join(*(rect(k % 4 * 100, k // 4 * 100, 100, 100)
+                  for k in range(16) if k in (0, 15) or bits >> k & 1))
 IDEAS = {f"{n:02d} idea": Art().add(cells(n)) for n in range(1, 41)}
 """
 SIX = IDEAS.replace("IDEAS = {", "SIX = {").replace("range(1, 41)", "range(1, 7)")
@@ -67,6 +74,7 @@ place = 2 * UNIT + shape.width + word.width / 2
 primary = Art().put(symbol).add(word.at(place, 400), "{ink}", lettering=True)
 LOGO = {{"primary": primary, "symbol": symbol, "small": symbol}}
 """
+ALONE = "LOGO = {'symbol': symbol}\n"
 NOTES = """Name: Sleeping moon
 Phone: a moon with a window cut in it
 First: a moon
@@ -135,10 +143,11 @@ class Job(support.InFolder):
         self.write("words.md", WORDS)
         self.passes("next")
 
-    def mark(self, name: str, x: int, fixed: str = "", ink: str = "#111111", shape: str = "A") -> str:
+    def mark(self, name: str, x: int, fixed: str = "", ink: str = "#111111", shape: str = "A",
+             alone: bool = False) -> str:
         """Draw one version of a logo and look at it."""
         self.write("final.py" if name == "final" else f"rooms/{name}/mark.py",
-                   MARK.format(shape=SHAPES[shape], x=x, ink=ink, font=support.FONT))
+                   MARK.format(shape=SHAPES[shape], x=x, ink=ink, font=support.FONT) + (ALONE if alone else ""))
         return self.passes("look", name, "--fixed", fixed)
 
     def room(self, name: str, looks: int = 2) -> None:
@@ -149,14 +158,14 @@ class Job(support.InFolder):
         self.write(f"{folder}/six.py", SIX)
         self.passes("look", name, "six")
         for x in range(looks):
-            self.mark(name, x * 2, "moved the opening a little more" if x else "",
-                      "#111111" if x < looks - 1 else "#0f4c4a", name)
+            self.mark(name, x * 80, "moved the opening a little more" if x else "",
+                      "#111111" if x < looks - 1 else "#0f4c4a", name, x < min(looks - 1, looking.BLACK_LOOKS))
         self.write(f"{folder}/notes.md", NOTES)
 
     def quick(self) -> None:
         """Fewer ideas and looks than a real room needs: only the numbers change."""
         self.many = IDEAS.replace("range(1, 41)", "range(1, 7)")
-        for module, limit, value in ((rooms, "LEAST_LOOKS", 2), (rooms, "LEAST_IDEAS", 6),
+        for module, limit, value in ((rooms, "LEAST_SHAPES", 2), (rooms, "LEAST_IDEAS", 6),
                                      (looking, "BLACK_LOOKS", 1)):
             change = mock.patch.object(module, limit, value)
             change.start()

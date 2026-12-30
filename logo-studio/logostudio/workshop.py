@@ -1,9 +1,11 @@
 """Runs the drawing scripts of a job and returns their artwork."""
 from __future__ import annotations
 
+import _thread
 import os
 import pathlib
 import runpy
+import threading
 import traceback
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -15,6 +17,7 @@ from .structure import CODES
 
 ROLES = ("primary", "symbol", "small", "stacked", "second", "dark")
 NEEDED = ("primary", "symbol", "small")
+LONGEST = 60  # seconds a drawing script may run
 SECOND = "`second`: the same logo with the name in the other script of the brief"
 
 
@@ -32,17 +35,47 @@ def _inside(folder: pathlib.Path) -> Iterator[None]:
         os.chdir(before)
 
 
+@contextmanager
+def _limited(script: pathlib.Path) -> Iterator[None]:
+    """Joining or cutting some curves takes the curve library a minute or more; stop it and say where."""
+    if threading.current_thread() is not threading.main_thread():
+        yield  # only the main thread can be stopped from outside
+        return
+    late = threading.Event()
+
+    def stop() -> None:
+        late.set()
+        _thread.interrupt_main()
+
+    clock = threading.Timer(LONGEST, stop)
+    clock.daemon = True
+    clock.start()
+    try:
+        yield
+    except KeyboardInterrupt as error:
+        if not late.is_set():
+            raise
+        raise ScriptError(f"{script.name}{_place(script, error)}: still busy after {LONGEST} seconds. Some curves take "
+                          "far too long to join or cut; move a point a little, or use fewer points there") from error
+    finally:
+        clock.cancel()
+
+
+def _place(script: pathlib.Path, error: BaseException) -> str:
+    lines = [frame.lineno for frame in traceback.extract_tb(error.__traceback__) if frame.filename == str(script)]
+    return f" (line {lines[-1]})" if lines else ""
+
+
 def _run(script: pathlib.Path, root: pathlib.Path) -> dict[str, Any]:
     if not script.is_file():
         raise ScriptError(f"{script.name} does not exist yet")
     try:
-        with _inside(root):
+        with _limited(script), _inside(root):
             return runpy.run_path(str(script))
+    except ScriptError:
+        raise
     except Exception as error:  # any fault in the script is reported, not raised
-        lines = [f"line {frame.lineno}" for frame in traceback.extract_tb(error.__traceback__)
-                 if frame.filename == str(script)]
-        where = f" ({lines[-1]})" if lines else ""
-        raise ScriptError(f"{script.name}{where}: {type(error).__name__}: {error}") from error
+        raise ScriptError(f"{script.name}{_place(script, error)}: {type(error).__name__}: {error}") from error
 
 
 def _artworks(found: Any, name: str, script: str) -> dict[str, Art]:
@@ -66,6 +99,7 @@ class Mark:
     logo: dict[str, Art]
     unit: float
     meant: dict[str, str]
+    finished: bool = True  # False: the shape alone, before the name and the small version
 
 
 def _unit(found: Any, primary: Art, script: str) -> float:
@@ -101,12 +135,17 @@ def _roles(logo: dict[str, Art], script: str, second: bool) -> None:
 
 
 def mark(script: pathlib.Path, root: pathlib.Path, second: bool = False) -> Mark:
-    """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}"""
+    """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}
+
+    The first versions hold only `symbol`: the shape alone.
+    """
     found = _run(script, root)
     logo = _artworks(found.get("LOGO"), "LOGO", script.name)
-    _roles(logo, script.name, second)
+    finished = set(logo) != {"symbol"}
+    if finished:
+        _roles(logo, script.name, second)
     idea = str(found.get("IDEA") or "").strip()
     if len(idea.split()) < 4:
         raise ScriptError(f'{script.name}: set IDEA = "..." to one sentence that says the idea')
-    return Mark(idea, logo, _unit(found.get("UNIT"), logo["primary"], script.name),
-                _meant(found.get("MEANT"), script.name))
+    unit = _unit(found.get("UNIT"), logo["primary"], script.name) if finished else 0.0
+    return Mark(idea, logo, unit, _meant(found.get("MEANT"), script.name), finished)

@@ -1,7 +1,7 @@
 ---
 name: brand-naming
 description: Generate eliminate prove brand names evidence gates rooms provenance orbit dirty availability decision secure watch.
-version: 0.1.12
+version: 0.1.13
 permissions: [network, file_read, file_write]
 ---
 # Brand Naming consumer entry
@@ -14,7 +14,8 @@ Run ledger every stage artifact; `python3 checkers/run_validator.py <run.json>` 
 Async backbone immediate phase/gap/blocked events JSONL log, honest push limit, soft depth cap.
 Output recommendation minority evidence skipped gates unknowns handoff.
 
-SearchUnsearchable fetch: public repo ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod branch, public fetch; preflight verifies presence, absent = provisional. Intake.py invocation artifact required, SPEC attestation artifact required.
+SearchUnsearchable fetch: public repo ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable Prod branch (2.5.4 or newer; 2.5.4 is bf106085), public fetch; preflight verifies presence and version. Intake.py invocation artifact required, SPEC attestation artifact required.
+A missing dependency names its install path: the stop message gives the exact install commands per host, and a host that cannot install it says so plainly instead of dead-ending. When SearchUnsearchable is missing, too old, or the fetch fails, the stop message relays these paths before any provisional-acceptance ask: Claude Code — `/plugin marketplace add ZHEAISNSAABN/ZhEaIsNsAaBn.Skills`, then `/plugin install search-unsearchable@zheaisnsaabn` (update: `/plugin marketplace update zheaisnsaabn`, then `/plugin update search-unsearchable@zheaisnsaabn`). Any host with a skills folder — download the release zip from github.com/ZHEAISNSAABN/ZhEaIsNsAaBn.SearchUnsearchable/releases (or clone that repo) and put its `skills/search-unsearchable` folder in the host's skills folder, or upload it where the host takes skill uploads. Installed somewhere unusual: give the run its skill folder path. A host that cannot install skills or run Python cannot run the full naming pipeline: say so plainly, keep the brief and intake, and move to a host that can; provisional work only after the Approver explicitly accepts the named gap, never as a silent substitute.
 
 Provisional is a state, not permission: provisional/degraded work requires explicit Approver acceptance recorded in the ledger before proceeding; silence is not acceptance. Provisional handoff: concept exploration allowed, kit packaging blocked.
 

@@ -91,6 +91,35 @@ def _tiles(logo: dict[str, str], last: str | None) -> list[tuple[str, Image.Imag
     ]
 
 
+def look_shape(symbol: str, title: str, last: str | None) -> Image.Image:
+    """The shape alone, large, beside the version before; the name comes later."""
+    black = on_paper(symbol, 480, 360, margin=0.16, ink=(0, 0, 0))
+    return _grid([
+        ("the version before" if last else "first version", on_paper(last or symbol, 480, 360, margin=0.1)),
+        ("now: better, or only different?", on_paper(symbol, 480, 360, margin=0.16)),
+        ("mirrored: any other picture in it?", ImageOps.mirror(black)),
+        ("upside down: any other picture in it?", black.rotate(180)),
+        ("blurred: what stays?", black.filter(ImageFilter.GaussianBlur(9))),
+        ("points and handles", on_paper(_points_svg(read(symbol)), 480, 360, margin=0.04)),
+        ("32 px x9", _tiny(symbol, 32, 9)), ("16 px x18", _tiny(symbol, 16, 18))], title)
+
+
+def _grid(tiles: list[tuple[str, Image.Image]], title: str, more: int = 0) -> Image.Image:
+    """Tiles in two columns, with `more` empty space under them."""
+    sheet = Image.new("RGB", (1000, _foot(tiles) + more), (238, 238, 238))
+    pen = ImageDraw.Draw(sheet)
+    pen.text((16, 10), title, fill=INK, font=sheet_font(22))
+    for index, (name, tile) in enumerate(tiles):
+        x, y = 12 + index % 2 * 494, 46 + index // 2 * 396
+        sheet.paste(tile, (x + (480 - tile.width) // 2, y + 22))
+        pen.text((x, y), name, fill=GREY, font=sheet_font(15))
+    return sheet
+
+
+def _foot(tiles: list[tuple[str, Image.Image]]) -> int:
+    return 50 + len(tiles) // 2 * 396
+
+
 def look(logo: dict[str, str], title: str = "", structure: tuple[str, list[str]] | None = None,
          last: str | None = None) -> Image.Image:
     """One sheet with everything a designer checks by eye.
@@ -99,15 +128,10 @@ def look(logo: dict[str, str], title: str = "", structure: tuple[str, list[str]]
     """
     parse(logo["primary"])
     tiles = _tiles(logo, last)
-    foot = 50 + len(tiles) // 2 * 396
+    foot = _foot(tiles)
     height = foot + (510 if structure else 0)
-    sheet = Image.new("RGB", (1000, height + (400 if "second" in logo else 0)), (238, 238, 238))
+    sheet = _grid(tiles, title, height - foot + (400 if "second" in logo else 0))
     pen = ImageDraw.Draw(sheet)
-    pen.text((16, 10), title, fill=INK, font=sheet_font(22))
-    for index, (name, tile) in enumerate(tiles):
-        x, y = 12 + index % 2 * 494, 46 + index // 2 * 396
-        sheet.paste(tile, (x + (480 - tile.width) // 2, y + 22))
-        pen.text((x, y), name, fill=GREY, font=sheet_font(15))
     if structure:
         _structure(sheet, foot, *structure)
     if "second" in logo:
