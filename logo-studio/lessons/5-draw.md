@@ -2,6 +2,8 @@
 
 The logo of a room lives in its `mark.py`.
 
+**The first four versions are only the shape**, in `#111111`: `LOGO = {"symbol": symbol()}`. No name, no layout, no colour. When the shape is good, the script grows into this (colours: `colour.md`):
+
 ```python
 from logostudio import *
 IDEA = "The Arabic noon, a bowl under a dot, as calm air settling"
@@ -13,11 +15,9 @@ def symbol(heavy=0):
     return Art().add(bowl, "#0f4c4a").add(circle(500, 385, 105 + heavy / 2), "#e2743b")
 
 word = text("Naseem", "logo/fonts/Cairo-slnt-wght.ttf", 430, 600)
-primary = Art().put(symbol(), 0, 0).add(word.move(1000, 300), "#0f4c4a", lettering=True)
+primary = beside(symbol(), word, "#0f4c4a", UNIT)   # above(...) puts the name under it
 LOGO = {"primary": primary, "symbol": symbol(), "small": symbol(heavy=40)}   # "stacked" and "dark" are optional; "second" is needed when the brief has two scripts
 ```
-
-The first four versions are in `#111111` only. The colours above come later (`colour.md`).
 
 ## Drawing words
 
@@ -30,6 +30,7 @@ curve([(500, 100), corner(900, 800), toward(300, 700, 180)])   # smooth, sharp, 
 stroke([(100, 700), (400, 300), (900, 500)], [(0, 20), (.5, 140), (1, 20)], ends="round")
 polygon([(0, 0), (400, 0), (200, 300)], radius=30)
 repeat(shape, 6, around=(500, 500))
+beside(symbol, word, "#111111", UNIT, gap=2, tall=1.6)   # a clean layout; above(...) the same, stacked
 text("نسيم", "logo/fonts/X.ttf", size=400, weight=700, kashida={2: 1})
 shape.move(dx, dy).scale(1.2).rotate(15).mirror().flip().at(x, y).fit(x, y, w, h)
 Art().add(shape, "#0f4c4a").add(word, "#0f4c4a", lettering=True).put(other, dx, dy, scale=.5)
@@ -62,7 +63,7 @@ y grows downward. `toward` angles: 0 right, 90 down, 180 left, 270 up. Work abou
 | emblem | clubs, tradition | breaks at small sizes |
 | mascot | playful, families, sport | wrong for a formal brand |
 
-Side by side fits wide places, stacked fits square ones. `built in` and `inside` are the hardest to keep readable.
+`beside` and `above` do the arithmetic below. Change `gap` and `tall`, then trust your eye; a heavy symbol may need a smaller `tall`. Side by side fits wide places, stacked fits square ones. `built in` and `inside` are the hardest to keep readable.
 
 **One size behind everything.** `UNIT` is usually the main stroke. Settle it when the shape is settled:
 

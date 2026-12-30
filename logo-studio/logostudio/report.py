@@ -1,12 +1,26 @@
 """One file that tells how a job really went, for the user or a judge."""
 from __future__ import annotations
 
+import datetime
+
+from .looking import shapes_drawn
 from .papers import sections
 from .record import Record, digest, now
 
 
-def _looks(record: Record) -> list[str]:
+def _pace(record: Record) -> list[str]:
+    """Many looks are not many drawings, and a look of ten seconds is not a look."""
     rows = []
+    for name in [name for name in record.looked_at() if len(name) == 1]:
+        times = [datetime.datetime.fromisoformat(entry["at"]) for entry in record.looks(name)]
+        gaps = sorted((b - a).total_seconds() for a, b in zip(times, times[1:]))
+        middle = f", usually {gaps[len(gaps) // 2]:.0f} seconds apart" if gaps else ""
+        rows.append(f"- **{name}**: {len(times)} looks, {shapes_drawn(record, name)} different shapes{middle}")
+    return rows
+
+
+def _looks(record: Record) -> list[str]:
+    rows = _pace(record)
     for name in record.looked_at():
         for number, entry in enumerate(record.looks(name), 1):
             rows.append(f"- **{name}, look {number}** ({entry['at']}): "

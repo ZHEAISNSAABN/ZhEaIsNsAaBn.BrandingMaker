@@ -49,11 +49,14 @@ def need_research(record: Record) -> list[str]:
         return problems
     text = read(path)
     rivals = papers.rivals(text)
+    if len(papers.never_draw(record.work)) < 3:
+        return ["research.md: under `## Repeated ideas to avoid` add a line `Never draw: ...` with at least 3 things "
+                "in one or two words each, such as `hexagon, bracket, twin arc`"]
     problems = _too_few(record, rivals, sections(text).get(LIMITS, "")) or [
         *(f"research.md: {link} was never opened in the search"
           for link in search.not_opened(record, links(text))),
         *papers.loose_claims(text, (*(name for name, _ in RESEARCH), LIMITS)),
-        *papers.seen_problems(record.root, rivals)]
+        *(papers.seen_problems(record.root, rivals) or papers.picture_problems(rivals, text))]
     if not problems:
         search.keep_proof(record, verdict, papers.known_by(rivals))
     return problems
@@ -66,6 +69,7 @@ def _too_few(record: Record, rivals: list[papers.Rival], limits: str) -> list[st
     if own >= LEAST_COMPETITORS:
         return []
     last = search.depth(record) == search.LAST_DEPTH
+    limits = "\n".join(line for line in limits.splitlines() if not line.startswith("Pictures:"))
     if last and rivals and len(limits.split()) >= 8:
         return []
     more = f"Nothing more to find at the last depth? Say so in 8 words or more, under the heading ## {LIMITS}" if last \
@@ -112,6 +116,10 @@ def need_pick(record: Record) -> list[str]:
     problems = _choice(record)
     if problems:
         return problems
+    letters = [name for name in shown(record) if rooms.from_letters(record, name)]
+    if len(letters) > 1:
+        return [f"{' and '.join(letters)} both start from letters; show one of them at most. "
+                "Initials are the first idea everybody has"]
     logos = {name: built(record, name)[0].logo for name in shown(record)}
     return [f"{a} and {b} look the same; show really different logos"
             for a, b in alike(logos, "primary", "symbol")]
@@ -208,7 +216,12 @@ def ask_pick(record: Record) -> Question:
     return Question("Which logo should I finish?", [*options, NONE_FITS], sheets,
                     [record.work / "choice.md", *(record.work / f"rooms/{letter}/{file}" for letter in letters
                                                   for file in ("mark.py", "notes.md"))],
-                    [*say, f"my pick: {line_of(choice, 'Best')}"])
+                    [*say, *_unseen(record), f"my pick: {line_of(choice, 'Best')}"])
+
+
+def _unseen(record: Record) -> list[str]:
+    why = papers.no_pictures(read(record.work / "research.md"))
+    return [f"pictures: no logo of a competitor was seen, because {why}"] if why else []
 
 
 def ask_refine(record: Record) -> Question:

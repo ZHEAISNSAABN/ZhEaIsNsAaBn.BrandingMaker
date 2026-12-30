@@ -12,7 +12,7 @@ import shutil
 import sys
 
 from . import papers
-from .looking import ROOM_LETTERS, built, look_problems
+from .looking import ROOM_LETTERS, built, look_problems, shapes_drawn
 from .measure import twins
 from .papers import read, sections
 from .record import FOLDER, Record
@@ -21,7 +21,8 @@ LESSONS = pathlib.Path(__file__).resolve().parents[1] / "lessons"
 LEAST_WORDS = 40
 LEAST_SEEN = 10
 LEAST_IDEAS = 30  # really different ones, out of about 40
-LEAST_LOOKS = 6
+LEAST_SHAPES = 5  # really different drawings of the one logo
+LEAST_THINGS = 6
 LEAST_ROOMS = 3
 TYPES = ("wordmark", "initials", "single letter", "symbol", "name + symbol", "emblem", "mascot")
 LAYOUTS = ("side by side", "stacked", "built in", "inside", "alone")
@@ -52,6 +53,12 @@ def starts(record: Record) -> dict[str, str]:
     return {letter: start for letter in ROOM_LETTERS if (start := line_of(text, letter))}
 
 
+def things(record: Record, letter: str) -> list[str]:
+    """The nameable things a room starts from; only the starred ones count."""
+    line = line_of(sections(read(record.work / "words.md")).get("Rooms", ""), f"Things {letter}")
+    return [thing.strip(" *") for thing in line.split(",") if thing.strip().endswith("*")]
+
+
 def need_words(record: Record) -> list[str]:
     words, seen = _words(sections(read(record.work / "words.md")).get("Words", ""))
     problems = []
@@ -62,6 +69,10 @@ def need_words(record: Record) -> list[str]:
     found = starts(record)
     if len(found) < len(ROOM_LETTERS):
         return [*problems, "words.md: under `## Rooms` give the start of four rooms, A to D: `A: raw meets cooked`"]
+    problems += [f"words.md: under room {letter} write `Things {letter}: ...` with at least {LEAST_THINGS} starred things "
+                 f"from `{start}` that a child of ten could name and draw: `loaf*, knife*, fish*`"
+                 for letter, start in found.items() if letter != ROOM_LETTERS[-1]
+                 and len(things(record, letter)) < LEAST_THINGS]
     plain = [start.casefold() for start in found.values()]
     if not plain[-1].startswith("open"):
         problems.append("words.md: room D must start with the word open: it looks for the idea nobody expects")
@@ -75,6 +86,13 @@ def need_words(record: Record) -> list[str]:
 
 # --- opening and closing rooms -----------------------------------------
 
+def _things_line(record: Record, letter: str) -> str:
+    """Room D gets none: it looks for its own."""
+    found = things(record, letter)
+    return f"\nThings to start with: {', '.join(found)}. Others are welcome, if a child of ten could name and draw them.\n" \
+        if found else ""
+
+
 def _start_page(record: Record, letter: str, found: dict[str, str]) -> str:
     """All one room may know. The other rooms are not in it."""
     brief, notes = sections(read(record.work / "brief.md")), sections(read(record.work / "research.md"))
@@ -82,7 +100,7 @@ def _start_page(record: Record, letter: str, found: dict[str, str]) -> str:
     others = "; ".join(start for name, start in found.items() if name != letter)
     taken = f"\nNot these, they are taken: {others}\n" if letter == ROOM_LETTERS[-1] else ""
     filled = {
-        "letter": letter, "start": found[letter], "taken": taken, "lessons": str(LESSONS), "root": str(record.root),
+        "letter": letter, "start": found[letter], "things": _things_line(record, letter), "taken": taken, "lessons": str(LESSONS), "root": str(record.root),
         "studio": f'"{sys.executable}" "{LESSONS.parent / "studio.py"}"', "avoid": avoid,
         "arabic": " The name is also Arabic: read `arabic.md` too." if "Arabic" in papers.names(record.work) else "",
         "brief": "\n\n".join(f"**{head}**\n{body}" for head, body in brief.items() if head != "Must avoid"),
@@ -200,9 +218,25 @@ def _against_brief(record: Record, text: str) -> list[str]:
     return problems
 
 
+def _shape_problems(record: Record, letter: str) -> list[str]:
+    count = shapes_drawn(record, letter)
+    if count >= LEAST_SHAPES:
+        return []
+    return [f"{count} different shapes; draw at least {LEAST_SHAPES}: look, change the drawing itself, look again "
+            f"(`look {letter}`). Moving, scaling or colouring it is not a new shape"]
+
+
+def from_letters(record: Record, letter: str) -> bool:
+    """The first thing people see is an initial, by the designer's own notes."""
+    first = re.sub(r"^(A|An|The)\s+", "", line_of(notes_of(record, letter), "First"))
+    name = str(record.data["name"])
+    return bool(re.search(r"\b(letters?|monogram|initials?)\b", first, re.IGNORECASE)
+                or re.search(rf"\b({re.escape(name[:1])}|{re.escape(name[:2])})\b", first))
+
+
 def room_problems(record: Record, letter: str) -> list[str]:
-    problems = _sheet_problems(record, letter) or look_problems(record, letter, LEAST_LOOKS) \
-        or _note_problems(record, letter)
+    problems = _sheet_problems(record, letter) or _shape_problems(record, letter) \
+        or look_problems(record, letter, 1) or _note_problems(record, letter)
     if not problems and _refused_before(record, letter):
         problems = ["too close to a logo the user refused; find another idea"]
     return [f"{letter}: {problem}" for problem in problems]

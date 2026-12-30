@@ -1,7 +1,7 @@
 ---
 name: logo-studio
 description: Finds logo ideas in words and separate rooms, draws them with real curves, shows three finished ones in use and delivers a full kit. The new path, separate from logo-maker.
-version: 0.5.2
+version: 0.6.0
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
@@ -22,11 +22,11 @@ Read one lesson at a time, when its stage starts.
 
 ## How a good logo is born here
 
-1. **Words before shapes.** Map the things of this brand, then look for two that share an outline.
+1. **Words before shapes.** Map things a child of ten could name, then look for two that share an outline.
 2. **One thing that is secretly two.** If you must explain it, it is not there.
 3. **Four closed rooms.** Each has another start and never sees the others.
 4. **Many, then few.** About 40 rough drawings, six, two, one.
-5. **Black first.** Colour comes after the shape is good.
+5. **The shape alone first.** Name, layout and colour come after it is good.
 6. **Redraw, beside the last version.** One change at a time; keep the better one.
 7. **Three finished logos, in their real place.** The user never judges a bare shape or a sentence.
 
