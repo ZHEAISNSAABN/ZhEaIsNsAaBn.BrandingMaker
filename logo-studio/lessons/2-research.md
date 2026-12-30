@@ -6,7 +6,7 @@ Find what everyone in this field already draws, so you can do something else.
 
 - **Depth 4 first.** Split the topic into main categories (competitors, their symbols, the place, its letters and craft ...), then split each one, four layers down. Close a branch only when it really has nothing left to split.
 - **Open pages one after another, never two at once.** SearchUnsearchable refuses a round whose pages opened together, and that cannot be repaired afterwards.
-- **Not enough data?** Run `deeper --why "..."`. It adds 4 layers, once, to depth 8. If the user later refuses every direction or every idea, this happens by itself.
+- **Not enough data?** Run `deeper --why "..."`. It adds 4 layers, once, to depth 8. If the user later refuses every logo, this happens by itself.
 - **Still nothing at 8?** Write what is missing under `## Limits`, say so plainly and ask the user. Never fill the gap from memory.
 
 Then write `logo/research.md`:

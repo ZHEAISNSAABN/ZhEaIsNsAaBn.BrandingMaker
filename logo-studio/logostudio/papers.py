@@ -11,6 +11,7 @@ SCRIPTS = {"Latin": "LATIN", "Arabic": "ARABIC"}
 LINK = re.compile(r"https?://[^\s)>\]]+")
 SOCIAL = ("facebook.com", "instagram.com", "linkedin.com", "tiktok.com", "x.com", "youtube.com")
 SEEN = re.compile(r"\[(text|picture:\s*([^\]]+))\]\s*$", re.IGNORECASE)
+SCENES = ("shop", "developer", "channel", "general")
 PICTURES = (b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff", b"RIFF", b"GIF8")
 
 
@@ -46,6 +47,12 @@ def avoid(work: pathlib.Path) -> list[str]:
     return bullets(sections(read(work / "brief.md")).get("Must avoid", ""))
 
 
+def scene(work: pathlib.Path) -> str:
+    """Where people will meet the logo first; it decides the pictures they are shown."""
+    found = re.search(r"^Scene:[ \t]*(\w+)", sections(read(work / "brief.md")).get("Where it appears", ""), re.MULTILINE)
+    return found[1].lower() if found and found[1].lower() in SCENES else ""
+
+
 def brief_problems(work: pathlib.Path) -> list[str]:
     found, problems = names(work), []
     if not found:
@@ -59,6 +66,9 @@ def brief_problems(work: pathlib.Path) -> list[str]:
             problems.append(f"brief.md: `{script}: {name}` has no {script} letters")
     if not avoid(work):
         problems.append("brief.md: under `## Must avoid` write one `- ` line for each thing")
+    if not scene(work):
+        problems.append("brief.md: under `## Where it appears` write a line `Scene: ...` with one of "
+                        f"{', '.join(SCENES)}: where people will meet the logo first")
     return problems
 
 
