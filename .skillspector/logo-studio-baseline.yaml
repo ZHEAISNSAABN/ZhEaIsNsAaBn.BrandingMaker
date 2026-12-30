@@ -4,7 +4,7 @@ version: 2
 scanner_version: 2.14.0
 rules: []
 fingerprints:
-- hash: sha256:751bcbec81ae723d3dbeb75e87eeadcf5ab2d536dbef79e5262eeb4e02058b60
+- hash: sha256:0e3985fa23a4b81ddd289263275bf274acdd99140cb804ead162394a70a6258e
   rule_id: AST4
   file: logostudio/search.py
   reason: 'AST4 accepted: runs only SearchUnsearchable''s own round_log.py `check` on the job''s log, with an explicit argument list, shell=False and a time limit'
@@ -28,27 +28,31 @@ fingerprints:
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
-- hash: sha256:646373ad4132cf7f114d4d074931e59f2c6872a133b7a4ee1bee73b033f5619a
+- hash: sha256:24b8c81eaddb0ff60fe912c2e9a8a5f579276c24117b2f55d00fbb5d928a5a3d
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:3127ac647bed87861e9ac22fd2a53496fc1837a34302987930a6241daf169c91
+- hash: sha256:8d5d4a5037ff5ef47f060e1c3a2d3b957b076d2374314cf21d30026d28d582bd
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:1c9030a82c044f92a6142e2b1f6381f7c25a4d54682285708166f2923816e0a7
+- hash: sha256:49f7a59b987040ba310c7fe7689ca1b8af36dabde990b7ddee5a706487d26b8a
   rule_id: TT2
   file: logostudio/search.py
   reason: 'TT2 accepted: the environment only names the SearchUnsearchable folder and its log file; the value is used as a path for SearchUnsearchable''s own round_log.py, never as shell text'
-- hash: sha256:12ff478566068f07563dfec192366e76eaf3a2c9add73b37f103d024034e3a4b
+- hash: sha256:2be66e8fad33e722ce59b76d36bf1260a58185206b49363317682d837c1a2e56
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'
-- hash: sha256:c2250441542a80b630bda6e1347bd9243265d3718f44692a7eb79156b2c63401
+- hash: sha256:4cea2b00f726e0797016e26975babc6b468cfc7878c0f8e287ff51580988a668
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'
-- hash: sha256:975b5d51e4acd763f7dfed2d680d0cdb0680750f28fe864f9a80ff9d13a13879
+- hash: sha256:85bdf978bca27b27a15afb6d5133c9941552a940ad0edeeb3260ce51406eb18a
   rule_id: SC4
   file: requirements.txt
   reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-29. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Remove when Pillow 13.1.0 with the fix is out'
+- hash: sha256:975b5d51e4acd763f7dfed2d680d0cdb0680750f28fe864f9a80ff9d13a13879
+  rule_id: SC4
+  file: requirements.txt
+  reason: 'SC4 accepted: CVE-2026-137940 only (GHSA-rr9w-vmjp-9cg9), no fixed release on 2026-12-30. It needs ImageMath division on a crafted 32-bit image; logo-studio never uses ImageMath and opens only pictures it made itself (LibraryTests keeps this true). Same finding as the entry above, fingerprinted from an OSV-reachable scan (CI); the entry above covers OSV-unreachable scans. Remove both when Pillow 13.1.0 with the fix is out'

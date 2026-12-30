@@ -1,5 +1,13 @@
 # Breaking changes
 
+## 0.1.19 / logo-studio 0.5.2 (2026-12-30, Dev only, not promoted)
+
+- Nothing breaks. When SearchUnsearchable is missing or too old, the
+  stop message now names the exact install/update path per host
+  (Claude Code marketplace, release zip or clone into a skills folder,
+  `SEARCH_UNSEARCHABLE_SKILL` for an unusual place), and says plainly
+  when the host cannot install it instead of dead-ending.
+
 ## 0.1.18 / logo-studio 0.5.1 (2026-12-30, Dev only, not promoted)
 
 - Nothing breaks. New lessons: `two-in-one.md`, `colour.md`, `arabic.md`.

@@ -38,6 +38,24 @@ class Needed(Job):
         support.install_search(self.skill, "2.5.3")
         self.blocked("2.5.3 is too old", "start", "Naseem")
 
+    def test_missing_stop_names_the_install_path_per_host(self) -> None:
+        shutil.rmtree(self.skill)
+        code, said = self.run_studio("start", "Naseem")
+        self.assertEqual(code, 1, said)
+        for named in ("/plugin marketplace add ZHEAISNSAABN/ZhEaIsNsAaBn.Skills",
+                       "/plugin install search-unsearchable@zheaisnsaabn",
+                       "ZhEaIsNsAaBn.SearchUnsearchable",
+                       "skills/search-unsearchable",
+                       search.PLACE_ENV,
+                       "cannot install"):
+            self.assertIn(named, said)
+
+    def test_old_stop_names_the_update_path(self) -> None:
+        support.install_search(self.skill, "2.5.3")
+        code, said = self.run_studio("start", "Naseem")
+        self.assertEqual(code, 1, said)
+        self.assertIn("/plugin update search-unsearchable@zheaisnsaabn", said)
+
     def test_installed_copies_quote_the_version(self) -> None:
         support.install_search(self.skill, "'2.5.4'")
         self.passes("start", "Naseem")
