@@ -1,7 +1,7 @@
 ---
 name: logo-studio
-description: Draws a logo with real curves, looks at it, fixes it and delivers a full kit. The new path, separate from logo-maker.
-version: 0.3.1
+description: Finds logo ideas in words and separate rooms, draws them with real curves, shows three finished ones in use and delivers a full kit. The new path, separate from logo-maker.
+version: 0.5.1
 permissions: [network, file_read, file_write, shell, env]
 ---
 # Logo Studio
@@ -18,31 +18,30 @@ Logo Studio **does not run without the SearchUnsearchable plugin** (2.5.4 or new
 
 Read one lesson at a time, when its stage starts.
 
-## The loop that makes the logo good
+## How a good logo is born here
 
-Draw, run `look A`, **open the picture**, say what is wrong, fix it, look again. Numbers cannot see. A clean check only means there are no measurable faults, never that the logo is good.
+1. **Words before shapes.** Map the things of this brand, then look for two that share an outline.
+2. **One thing that is secretly two.** If you must explain it, it is not there.
+3. **Four closed rooms.** Each has another start and never sees the others.
+4. **Many, then few.** About 40 rough drawings, six, two, one.
+5. **Black first.** Colour comes after the shape is good.
+6. **Redraw, beside the last version.** One change at a time; keep the better one.
+7. **Three finished logos, in their real place.** The user never judges a bare shape or a sentence.
 
-## Structure
-
-A logo has three structures. Choose the first two in `directions.md`, build the third while drawing.
-
-1. **Type**: what it is made of (name, initials, symbol, name + symbol, emblem ...).
-2. **Layout**: how the parts sit together (side by side, stacked, built in ...).
-3. **Construction**: one `UNIT` behind thickness, gaps and lines.
-
-`look` measures the last one and draws it under the sheet. Fix what it finds, or write why it is on purpose: `MEANT = {"weight": "the heavy bowl is the idea itself"}`. The user sees that reason in the report.
+Numbers cannot see. A clean check only means there are no measurable faults, never that the logo is good. Open every picture.
 
 ## Rules
 
-- **The user decides** the brief, the direction, the ideas, the pick and the final. Run `ask`, show the files it names, and put exactly that question in the host's picker. Never answer for the user.
+- **The user decides** the brief, the pick and the final. Run `ask`, show the files it names, and put exactly that question in the host's picker. Never answer for the user.
 - **Show, do not describe.** Every choice comes with a picture they can see, sent before the question. Words only explain the picture, in the user's language, without design terms.
 - **No hook on this host?** `next --said "<their reply>"` records the answer as reported by you. Only use words the user really wrote.
 - **Never write in `.logo-studio/`.** Only `studio.py` does.
 - **A refusal is information.** Read the `BLOCKED` line, fix the work, run it again. Do not work around it.
-- **Weak data or no good idea?** `deeper --why "..."` adds 4 layers of search, once, to depth 8. The user refusing every idea does it by itself.
-- **Going back is normal.** `back ideas --why "..."` when nothing is strong enough.
+- **Weak data or no good idea?** `deeper --why "..."` adds 4 layers of search, once, to depth 8. The user refusing every logo does it by itself.
+- **Claim only what the log shows.** Every fact in the notes has a link the search opened. Never say you saw a logo when you read about it.
+- **Going back is normal.** `back words --why "..."` when no room is strong enough. A room with a new start is emptied; the others keep their work.
 - **Letters come from font files** you may use, or you draw them. An image model may help you think; nothing it makes goes in a logo.
-- **Be honest at the end.** Say what was not checked: trademarks are never cleared here.
+- **Be honest at the end.** Say what was not checked: trademarks are never cleared here, and no customer has seen it.
 
 ## Stages
 
@@ -50,31 +49,12 @@ A logo has three structures. Choose the first two in `directions.md`, build the 
 |---|---|---|
 | brief | `logo/brief.md` | is it right |
 | research | a SearchUnsearchable round to depth 4, then `logo/research.md` | |
-| directions | `logo/directions.md` and three rough sketches in `logo/directions.py` | which one |
-| ideas | `logo/ideas.py`, 12 or more | which 1 to 3 |
-| draw | `logo/marks/A.py` ... | |
-| pick | review, then ask | which logo |
+| words | `logo/words.md`: 40 words, four starts | |
+| rooms | `logo/rooms/A` ... `D`: many ideas, one finished logo each | |
+| pick | `logo/choice.md`: the best two or three | which logo |
 | refine | `logo/final.py` | is it final |
 | system | `logo/system.json` | |
 | deliver | nothing, code builds it | |
-
-## Drawing words
-
-```python
-from logostudio import *
-
-circle(500, 500, 400) - circle(660, 420, 330)      # cut
-rect(0, 0, 300, 300, radius=40) | circle(300, 0, 90)  # join; & keeps the overlap
-curve([(500, 100), corner(900, 800), toward(300, 700, 180)])   # smooth, sharp, aimed
-stroke([(100, 700), (400, 300), (900, 500)], [(0, 20), (.5, 140), (1, 20)], ends="round")
-polygon([(0, 0), (400, 0), (200, 300)], radius=30)
-repeat(shape, 6, around=(500, 500))
-text("نسيم", "logo/fonts/X.ttf", size=400, weight=700, kashida={2: 1})
-shape.move(dx, dy).scale(1.2).rotate(15).mirror().flip().at(x, y).fit(x, y, w, h)
-Art().add(shape, "#0f4c4a").add(word, "#0f4c4a", lettering=True).put(other, dx, dy, scale=.5)
-```
-
-y grows downward. `toward` angles: 0 right, 90 down, 180 left, 270 up. Work about 1000 units wide.
 
 ## Testing against another way
 

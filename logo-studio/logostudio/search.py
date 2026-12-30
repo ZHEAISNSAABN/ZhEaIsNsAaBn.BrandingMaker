@@ -171,13 +171,14 @@ def not_opened(record: Record, links: set[str]) -> list[str]:
     return sorted(link for link in links if _same(link) not in opened)
 
 
-def keep_proof(record: Record, verdict: dict[str, Any]) -> None:
+def keep_proof(record: Record, verdict: dict[str, Any], rivals: dict[str, int]) -> None:
     """Save what was proven, so the report can show it."""
     signed = int(verdict.get("signed_queries") or 0)
     record.data["research"] = {
         "skill": find().label, "depth": depth(record), "reached": verdict.get("computed_depth"),
         "result": verdict.get("depth_result"), "searches": verdict.get("searches"),
         "pages": verdict.get("pages_opened"), "log": digest(log_path(record)),
+        "rivals": rivals,
         "seen_by": "SearchUnsearchable's recorder hook" if signed and signed == verdict.get("searches")
         else "typed by the assistant; no recorder hook on this host"}
     record.save()

@@ -23,8 +23,10 @@ def slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "logo"
 
 
-def versions(art: Art) -> dict[str, Art]:
-    return {"colour": art, "black": art.one_colour("#000000"), "white": art.one_colour("#ffffff")}
+def versions(art: Art, dark: bool = False) -> dict[str, Art]:
+    """In artwork for dark ground, white is ink and not a hole."""
+    paint = art.painted if dark else art.one_colour
+    return {"colour": art, "black": paint("#000000"), "white": paint("#ffffff")}
 
 
 def pdf(art: Art, margin: float = 0.1) -> bytes:
@@ -69,7 +71,7 @@ def _square(art: Art, size: int) -> Image.Image:
 
 
 def _write_role(folder: pathlib.Path, base: str, role: str, art: Art, name: str) -> None:
-    for tone, version in versions(art).items():
+    for tone, version in versions(art, role == "dark").items():
         stem = f"{base}-{role}-{tone}"
         svg = version.svg(0.1, name)
         (folder / "svg" / f"{stem}.svg").write_text(svg, encoding="utf-8")
@@ -91,7 +93,7 @@ def _guidelines(name: str, idea: str, logo: dict[str, Art], system: dict[str, An
 
     safe = html.escape
     primary = logo["primary"]
-    logos = "".join(f"<h3>{role.title()}</h3>{picture(art)}<p>Never shorter than "
+    logos = "".join(f"<h3>{role.title()}</h3>{picture(art, role == "dark")}<p>Never shorter than "
                     f"{least[role]} px on screen.</p>" for role, art in logo.items())
     swatches = "".join(f'<li><i style="background:{safe(str(c["hex"]))}"></i><b>{safe(str(c["name"]))}'
                        f'</b> {safe(str(c["hex"]))} rgb{channels(str(c["hex"]))}<br>'

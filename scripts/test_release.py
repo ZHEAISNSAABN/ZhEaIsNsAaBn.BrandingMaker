@@ -18,12 +18,14 @@ class ReleaseTest(unittest.TestCase):
         plugin = str(json.loads(read(".claude-plugin/plugin.json"))["version"])
         skill = re.search(r"^version: (.+)$", read("SKILL.md"), re.MULTILINE)
         self.assertEqual(skill[1] if skill else "", plugin)
-        self.assertGreater(tuple(map(int, plugin.split("."))), (0, 1, 14))  # already on Prod
+        self.assertGreater(tuple(map(int, plugin.split("."))), (0, 1, 17))  # the release before
         self.assertIn(f"## {plugin}", read(".slopthreshold/breaking-changes.md"))
 
     def test_the_accepted_reason_names_every_script_that_is_run(self) -> None:
-        run = set(re.findall(r'record\.work / "(\w+\.py)"', read("logo-studio/logostudio/stages.py")))
-        self.assertIn("directions.py", run)
+        run = {"final.py", "rooms/*/ideas.py", "rooms/*/six.py", "rooms/*/mark.py"}
+        code = read("logo-studio/logostudio/looking.py")
+        for place in ('record.work / "final.py"', '"rooms" / name / "mark.py"', '"rooms" / room / f"{part}.py"'):
+            self.assertIn(place, code)
         reason = next(line for line in read(".skillspector/logo-studio-baseline.yaml").splitlines()
                       if "runs only the drawing script" in line)
         self.assertEqual([name for name in sorted(run) if f"logo/{name}" not in reason], [])

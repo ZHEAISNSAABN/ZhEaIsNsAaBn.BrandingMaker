@@ -1,5 +1,41 @@
 # Breaking changes
 
+## 0.1.18 / logo-studio 0.5.1 (2026-12-30, Dev only, not promoted)
+
+- Nothing breaks. New lessons: `two-in-one.md`, `colour.md`, `arabic.md`.
+- `look` notes two touching colours that are equally dark.
+
+## 0.1.17 / logo-studio 0.5.0 (2026-12-30, Dev only, not promoted)
+
+- New steps: words, rooms, pick. They replace directions, ideas and
+  draw. `logo/directions.*`, `logo/ideas.py` and `logo/marks/` are gone.
+- A job started with 0.4 or older stops with a message. Start again in
+  a new folder; `logo/brief.md` and `logo/research.md` can be copied.
+- The brief needs `Scene: shop` (or developer, channel, general) under
+  `## Where it appears`.
+- `look directions` and `look ideas` are gone; use `look A ideas`,
+  `look A six` and `look A`. `ask --keep` is gone.
+- A logo needs six different versions, the first four in black.
+- The user is asked three times: brief, pick, final.
+- `LOGO` may hold `dark`, a version drawn for dark ground.
+- Refusing all logos empties the rooms; the same starts and the same
+  drawings are not accepted again.
+
+## 0.1.16 / logo-studio 0.4.0 (2026-12-29, Dev only, not promoted)
+
+- A brief needs `## Letters` (`Latin: ...`, `Arabic: ...`) and one
+  `- ` line for each thing under `## Must avoid`.
+- Two scripts in the brief: every sketch and every logo script must
+  also draw `second`.
+- Each direction needs an `Avoid N:` line for each thing to avoid.
+- Competitor links must be the brand's own site or own social page,
+  and each line ends with `[text]` or `[picture: ...]`. Facts under
+  other headings need a link the search opened.
+- Refusing all directions now searches 4 layers deeper, once, and
+  the same directions are not accepted again.
+- Jobs past the brief go on; the new `## Letters` rule starts for
+  them after `back brief`.
+
 ## 0.1.15 / logo-studio 0.3.1 (2026-12-29, Dev only, not promoted)
 
 - Carries logo-studio 0.3.0 below; 0.1.14 on Prod holds 0.2.0.

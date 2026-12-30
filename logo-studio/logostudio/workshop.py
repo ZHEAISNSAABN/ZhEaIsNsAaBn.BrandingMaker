@@ -13,8 +13,9 @@ from typing import Any
 from .art import Art
 from .structure import CODES
 
-ROLES = ("primary", "symbol", "small", "stacked")
+ROLES = ("primary", "symbol", "small", "stacked", "second", "dark")
 NEEDED = ("primary", "symbol", "small")
+SECOND = "`second`: the same logo with the name in the other script of the brief"
 
 
 class ScriptError(Exception):
@@ -53,9 +54,9 @@ def _artworks(found: Any, name: str, script: str) -> dict[str, Art]:
     return {str(key): art for key, art in found.items()}
 
 
-def ideas(script: pathlib.Path, root: pathlib.Path) -> dict[str, Art]:
-    """IDEAS = {"01 rising sail": Art(), ...}"""
-    return _artworks(_run(script, root).get("IDEAS"), "IDEAS", script.name)
+def drawings(script: pathlib.Path, root: pathlib.Path, name: str) -> dict[str, Art]:
+    """IDEAS = {"01 rising sail": Art(), ...}, or SIX with the best of them"""
+    return _artworks(_run(script, root).get(name), name, script.name)
 
 
 @dataclass
@@ -87,29 +88,23 @@ def _meant(found: Any, script: str) -> dict[str, str]:
     return {str(code): str(why) for code, why in reasons.items()}
 
 
-def sketches(script: pathlib.Path, root: pathlib.Path) -> dict[str, dict[str, Art]]:
-    """SKETCHES = {"Tower": {"logo": Art(), "symbol": Art()}, ...}, one for each direction"""
-    found = _run(script, root).get("SKETCHES")
-    if not isinstance(found, dict) or not found:
-        raise ScriptError(f'{script.name} must set SKETCHES = {{"direction": {{"logo": ..., "symbol": ...}}}}')
-    drawn = {str(name): _artworks(pair, f"SKETCHES[{name!r}]", script.name)
-             for name, pair in found.items()}
-    for name, pair in drawn.items():
-        if set(pair) != {"logo", "symbol"}:
-            raise ScriptError(f"{script.name}: SKETCHES[{name!r}] needs `logo` and `symbol`")
-    return drawn
-
-
-def mark(script: pathlib.Path, root: pathlib.Path) -> Mark:
-    """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}"""
-    found = _run(script, root)
-    logo = _artworks(found.get("LOGO"), "LOGO", script.name)
+def _roles(logo: dict[str, Art], script: str, second: bool) -> None:
+    """Every version that is needed, and nothing unknown."""
     missing = [role for role in NEEDED if role not in logo]
     unknown = [role for role in logo if role not in ROLES]
     if missing or unknown:
-        raise ScriptError(f"{script.name}: LOGO needs {', '.join(NEEDED)} (stacked is optional)"
+        raise ScriptError(f"{script}: LOGO needs {', '.join(NEEDED)} (stacked and dark are optional)"
                           + (f"; missing {', '.join(missing)}" if missing else "")
                           + (f"; unknown {', '.join(unknown)}" if unknown else ""))
+    if second and "second" not in logo:
+        raise ScriptError(f"{script}: LOGO needs {SECOND}")
+
+
+def mark(script: pathlib.Path, root: pathlib.Path, second: bool = False) -> Mark:
+    """IDEA = "one sentence"; UNIT = 120; LOGO = {"primary": ..., "symbol": ..., "small": ...}"""
+    found = _run(script, root)
+    logo = _artworks(found.get("LOGO"), "LOGO", script.name)
+    _roles(logo, script.name, second)
     idea = str(found.get("IDEA") or "").strip()
     if len(idea.split()) < 4:
         raise ScriptError(f'{script.name}: set IDEA = "..." to one sentence that says the idea')

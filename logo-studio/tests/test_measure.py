@@ -37,6 +37,20 @@ class FileTests(unittest.TestCase):
         for tag in ('<text y="50" font-size="40">Hi</text>', '<image href="a.png"/>'):
             self.assertIn("not-outlines", codes(HEAD + '<circle cx="50" cy="50" r="30"/>' + tag + "</svg>"))
 
+    def test_two_colours_of_one_darkness_are_named(self) -> None:
+        def codes_of(one: str, two: str, gap: float = 0) -> list[str]:
+            art = Art().add(rect(0, 0, 100, 100), one).add(rect(100 + gap, 0, 100, 100), two)
+            return [f.code for f in check_art(art).findings]
+        self.assertIn("same-darkness", codes_of("#c8102e", "#0a7a3c"))
+        self.assertNotIn("same-darkness", codes_of("#c8102e", "#f4c430"))
+        self.assertNotIn("same-darkness", codes_of("#c8102e", "#0a7a3c", 300))  # far apart, no shared edge
+
+    def test_a_dent_says_where_it_is(self) -> None:
+        dent = HEAD + '<path d="M20 80L20 50C22 30 40 20 60 20L80 20L80 80Z"/></svg>'
+        said = [f.text for f in check(dent).findings if f.code == "bump"]
+        self.assertEqual(len(said), 1)
+        self.assertIn("near (20, 50)", said[0])
+
     def test_part_outside_the_picture(self) -> None:
         self.assertIn("cut-off", codes(HEAD + '<circle cx="90" cy="50" r="30"/></svg>'))
 
@@ -111,7 +125,7 @@ class ArtworkTests(unittest.TestCase):
 
     def test_sheets_are_drawn(self) -> None:
         svg = Art().add(circle(50, 50, 40), "#0f4c4a").svg(0.1)
-        self.assertEqual(look(svg, svg, "A").size, (1000, 2036))
+        self.assertEqual(look({"primary": svg, "symbol": svg, "small": svg}, "A").size, (1000, 2426))
         self.assertGreater(contact({"1": svg, "2": svg}).width, 600)
 
 

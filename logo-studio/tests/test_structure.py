@@ -7,7 +7,7 @@ import unittest
 import support
 import test_job
 from logostudio import Art, circle, rect, ring, stroke, text
-from logostudio.stages import main_colour
+from logostudio.looking import main_colour
 from logostudio.structure import check_structure, guides, is_stroke, letter_lines, sort_out, thickness
 from logostudio.workshop import ScriptError, mark
 
@@ -49,6 +49,11 @@ class Rules(unittest.TestCase):
     def test_a_heavy_or_thin_symbol(self) -> None:
         self.assertEqual(codes(beside(line=85)), ["weight"])
         self.assertEqual(codes(beside(line=12)), ["weight"])
+
+    def test_above_the_words_a_symbol_may_be_larger(self) -> None:
+        symbol = ring(0, 0, HIGH, HIGH - 100)
+        art = Art().add(symbol.at(0, -HIGH * 1.5 - UNIT), "#111111").add(WORD, "#111111", lettering=True)
+        self.assertEqual(codes(art), [])
 
     def test_a_symbol_that_misses_every_line(self) -> None:
         self.assertEqual(codes(beside(down=HIGH * 0.32)), ["no-shared-line"])
@@ -115,41 +120,11 @@ class Job(test_job.Job):
             self.assertIn(reason, str(caught.exception))
         self.assertEqual(mark(self.script("UNIT = 20"), self.root).unit, 20)
 
-    def test_directions_name_type_and_layout(self) -> None:
-        self.to_ideas()
-        self.passes("back", "directions", "--why", "try another structure")
-        self.write("directions.md", test_job.DIRECTIONS.replace("Type: name + symbol", "Type: nice one", 1))
-        self.blocked("starts with one of wordmark", "ask")
-        self.write("directions.md", test_job.DIRECTIONS.replace("Layout: side by side, because it lives on vans",
-                                                                "Layout: stacked"))
-        self.blocked("`Layout: ...`", "ask")
-
-    def test_the_user_sees_every_direction_before_choosing(self) -> None:
-        self.to_ideas()
-        self.passes("back", "directions", "--why", "show me other sketches")
-        self.write("directions.py", test_job.SKETCHES + "# changed\n")
-        self.blocked("changed since the sketches", "ask")
-        self.write("directions.py", test_job.SKETCHES.replace('"Tower": rect', '"Other": rect'))
-        self.passes("look", "directions")
-        self.blocked("sketch exactly these", "ask")
-        self.write("directions.py", test_job.SKETCHES)
-        self.passes("look", "directions")
-        self.write("directions.md", test_job.DIRECTIONS.replace("word word", "new idea", 1))
-        self.blocked("changed since the sketches", "ask")
-        arabic = test_job.SKETCHES.replace('"Tower"', '"\u0628\u0631\u062c"')
-        self.write("directions.py", arabic)
-        self.write("directions.md", test_job.DIRECTIONS.replace("## Tower", "## \u0628\u0631\u062c"))
-        self.passes("look", "directions")
-        said = self.passes("ask")
-        self.assertIn("sheets/directions.png", said.replace("\\", "/"))
-        self.assertIn("1. \u0628\u0631\u062c", said)
-
     def test_a_loose_layout_is_stopped_and_a_reason_is_reported(self) -> None:
-        self.to_draw()
-        said = self.draw("marks/A.py", 660)
-        self.assertIn("weight: on purpose: the solid moon", said)
+        self.to_rooms()
+        self.assertIn("weight: on purpose: the solid moon", self.mark("A", 0))
         loose = test_job.MARK.replace(".at(place, 400)", ".at(place, 250)")
-        self.write("marks/A.py", loose.format(x=680, font=support.FONT))
+        self.write("rooms/A/mark.py", loose.format(shape=test_job.SHAPES["A"], x=4, ink="#111111", font=support.FONT))
         said = self.passes("look", "A", "--fixed", "moved the words up a lot")
         self.assertIn("FIX   primary: no-shared-line", said)
         self.passes("report")
@@ -164,6 +139,7 @@ class InUse(unittest.TestCase):
         self.assertEqual(main_colour(Art().add(spot, "#ffe9a8")), "#181818")
         self.assertEqual(main_colour(Art().add(spot, "#ffe9a8").add(dark, "#0f4c4a")), "#0f4c4a")
         self.assertEqual(main_colour(Art().add(spot, "#d96a21")), "#d96a21")
+        self.assertEqual(main_colour(Art().add(dark, "#c0760f").add(spot, "#5a1c2a")), "#5a1c2a")  # the larger one
 
 
 if __name__ == "__main__":
