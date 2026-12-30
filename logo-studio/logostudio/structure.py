@@ -56,7 +56,19 @@ def thickness(shape: Shape) -> float:
 
 def is_stroke(shape: Shape) -> bool:
     """Drawn like a line, not a solid spot; only lines have a weight to match."""
-    return shape.area > 0 and around(shape) ** 2 / (4 * math.pi * shape.area) > STROKE_LIKE
+    part = _largest(shape)
+    return part.area > 0 and around(part) ** 2 / (4 * math.pi * part.area) > STROKE_LIKE
+
+
+def _largest(shape: Shape) -> Shape:
+    """The largest part with its holes; several solid spots together are still no line."""
+    if not shape.contours:
+        return shape
+    whole = max((Shape([contour]) for contour in shape.contours), key=lambda part: part.area)
+    left, top, right, bottom = whole.bounds
+    boxes = [(contour, Shape([contour]).bounds) for contour in shape.contours]
+    return Shape([contour for contour, box in boxes
+                  if left <= box[0] and top <= box[1] and box[2] <= right and box[3] <= bottom])
 
 
 def blocks(art: Art) -> Blocks:

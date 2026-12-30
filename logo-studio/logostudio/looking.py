@@ -144,20 +144,25 @@ def _not_ideas(record: Record, svgs: dict[str, str]) -> dict[str, str]:
     return found
 
 
+def _rough_faults(drawn: dict[str, Art]) -> list[str]:
+    fix = [f"{name}: {f.text}" for name, art in drawn.items() for f in check_art(art).findings if f.level == "stop"]
+    if any(len(art.colours) > 1 or not _dark(set(art.colours)) for art in drawn.values()):
+        fix.append("colour comes last: draw every idea in one black or almost black colour")
+    return fix
+
+
 def look_many(record: Record, room: str, part: str) -> tuple[pathlib.Path, list[str], list[str]]:
     """All rough ideas of a room, or its best six, on one sheet."""
     six = part == "six"
     script = record.work / "rooms" / room / f"{part}.py"
     drawn = drawings(script, record.root, part.upper())
     svgs = {name: art.svg(0.1) for name, art in drawn.items()}
-    fix = [f"{name}: {f.text}" for name, art in drawn.items() for f in check_art(art).findings if f.level == "stop"]
-    if any(len(art.colours) > 1 or not _dark(set(art.colours)) for art in drawn.values()):
-        fix.append("colour comes last: draw every idea in one black or almost black colour")
+    fix = _rough_faults(drawn)
     if six and len(svgs) != 6:
         fix.append(f"put exactly 6 side by side, not {len(svgs)}")
     empty = {} if six else _not_ideas(record, svgs)
     same = twins({name: svg for name, svg in svgs.items() if name not in empty}, 0.86 if six else SAME_IDEA)
-    notes = [*empty.values(), *(f"{a} and {b} are the same idea" for a, b in same)]
+    notes = [*empty.values(), *(f"{a} and {b} look the same and count once" for a, b in same)]
     sheet = sheets_of(record, room) / f"{part}.png"
     sheet.parent.mkdir(parents=True, exist_ok=True)
     title = f"{room}: best six, compare in pairs, keep 2" if six else f"{room}: rough ideas, judge the idea only"

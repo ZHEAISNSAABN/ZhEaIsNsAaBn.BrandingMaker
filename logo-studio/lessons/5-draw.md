@@ -2,6 +2,8 @@
 
 The logo of a room lives in its `mark.py`.
 
+**The first four versions are only the shape**, in `#111111`: `LOGO = {"symbol": symbol()}`. No name, no layout, no colour. When the shape is good, the script grows into this (colours: `colour.md`):
+
 ```python
 from logostudio import *
 IDEA = "The Arabic noon, a bowl under a dot, as calm air settling"
@@ -16,8 +18,6 @@ word = text("Naseem", "logo/fonts/Cairo-slnt-wght.ttf", 430, 600)
 primary = beside(symbol(), word, "#0f4c4a", UNIT)   # above(...) puts the name under it
 LOGO = {"primary": primary, "symbol": symbol(), "small": symbol(heavy=40)}   # "stacked" and "dark" are optional; "second" is needed when the brief has two scripts
 ```
-
-**The first four versions are only the shape**, in `#111111`: `LOGO = {"symbol": symbol()}`. No name, no layout, no colour. All of the above comes when the shape is good (colours: `colour.md`).
 
 ## Drawing words
 
@@ -63,7 +63,7 @@ y grows downward. `toward` angles: 0 right, 90 down, 180 left, 270 up. Work abou
 | emblem | clubs, tradition | breaks at small sizes |
 | mascot | playful, families, sport | wrong for a formal brand |
 
-`beside` and `above` do the arithmetic below. Change `gap` and `tall`, then trust your eye. Side by side fits wide places, stacked fits square ones. `built in` and `inside` are the hardest to keep readable.
+`beside` and `above` do the arithmetic below. Change `gap` and `tall`, then trust your eye; a heavy symbol may need a smaller `tall`. Side by side fits wide places, stacked fits square ones. `built in` and `inside` are the hardest to keep readable.
 
 **One size behind everything.** `UNIT` is usually the main stroke. Settle it when the shape is settled:
 

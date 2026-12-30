@@ -88,7 +88,7 @@ IDEAS["42 sun door"] = IDEAS["43 gate"] = Art().add(ring(0, 0, 100, 70) | rect(-
             shape=test_job.SHAPES["B"], x=0, ink="#111111", font=support.FONT))
         self.blocked("the first 4 versions are the shape alone", "look", "B")
         self.mark("B", 0, "", "#111111", "B", True)
-        self.assertIn("is still the shape alone", " ".join(rooms.look_problems(self.job(), "B", 1)))
+        self.assertIn("is still the shape alone", " ".join(looking.look_problems(self.job(), "B", 1)))
 
     def job(self) -> record.Record:
         found = record.Record.load(self.root)
@@ -119,7 +119,7 @@ IDEAS["42 sun door"] = IDEAS["43 gate"] = Art().add(ring(0, 0, 100, 70) | rect(-
         self.write("rooms/A/mark.py", "from logostudio import *\ncircle(1, 2)\n")
         self.blocked("mark.py (line 2): TypeError", "look", "A")
 
-    def test_a_drawing_that_never_ends_is_stopped(self) -> None:
+    def test_a_drawing_that_takes_too_long_is_stopped(self) -> None:
         self.write("rooms/A/ideas.py", "from logostudio import *\n\n\nwhile True:\n    circle(0, 0, 9)\n")
         with mock.patch.object(workshop, "LONGEST", 1):
             self.blocked("ideas.py (line ", "look", "A", "ideas")

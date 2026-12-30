@@ -13,9 +13,9 @@ cd "{root}"
 {studio} look {letter} ideas
 ```
 
-The same way: `look {letter} six`, `look {letter} --fixed "what you changed"`, and `status {letter}`. You are finished when `status {letter}` shows no TODO.
+The same way: `look {letter} six`, `look {letter} --fixed "what you changed"`, and `status {letter}`. You are finished when `status {letter}` says DONE.
 
-Your pictures come into your room's `sheets` folder. Letter files are in `logo/fonts`; `font "Name"` fetches another.
+Keep quick tries in your own room too; other rooms may use the same temporary folder. Your pictures come into your room's `sheets` folder. Letter files are in `logo/fonts`; `font "Name"` fetches another.
 
 ## Brief
 
