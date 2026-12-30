@@ -1,5 +1,21 @@
 # Breaking changes
 
+## 0.1.17 / logo-studio 0.5.0 (2026-12-30, Dev only, not promoted)
+
+- New steps: words, rooms, pick. They replace directions, ideas and
+  draw. `logo/directions.*`, `logo/ideas.py` and `logo/marks/` are gone.
+- A job started with 0.4 or older stops with a message. Start again in
+  a new folder; `logo/brief.md` and `logo/research.md` can be copied.
+- The brief needs `Scene: shop` (or developer, channel, general) under
+  `## Where it appears`.
+- `look directions` and `look ideas` are gone; use `look A ideas`,
+  `look A six` and `look A`. `ask --keep` is gone.
+- A logo needs six different versions, the first four in black.
+- The user is asked three times: brief, pick, final.
+- `LOGO` may hold `dark`, a version drawn for dark ground.
+- Refusing all logos empties the rooms; the same starts and the same
+  drawings are not accepted again.
+
 ## 0.1.16 / logo-studio 0.4.0 (2026-12-29, Dev only, not promoted)
 
 - A brief needs `## Letters` (`Latin: ...`, `Arabic: ...`) and one

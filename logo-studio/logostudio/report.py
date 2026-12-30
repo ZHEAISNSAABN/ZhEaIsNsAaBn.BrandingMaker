@@ -7,8 +7,8 @@ from .record import Record, digest, now
 
 def _looks(record: Record) -> list[str]:
     rows = []
-    for name, looks in record.data["looks"].items():
-        for number, entry in enumerate(looks, 1):
+    for name in record.looked_at():
+        for number, entry in enumerate(record.looks(name), 1):
             rows.append(f"- **{name}, look {number}** ({entry['at']}): "
                         f"{len(entry['faults'])} fault(s). {entry.get('fixed') or ('first look' if number == 1 else 'drawn again')}")
             rows += [f"  - {fault}" for fault in entry["faults"]]
@@ -42,17 +42,26 @@ def _shown(record: Record) -> list[str]:
     return rows or ["- nothing yet"]
 
 
+def _papers(record: Record) -> list[str]:
+    """What was written: by heading for the long papers, line by line for the short ones."""
+    rows = []
+    for name in ("brief.md", "research.md", "words.md"):
+        path = record.work / name
+        if path.is_file():
+            rows += [f"### {name}", ""]
+            for head, body in sections(path.read_text(encoding="utf-8")).items():
+                rows += [f"**{head}**", "", body, ""]
+    for path in [*sorted((record.work / "rooms").glob("*/notes.md")), record.work / "choice.md"]:
+        if path.is_file():
+            rows += [f"### {path.relative_to(record.work).as_posix()}", "",
+                     *(f"- {line}" for line in path.read_text(encoding="utf-8").splitlines() if line.strip()), ""]
+    return rows
+
+
 def write(record: Record) -> str:
     data = record.data
     answers = [f"- **{a['stage']}**: {a['question']} -> {', '.join(a['chosen'])} ({a['source']})"
                for a in data["answers"]] or ["- none yet"]
-    papers = []
-    for name in ("brief.md", "research.md", "directions.md"):
-        path = record.work / name
-        if path.is_file():
-            papers += [f"### {name}", ""]
-            for head, body in sections(path.read_text(encoding="utf-8")).items():
-                papers += [f"**{head}**", "", body, ""]
     files = [f"- `{p.relative_to(record.root).as_posix()}` {digest(p)[:16]}"
              for p in sorted(record.work.rglob("*")) if p.is_file() and "__pycache__" not in p.parts]
     return "\n".join([
@@ -60,6 +69,6 @@ def write(record: Record) -> str:
         f"Written by code from the record on {now()}. Stage: **{data['stage']}**.", "",
         "Real taps witnessed by the hook: " + ("yes" if record.hook_seen() else "no hook on this host"),
         "", "## Answers from the user", "", *answers, "", "## Shown to the user", "", *_shown(record), "", "## Research", "", *_research(record), "", "## Looks and fixes", "", *_looks(record), "",
-        "## Papers", "", *papers, "## History", "",
+        "## Papers", "", *_papers(record), "## History", "",
         *(f"- {h['at']} [{h['stage']}] {h['event']}: {h['detail']}" for h in data["history"]), "",
         "## Files", "", *files, ""])

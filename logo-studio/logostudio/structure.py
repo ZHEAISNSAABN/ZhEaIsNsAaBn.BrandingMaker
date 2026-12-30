@@ -25,7 +25,8 @@ CODES = {
 }
 SAME = 0.03  # share of the height that still reads as one line (round shapes overshoot)
 ALMOST = 0.09  # beyond SAME and up to here an edge looks like a mistake
-HEAVIER = 1.75  # how many times thicker one may be than the other
+HEAVIER = 1.75  # how many times thicker one may be than the other, side by side
+HEAVIER_ABOVE = 2.8  # a symbol above the words is drawn larger, so its lines are too
 STROKE_LIKE = 2.2  # outline squared over area; a disc is 1, a square 1.3
 STEP_SLACK = 0.12  # of a unit
 
@@ -93,14 +94,14 @@ def _three(low: float, high: float) -> tuple[float, float, float]:
     return low, (low + high) / 2, high
 
 
-def _weight(symbol: Shape, words: list[Shape], main: Art) -> list[Fault]:
+def _weight(symbol: Shape, words: list[Shape], main: Art, most: float) -> list[Fault]:
     drawn = max((layer.shape for layer in main.layers if layer.kind == "shape"),
                 key=lambda shape: shape.area)
     if not is_stroke(drawn) or drawn.area < symbol.area * 0.5:
         return []
     letters = max(thickness(line) for line in words)
     ratio = thickness(drawn) / letters if letters else 1.0
-    if 1 / HEAVIER <= ratio <= HEAVIER:
+    if 1 / HEAVIER <= ratio <= most:
         return []
     side = "thicker" if ratio > 1 else "thinner"
     return [Fault("weight", f"the symbol is {max(ratio, 1 / ratio):.1f} times {side} than the letters; "
@@ -170,8 +171,9 @@ def check_structure(art: Art, unit: float) -> list[Fault]:
     lines = [line.bounds for line in parts.words]
     stack, faults = lines, []
     if parts.symbol.contours:
-        faults += _weight(parts.symbol, parts.words, art)
         box, whole = parts.symbol.bounds, _joined(lines)
+        above = _apart(box, whole) >= 0 and not _beside(box, whole)
+        faults += _weight(parts.symbol, parts.words, art, HEAVIER_ABOVE if above else HEAVIER)
         if _apart(box, whole) < 0:
             return faults  # built into the letters, or words inside the symbol
         if _beside(box, whole):

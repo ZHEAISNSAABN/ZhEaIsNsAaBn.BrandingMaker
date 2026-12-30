@@ -8,31 +8,31 @@ fingerprints:
   rule_id: AST4
   file: logostudio/search.py
   reason: 'AST4 accepted: runs only SearchUnsearchable''s own round_log.py `check` on the job''s log, with an explicit argument list, shell=False and a time limit'
-- hash: sha256:cb9503eaa08fe420fe72859e8da483cb44fb29eb00ffed9d9da56f8f5827629c
+- hash: sha256:c4d7c306b6b1c88716230302bcd1612f96fa53dce0a3d48c1bbac2d109bad23a
   rule_id: AST3
   file: logostudio/workshop.py
-  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in stages.py (logo/directions.py, logo/ideas.py, logo/marks/*.py, logo/final.py); running that script is the purpose of the tool'
-- hash: sha256:a9975a27e16f047b6e061c347ad9e3a22774bdba94abb27cecce4a33ad2c3af6
+  reason: 'AST3 accepted: runs only the drawing script of the user''s own job, by a path fixed in looking.py (logo/rooms/*/ideas.py, logo/rooms/*/six.py, logo/rooms/*/mark.py, logo/final.py); running that script is the purpose of the tool'
+- hash: sha256:94428f1a55eb55f09d44fc8b72a1bc6992894976a89438426c1631572e6d8d20
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:400bbabfc345efffddbccc4303c04003adb2f6dd13b6e8876b07d0b5a75c1395
+- hash: sha256:1f742a5d1968468f9aa0bb7df03ea7c9ab8caf263dc74ad0713bed890344e8a0
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:742eb1451ed3cb84b4e7f5c040e3b636ef4a609284c785e1d4b2dfc170b530c3
+- hash: sha256:77bcd45832893bcc5e8b54ca01569fae560dfa41ffaa7647d6de6965d797300c
   rule_id: AST4
   file: tests/test_job.py
   reason: 'AST4 accepted: the tests start only the two bundled hook scripts with an explicit argument list and shell=False'
-- hash: sha256:8d28c2b3ce9ac48a6d23fcb6f11b1b288773e21a48970555f141e67ef39f1176
+- hash: sha256:e5e216631377e0b8f6959b42f4c5dc82fb07c443803819c86755b574e3193aa5
   rule_id: AST3
   file: tests/test_measure.py
   reason: 'AST3 accepted: the test loads only the bundled logo-maker/tools/bezier.py by a fixed path, to measure the old tool with the new checker'
-- hash: sha256:f35d1450f9e292e938f90e945d5fbfbcb71c717349c80e113e12a5600a01fb85
+- hash: sha256:646373ad4132cf7f114d4d074931e59f2c6872a133b7a4ee1bee73b033f5619a
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
-- hash: sha256:f318fbe829b74b034967e8e4b63c1d8771e02e499e2b59c85787e51c657fdfd1
+- hash: sha256:3127ac647bed87861e9ac22fd2a53496fc1837a34302987930a6241daf169c91
   rule_id: AST4
   file: tests/test_search.py
   reason: 'AST4 accepted: only a developer who sets REAL_SEARCH_SKILL runs this test; it starts SearchUnsearchable''s own round_log.py from that checkout with an explicit argument list and shell=False'
@@ -40,11 +40,11 @@ fingerprints:
   rule_id: TT2
   file: logostudio/search.py
   reason: 'TT2 accepted: the environment only names the SearchUnsearchable folder and its log file; the value is used as a path for SearchUnsearchable''s own round_log.py, never as shell text'
-- hash: sha256:6bae692b2a3c4b45e507a5a63c900bd91df0f1691ad5beb663eeb3fa3ec94266
+- hash: sha256:12ff478566068f07563dfec192366e76eaf3a2c9add73b37f103d024034e3a4b
   rule_id: TT2
   file: tests/test_search.py
   reason: 'TT2 accepted: REAL_SEARCH_SKILL is set by the developer who runs the test and is used only as a path to the script under test'
-- hash: sha256:18182f93b8c2259d87cbe9644d490f841c6a2bd7908c08c7756d764c230f26bf
+- hash: sha256:d45f5cf918c4135fe16fdd01c832438666cd43e40e4c4d9f59ade91232f43357
   rule_id: PE1
   file: SKILL.md
   reason: 'PE1 accepted: the skill reads and writes the job folder, runs its own Python commands and fetches an open-licence font on request'

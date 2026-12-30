@@ -8,7 +8,7 @@ import zipfile
 from unittest import mock
 
 import support
-from logostudio import rooms
+from logostudio import looking, rooms
 from PIL import Image
 
 HOOK = support.HERE.parent / "hooks" / "run_hook.sh"
@@ -59,7 +59,7 @@ SHAPES = {"A": "circle(500, 500, 400) - circle(660, 420, 330)", "B": "circle(500
 MARK = """from logostudio import *
 IDEA = "A round mark with one side opened by air"
 UNIT = 80
-shape = ({shape}).move({x}, 0) | circle(500, 860, 60 + {x})
+shape = ({shape}) | rect(470 - {x}, 850, 60 + 2 * {x}, 90)
 MEANT = {{"weight": "the solid moon is the idea itself"}}
 symbol = Art().add(shape, "{ink}")
 word = text("Naseem", {font!r}, 300, 600)
@@ -92,6 +92,8 @@ SYSTEM = {"colours": [{"name": "Shade", "hex": "#0f4c4a", "role": "main"},
 
 
 class Job(support.InFolder):
+    many = IDEAS
+
     def hook(self, **payload: object) -> str:
         result = subprocess.run(["sh", str(HOOK)], input=json.dumps(payload), text=True, cwd=self.root,
                                 capture_output=True, check=True, encoding="utf-8")
@@ -142,7 +144,7 @@ class Job(support.InFolder):
     def room(self, name: str, looks: int = 2) -> None:
         """A finished room, with fewer looks than a real one needs."""
         folder = f"rooms/{name}"
-        self.write(f"{folder}/ideas.py", IDEAS)
+        self.write(f"{folder}/ideas.py", self.many)
         self.passes("look", name, "ideas")
         self.write(f"{folder}/six.py", SIX)
         self.passes("look", name, "six")
@@ -152,9 +154,11 @@ class Job(support.InFolder):
         self.write(f"{folder}/notes.md", NOTES)
 
     def quick(self) -> None:
-        """Two looks for each logo instead of six: only the numbers change."""
-        for limit, value in (("LEAST_LOOKS", 2), ("BLACK_LOOKS", 1)):
-            change = mock.patch.object(rooms, limit, value)
+        """Fewer ideas and looks than a real room needs: only the numbers change."""
+        self.many = IDEAS.replace("range(1, 41)", "range(1, 7)")
+        for module, limit, value in ((rooms, "LEAST_LOOKS", 2), (rooms, "LEAST_IDEAS", 6),
+                                     (looking, "BLACK_LOOKS", 1)):
+            change = mock.patch.object(module, limit, value)
             change.start()
             self.addCleanup(change.stop)
 
@@ -175,6 +179,9 @@ class FullRun(Job):
         self.passes("look", "final")
         self.blocked("look again", "next")
         self.mark("final", 6, "moved the opening to calm the balance", "#0f4c4a", "B")
+        body = (self.root / "logo/final.py").read_text("utf-8")
+        self.write("final.py", body + "LOGO['dark'] = symbol.painted('#ffffff')\n")
+        self.passes("look", "final", "--fixed", "added a version for dark ground")
         self.tap("Yes, final")
         self.passes("next")
         self.write("system.json", json.dumps(SYSTEM))
@@ -183,7 +190,8 @@ class FullRun(Job):
             "files": [str(self.root / "logo/naseem-logo-kit.zip")]}))
         self.passes("next")
         kit = self.root / "logo" / "kit"
-        self.assertEqual(len(list(kit.rglob("*.svg"))), 9)
+        self.assertEqual(len(list(kit.rglob("*.svg"))), 12)
+        self.assertIn('<h3>Dark</h3><div class="show dark">', (kit / "guide.html").read_text("utf-8"))
         self.assertTrue((kit / "pdf/naseem-primary.pdf").read_bytes().startswith(b"%PDF"))
         with Image.open(kit / "icons/favicon.ico") as icon:
             self.assertEqual(icon.info["sizes"], {(16, 16), (32, 32)})

@@ -50,6 +50,11 @@ class Rules(unittest.TestCase):
         self.assertEqual(codes(beside(line=85)), ["weight"])
         self.assertEqual(codes(beside(line=12)), ["weight"])
 
+    def test_above_the_words_a_symbol_may_be_larger(self) -> None:
+        symbol = ring(0, 0, HIGH, HIGH - 100)
+        art = Art().add(symbol.at(0, -HIGH * 1.5 - UNIT), "#111111").add(WORD, "#111111", lettering=True)
+        self.assertEqual(codes(art), [])
+
     def test_a_symbol_that_misses_every_line(self) -> None:
         self.assertEqual(codes(beside(down=HIGH * 0.32)), ["no-shared-line"])
 
@@ -134,6 +139,7 @@ class InUse(unittest.TestCase):
         self.assertEqual(main_colour(Art().add(spot, "#ffe9a8")), "#181818")
         self.assertEqual(main_colour(Art().add(spot, "#ffe9a8").add(dark, "#0f4c4a")), "#0f4c4a")
         self.assertEqual(main_colour(Art().add(spot, "#d96a21")), "#d96a21")
+        self.assertEqual(main_colour(Art().add(dark, "#c0760f").add(spot, "#5a1c2a")), "#5a1c2a")  # the larger one
 
 
 if __name__ == "__main__":

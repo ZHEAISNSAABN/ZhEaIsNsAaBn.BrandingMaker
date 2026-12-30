@@ -1,10 +1,11 @@
 """Logo Studio command line. Run it from the folder you work in.
 
   start "Name"            begin a job
-  status                  where the job is and what is missing
-  look directions|ideas|A|B|C|final
-                          draw the sheet to look at (--fixed "...")
-  ask                     the exact question for the user (--keep "03,07")
+  status                  where the job is and what is missing (status A: one room only)
+  look A ideas            the rough drawings of room A on one sheet
+  look A six              its best six, side by side
+  look A|B|C|D|final      the logo beside its last version (--fixed "...")
+  ask                     the exact question for the user
   next                    check the stage and move on (--said "..." without a hook)
   back STAGE --why "..."  go back and redo
   deeper --why "..."      4 more layers of search, when data or ideas are not good enough
@@ -24,7 +25,7 @@ import sys
 HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 try:
-    from logostudio import answers, compare, fonts, measure, report, search, stages
+    from logostudio import answers, compare, fonts, looking, measure, report, rooms, search, stages
     from logostudio.record import Record
     from logostudio.workshop import ScriptError
 except ImportError as missing:
@@ -55,7 +56,9 @@ Latin: Naseem
 Arabic: نسيم -->
 
 ## Where it appears
-<!-- app icon, shop sign, truck, stamp ... -->
+<!-- app icon, shop sign, truck, stamp ... and one line that decides the pictures you will see:
+Scene: shop
+The other scenes are in lesson 1 -->
 """
 
 
@@ -75,9 +78,9 @@ def _card(record: Record) -> None:
               f"From this folder, before the first search:")
         for line in search.commands(record):
             print(f"      {line}")
-    if stage.name == "draw":
-        for letter, idea in zip(stages.LETTERS, record.data["shortlist"]):
-            print(f"      {letter} = {idea}")
+    if stage.name == "rooms":
+        for letter in looking.ROOM_LETTERS:
+            print(f"ROOM  {letter} = one helper alone, given only {record.work / 'rooms' / letter / 'START.md'}")
     if stage.ask:
         print("THEN  `ask`, show the files, put the question to the user, `next`")
     elif stage.name != "done":
@@ -90,7 +93,7 @@ def start(options: argparse.Namespace, root: pathlib.Path) -> int:
     if not options.name.strip():
         return _blocked(["name the brand"])
     skill = search.find()
-    (root / "logo" / "marks").mkdir(parents=True, exist_ok=True)
+    (root / "logo").mkdir(parents=True, exist_ok=True)
     brief = root / "logo" / "brief.md"
     if not brief.exists():
         brief.write_text(BRIEF_TEMPLATE.format(name=options.name.strip()), encoding="utf-8")
@@ -101,20 +104,26 @@ def start(options: argparse.Namespace, root: pathlib.Path) -> int:
 
 
 def status(options: argparse.Namespace, record: Record) -> int:
-    del options
-    _card(record)
-    for problem in stages.current(record).need(record):
+    if options.room and options.room not in looking.ROOM_LETTERS:
+        return _blocked(["a room is A, B, C or D"])
+    if options.room:
+        todo = rooms.room_problems(record, options.room)
+    else:
+        _card(record)
+        todo = stages.current(record).need(record)
+        if record.stage == "rooms" and not todo:  # enough rooms, but the others are still told
+            todo = [line for letter in looking.ROOM_LETTERS for line in rooms.room_problems(record, letter)]
+    for problem in todo:
         print(f"TODO  {problem}")
     return 0
 
 
 def look(options: argparse.Namespace, record: Record) -> int:
-    name = options.what
-    whole = {"directions": stages.look_directions, "ideas": stages.look_ideas}
-    if name not in (*whole, *stages.LETTERS, "final"):
-        return _blocked(["look at directions, ideas, A, B, C or final"])
-    sheet, fix, notes = whole[name](record) if name in whole \
-        else stages.look_mark(record, name, options.fixed)
+    name, part = options.what, options.part
+    if name not in (*looking.ROOM_LETTERS, "final") or (part and name == "final"):
+        return _blocked(["look at A, B, C, D or final; in a room also `look A ideas` and `look A six`"])
+    sheet, fix, notes = looking.look_many(record, name, part) if part \
+        else looking.look_mark(record, name, options.fixed)
     print(f"LOOK  open this picture now: {sheet}")
     for line in fix:
         print(f"FIX   {line}")
@@ -124,31 +133,35 @@ def look(options: argparse.Namespace, record: Record) -> int:
 
 
 def ask(options: argparse.Namespace, record: Record) -> int:
+    del options
     stage = stages.current(record)
     if stage.ask is None:
         return _blocked([f"the {stage.name} stage has no question; run `next`"])
     problems = stage.need(record)
     if problems:
         return _blocked(problems)
-    question = stage.ask(record, [k.strip() for k in options.keep.split(",") if k.strip()])
-    ready = answers.ask(record, question.text, question.options, question.shown,
-                        question.several, question.made_by)
+    question = stage.ask(record)
+    ready = answers.ask(record, question.text, question.options, question.shown, question.made_by)
     print("SHOW  send these to the user as pictures, before the question: " + ", ".join(str(path) for path in question.shown))
+    for line in question.say:
+        print(f"SAY   {line}")
     print("ASK   exactly this, with the host's picker:")
     print(json.dumps({"questions": [ready]}, ensure_ascii=False))
     return 0
 
 
 def _none_fits(record: Record) -> int:
-    """All directions or all ideas refused: search 4 layers deeper once, then make new ones."""
-    what = record.stage
-    stages.refuse(record)
+    """All logos refused: search 4 layers deeper once, then new words and empty rooms."""
+    rooms.refuse(record, stages.shown(record))
+    (record.work / "choice.md").unlink()
     print("TELL  the user: in one line, what did not fit? Use the reply in the next round")
     if search.depth(record) >= search.LAST_DEPTH:
-        return _blocked([f"the user refused the {what} and depth {search.LAST_DEPTH} is already "
-                         f"searched. Say so plainly, ask what is missing, then draw new {what}"])
-    search.deepen(record, f"the user refused all the {what}")
-    print(f"DEEPER the user refused all the {what}, so the search goes 4 layers deeper")
+        print(f"DEPTH {search.LAST_DEPTH} is already searched, so only the words and rooms start again")
+        record.data.update(stage="words", pending=None)
+        record.note("refused", "all logos; back to words")
+    else:
+        search.deepen(record, "the user refused all the logos")
+        print("DEEPER the user refused all the logos, so the search goes 4 layers deeper")
     _card(record)
     return 0
 
@@ -174,7 +187,7 @@ def _not_ready(record: Record) -> list[str]:
 
 
 def _refused(record: Record, answer: str) -> int:
-    if record.stage in ("directions", "ideas"):
+    if record.stage == "pick":
         return _none_fits(record)
     return _blocked([f"the user said '{answer}': change the work, or `back`, then `ask`"])
 
@@ -192,6 +205,8 @@ def step(options: argparse.Namespace, record: Record) -> int:
         if refused:
             return _refused(record, refused[0])
         stages.accept(record, chosen)
+    if stage.name == "words":
+        rooms.open_rooms(record)
     if stage.name == "deliver":
         problems = stages.deliver(record)
         if problems:
@@ -258,11 +273,12 @@ def _parser() -> argparse.ArgumentParser:
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("start").add_argument("name")
-    commands.add_parser("status")
-    looking = commands.add_parser("look")
-    looking.add_argument("what")
-    looking.add_argument("--fixed", default="")
-    commands.add_parser("ask").add_argument("--keep", default="")
+    commands.add_parser("status").add_argument("room", nargs="?", default="")
+    seeing = commands.add_parser("look")
+    seeing.add_argument("what")
+    seeing.add_argument("part", nargs="?", choices=("ideas", "six"))
+    seeing.add_argument("--fixed", default="")
+    commands.add_parser("ask")
     commands.add_parser("next").add_argument("--said", default="")
     going = commands.add_parser("back")
     going.add_argument("stage")
